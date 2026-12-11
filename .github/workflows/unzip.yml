@@ -1,0 +1,22 @@
+name: Unzip project
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scaled-america-unity.zip
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip Unity project
+        run: |
+          unzip -o scaled-america-unity.zip -d _unz && cp -r _unz/scaled-america-road-trip-unity/. . 2>/dev/null || cp -r _unz/. .
+          rm -rf _unz
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m 'Unzip Unity project' || exit 0
+          git push
