@@ -37,6 +37,8 @@ public class GameBootstrap : MonoBehaviour {
   Text streetText, destKind, destName, destTimer, offerRoute, offerMeta;
   Text logStats, pauseStats, soundHudText, debugText;
   int debugRendererCount, debugMeshCount; float debugCountT;
+  string debugCounts = "";
+  Renderer diagRed, diagGreen, diagMagenta, diagCyan, taxiBodyRenderer;
   RectTransform mapDot, mapTarget, bigMapDot, bigMapTarget, destArrow;
   RectTransform fuelFill, boostFill, dmgFill;
   GameObject hudRoot, startRoot, morePanel, pauseLabel, offerPanel;
@@ -91,6 +93,16 @@ public class GameBootstrap : MonoBehaviour {
     m.color = c;
     if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0f);
     if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+    // DIAG hardening (round 3): force opaque render state so a
+    // hand-written template can never blend/ZWrite the world away.
+    if (m.HasProperty("_Mode")) m.SetFloat("_Mode", 0f);
+    if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", 1f);
+    if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", 0f);
+    if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 1f);
+    m.DisableKeyword("_ALPHATEST_ON");
+    m.DisableKeyword("_ALPHABLEND_ON");
+    m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+    m.renderQueue = 2000;
     if (!unlit) matCache[c] = m;
     return m;
   }
@@ -170,17 +182,21 @@ public class GameBootstrap : MonoBehaviour {
     cash = PlayerPrefs.GetInt("sart_cash", 100);
     trips = PlayerPrefs.GetInt("sart_trips", 0);
     QualitySettings.shadowDistance = 520f;
-    QualitySettings.antiAliasing = 2;
+    // DIAG (round 3): AA + shadows OFF until 3D rendering is
+    // verified on itch; both are suspects, neither is needed yet.
+    QualitySettings.antiAliasing = 0;
+    QualitySettings.shadows = ShadowQuality.Disable;
 
     // --- light / sky / fog ---
     sun = new GameObject("Sun").AddComponent<Light>();
     sun.type = LightType.Directional;
     sun.intensity = 1.2f;
-    sun.shadows = LightShadows.Soft;
+    sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+    sun.shadows = LightShadows.None; // DIAG: was Soft, restore later
     sun.shadowStrength = 0.55f;
     RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
     RenderSettings.ambientLight = new Color(0.55f, 0.6f, 0.7f);
-    RenderSettings.fog = true;
+    RenderSettings.fog = false; // DIAG: fog OFF until verified
     RenderSettings.fogMode = FogMode.Linear;
     RenderSettings.fogStartDistance = 1500f;
     RenderSettings.fogEndDistance = 7500f;
@@ -211,6 +227,7 @@ public class GameBootstrap : MonoBehaviour {
     Vector3 nyc = cityPos["New York City"];
     taxiGo.transform.position = nyc + new Vector3(-58f, 0.18f, 0f); // west edge of the NYC pad
     taxiGo.transform.rotation = Quaternion.Euler(0f, 90f, 0f); // facing east into the city
+    taxiBodyRenderer = taxiGo.GetComponentInChildren<Renderer>();
     taxi = taxiGo.AddComponent<TaxiController>();
     taxi.headlight = taxiGo.GetComponentInChildren<Light>();
     TrafficCar.player = taxiGo.transform;
@@ -218,11 +235,61 @@ public class GameBootstrap : MonoBehaviour {
     chase.target = taxiGo.transform;
     chase.SnapBehind();
 
+    BuildDiagTests(cam, nyc);
     BuildTraffic(world);
     BuildBeacon(world);
     BuildHud();
     NewFare();
     UpdateBeacon();
+  }
+
+  // DIAG round 3: pipeline bisect objects. RED = camera-parented
+  // unlit cube (must fill center screen if camera+mesh+material
+  // work at all). GREEN = world cube via Mat() unlit. MAGENTA =
+  // world cube with primitive DEFAULT material untouched. CYAN =
+  // code-built mesh + Mat() unlit. Remove once world renders.
+  void BuildDiagTests(Camera cam, Vector3 nyc) {
+    var red = GameObject.CreatePrimitive(PrimitiveType.Cube);
+    red.name = "DIAG-RED-cam";
+    var rc = red.GetComponent<Collider>(); if (rc) Destroy(rc);
+    red.transform.SetParent(cam.transform, false);
+    red.transform.localPosition = new Vector3(0f, 0f, 15f);
+    red.transform.localScale = Vector3.one * 3f;
+    diagRed = red.GetComponent<Renderer>();
+    diagRed.material = Mat(Color.red, true);
+    diagRed.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    diagRed.receiveShadows = false;
+
+    var green = Box(null, "DIAG-GREEN-world", nyc + new Vector3(-28f, 5f, -14f),
+                    Vector3.one * 8f, Color.green, 0f, false, true);
+    diagGreen = green.GetComponent<Renderer>();
+
+    var mag = GameObject.CreatePrimitive(PrimitiveType.Cube);
+    mag.name = "DIAG-MAGENTA-default";
+    var mc = mag.GetComponent<Collider>(); if (mc) Destroy(mc);
+    mag.transform.position = nyc + new Vector3(-28f, 5f, 14f);
+    mag.transform.localScale = Vector3.one * 8f;
+    diagMagenta = mag.GetComponent<Renderer>(); // default material untouched
+    diagMagenta.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    diagMagenta.receiveShadows = false;
+
+    var cyan = new GameObject("DIAG-CYAN-codemesh");
+    cyan.transform.position = nyc + new Vector3(-8f, 5f, 0f);
+    cyan.transform.localScale = Vector3.one * 8f;
+    var mf = cyan.AddComponent<MeshFilter>();
+    var mesh = new Mesh();
+    mesh.vertices = new[] {
+      new Vector3(-0.5f, -0.5f, -0.5f), new Vector3(0.5f, -0.5f, -0.5f),
+      new Vector3(0.5f, -0.5f, 0.5f), new Vector3(-0.5f, -0.5f, 0.5f),
+      new Vector3(0f, 0.5f, 0f) };
+    mesh.triangles = new[] {
+      0, 4, 1, 1, 4, 2, 2, 4, 3, 3, 4, 0, 0, 1, 2, 0, 2, 3 };
+    mesh.RecalculateNormals(); mesh.RecalculateBounds();
+    mf.sharedMesh = mesh;
+    diagCyan = cyan.AddComponent<MeshRenderer>();
+    diagCyan.material = Mat(Color.cyan, true);
+    diagCyan.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    diagCyan.receiveShadows = false;
   }
 
   void BuildGround(Transform world) {
@@ -917,8 +984,8 @@ public class GameBootstrap : MonoBehaviour {
     // tiny debug line (blue-screen hunt): cam/taxi pos, renderer
     // count, template shaders. Remove once rendering is verified.
     debugText = MakeText(hudRoot.transform, "dbg", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
-                         new Vector2(0, 4), new Vector2(1100, 20), TextAnchor.MiddleCenter, 14,
-                         new Color(1f, 1f, 1f, 0.85f));
+                         new Vector2(0, 4), new Vector2(1240, 62), TextAnchor.MiddleCenter, 14,
+                         new Color(1f, 1f, 1f, 0.95f));
     hudRoot.SetActive(false);
 
     // ============ start screen (Sites #start-overlay) ============
@@ -1377,16 +1444,53 @@ public class GameBootstrap : MonoBehaviour {
         debugCountT -= 0.12f;
         if (debugCountT <= 0f) {
           debugCountT = 2f;
-          debugRendererCount = FindObjectsOfType<Renderer>().Length;
-          debugMeshCount = FindObjectsOfType<MeshFilter>().Length;
+          var rends = FindObjectsOfType<Renderer>();
+          debugRendererCount = rends.Length;
+          int vis = 0;
+          foreach (var r in rends) if (r.isVisible) vis++;
+          var mfs = FindObjectsOfType<MeshFilter>();
+          debugMeshCount = mfs.Length;
+          int nonNull = 0, verts = 0;
+          foreach (var f in mfs)
+            if (f.sharedMesh) { nonNull++; verts += f.sharedMesh.vertexCount; }
+          debugCounts = "renderers " + debugRendererCount + " visible " + vis +
+            " meshFilters " + debugMeshCount + " meshNonNull " + nonNull +
+            " verts " + verts;
         }
         var cm = Camera.main;
-        debugText.text = "dbg cam " + cm.transform.position.ToString("F0") +
+        string sample = "sample NULL";
+        if (diagGreen) {
+          var gm = diagGreen.sharedMaterial;
+          sample = "green boundsC " + diagGreen.bounds.center.ToString("F0") +
+            " size " + diagGreen.bounds.size.ToString("F0") +
+            " layer " + diagGreen.gameObject.layer +
+            " mat " + (gm ? gm.shader.name + " q" + gm.renderQueue + " col " +
+              gm.color.ToString("F2") : "NULL") +
+            " redVis " + (diagRed && diagRed.isVisible) +
+            " greenVis " + diagGreen.isVisible +
+            " magVis " + (diagMagenta && diagMagenta.isVisible) +
+            " cyanVis " + (diagCyan && diagCyan.isVisible);
+        }
+        string taxiB = taxiBodyRenderer
+          ? "taxiBoundsC " + taxiBodyRenderer.bounds.center.ToString("F0") +
+            " size " + taxiBodyRenderer.bounds.size.ToString("F1") +
+            " layer " + taxiBodyRenderer.gameObject.layer
+          : "taxiBounds NULL";
+        debugText.text =
+          "DIAG RED=cam GREEN=worldMat MAGENTA=default CYAN=codemesh\n" +
+          "dbg cam " + cm.transform.position.ToString("F0") +
           " taxi " + taxi.transform.position.ToString("F0") +
-          " fwd " + cm.transform.forward.ToString("F2") +
-          " renderers " + debugRendererCount + " meshFilters " + debugMeshCount +
-          " lit " + (litTemplate && litTemplate.shader ? litTemplate.shader.name : "NULL") +
-          " unlit " + (unlitTemplate && unlitTemplate.shader ? unlitTemplate.shader.name : "NULL");
+          " fwd " + cm.transform.forward.ToString("F2") + " " + debugCounts + "\n" +
+          "cam aspect " + cm.aspect.ToString("F2") + " fov " + cm.fieldOfView.ToString("F0") +
+          " near " + cm.nearClipPlane + " far " + cm.farClipPlane +
+          " rect " + cm.rect + " depth " + cm.depth + " mask " + cm.cullingMask +
+          " path " + cm.actualRenderingPath +
+          " quality " + QualitySettings.names[QualitySettings.GetQualityLevel()] +
+          " AA " + QualitySettings.antiAliasing +
+          " fog " + RenderSettings.fog +
+          " sun " + (sun ? sun.intensity + " rot " + sun.transform.eulerAngles.ToString("F0") : "NULL") +
+          " gfx " + SystemInfo.graphicsDeviceType + "\n" +
+          sample + " " + taxiB;
       }
       if (bigMapDot) {
         bigMapDot.anchoredPosition = new Vector2(

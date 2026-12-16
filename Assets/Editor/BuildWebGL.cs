@@ -25,7 +25,15 @@ public static class PlayerSettingsSetup {
     // Keep all engine code; the size cost is acceptable.
     PlayerSettings.stripEngineCode = false;
     PlayerSettings.SetManagedStrippingLevel(
-      BuildTargetGroup.WebGL, ManagedStrippingLevel.Low);
+      BuildTargetGroup.WebGL, ManagedStrippingLevel.Disabled);
+    // DIAG round 3: pin the basics the generated defaults left
+    // implicit (no ProjectSettings.asset in repo).
+    PlayerSettings.colorSpace = ColorSpace.Gamma;
+    PlayerSettings.SetScriptingBackend(
+      BuildTargetGroup.WebGL, ScriptingImplementation.IL2CPP);
+    PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,
+      new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
+    PlayerSettings.WebGL.threadsSupport = false;
   }
 }
 
