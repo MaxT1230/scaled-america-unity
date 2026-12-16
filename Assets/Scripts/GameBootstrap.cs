@@ -161,7 +161,7 @@ public class GameBootstrap : MonoBehaviour {
     cam.nearClipPlane = 0.3f;
     cam.farClipPlane = 14000f;
     cam.cullingMask = ~0;
-    cam.occlusionCulling = false;
+    cam.useOcclusionCulling = false;
     cam.clearFlags = CameraClearFlags.SolidColor; // no skybox gradient surprises
 
     muted = PlayerPrefs.GetInt("sart_muted", 0) == 1;
