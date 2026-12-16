@@ -326,10 +326,24 @@ public class GameBootstrap : MonoBehaviour {
     go.transform.localScale = scale;
     go.transform.rotation = Quaternion.Euler(0f, rotY, 0f);
     foreach (var r in go.GetComponentsInChildren<Renderer>()) {
-      string n = r.gameObject.name;
-      int cut = n.LastIndexOf('_');
-      string key = cut >= 0 ? n.Substring(cut + 1) : "";
-      r.sharedMaterial = PaletteMat(key, paint);
+      // OBJ import merges parts into one mesh with a submesh per
+      // usemtl material; assign palette materials by imported
+      // material name, falling back to the part-name suffix.
+      var mats = r.sharedMaterials;
+      if (mats != null && mats.Length > 0 && mats[0] &&
+          (palette.ContainsKey(mats[0].name) ||
+           unlitPalette.ContainsKey(mats[0].name) ||
+           mats[0].name == "paint" || mats[0].name == "window")) {
+        var assigned = new Material[mats.Length];
+        for (int i = 0; i < mats.Length; i++)
+          assigned[i] = PaletteMat(mats[i] ? mats[i].name : "", paint);
+        r.sharedMaterials = assigned;
+      } else {
+        string n = r.gameObject.name;
+        int cut = n.LastIndexOf('_');
+        string key = cut >= 0 ? n.Substring(cut + 1) : "";
+        r.sharedMaterial = PaletteMat(key, paint);
+      }
       r.enabled = true;
       r.allowOcclusionWhenDynamic = false;
       r.shadowCastingMode = castShadow
