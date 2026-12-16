@@ -2,8 +2,10 @@
 By Max Tempelman (@max_111403). Unity port of the browser game.
 122 real cities at real lat/lon positions, 69 real interstate segments,
 NYC taxi with checker stripe + roof sign, fare missions, traffic, day/night,
-minimap, touch + keyboard controls. Everything is built from code at runtime —
-there are no prefabs/models to set up.
+minimap, touch + keyboard controls. The taxi, traffic cars, buildings,
+landmarks and props are real model assets in `Assets/Resources/Models/`
+(OBJ+MTL), authored by `Tools/make_models.py` — run that script to
+regenerate or tweak them. Code places the models into the world.
 
 ## Open it (5 minutes)
 1. Install **Unity Hub** (unity.com/download), then install **Unity 2022.3 LTS**
@@ -25,7 +27,7 @@ Main Camera, create an empty GameObject (GameObject → Create Empty), drag
   (yellow = you, green = fare target).
 
 ## Scripts (Assets/Scripts)
-- `GameBootstrap.cs` — builds world/cities/roads/taxi/traffic/HUD, fares, day/night
+- `GameBootstrap.cs` — places model assets into the world, HUD, fares, day/night
 - `CityData.cs` — the real 122-city + 69-road data (same as the web game)
 - `TaxiController.cs` — arcade driving
 - `ChaseCamera.cs` — chase/hood/top cameras

@@ -1,0 +1,15 @@
+# materials for tree
+newmtl leaves
+Kd 0.220 0.520 0.260
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl trunk
+Kd 0.400 0.280 0.180
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+

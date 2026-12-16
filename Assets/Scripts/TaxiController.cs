@@ -18,6 +18,7 @@ public class TaxiController : MonoBehaviour {
   Vector3 vel;
   float bumpCooldown;
   Transform[] wheels; Transform wheelFL, wheelFR;
+  float wheelSpin;
   public float Mph { get { return Mathf.Abs(CityData.UpsToMph(speed)); } }
   public float SignedMph { get { return CityData.UpsToMph(speed); } }
 
@@ -123,13 +124,18 @@ public class TaxiController : MonoBehaviour {
     p.z = Mathf.Clamp(p.z, -38000f - CityData.WorldOffset.z, 30000f - CityData.WorldOffset.z);
     transform.position = p;
 
-    // wheel spin + front-wheel steer visual
+    // wheel spin + front-wheel steer visual. Wheel models are built
+    // with their axle along local X, so spin is rotation about X and
+    // steering yaws about Y on top of the accumulated spin.
     if (wheels != null) {
-      float spin = speed * dt * 160f;
-      foreach (var w in wheels) if (w) w.Rotate(spin, 0f, 0f, Space.Self);
+      wheelSpin += speed * dt * 160f;
       float steerVis = steer * 28f;
-      if (wheelFL) wheelFL.localRotation = Quaternion.Euler(wheelFL.localEulerAngles.x, steerVis, 90f);
-      if (wheelFR) wheelFR.localRotation = Quaternion.Euler(wheelFR.localEulerAngles.x, steerVis, 90f);
+      for (int i = 0; i < wheels.Length; i++) {
+        if (!wheels[i]) continue;
+        float yaw = i < 2 ? steerVis : 0f;
+        wheels[i].localRotation =
+          Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(wheelSpin, 0f, 0f);
+      }
     }
   }
 }

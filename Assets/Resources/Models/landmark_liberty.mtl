@@ -1,0 +1,29 @@
+# materials for landmark_liberty
+newmtl concrete
+Kd 0.620 0.620 0.640
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl copper
+Kd 0.300 0.750 0.650
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl gold
+Kd 1.000 0.750 0.200
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl green
+Kd 0.200 0.550 0.280
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+

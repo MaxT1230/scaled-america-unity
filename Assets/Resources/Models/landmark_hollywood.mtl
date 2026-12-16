@@ -1,0 +1,15 @@
+# materials for landmark_hollywood
+newmtl leaves
+Kd 0.220 0.520 0.260
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl sand
+Kd 0.820 0.720 0.500
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+

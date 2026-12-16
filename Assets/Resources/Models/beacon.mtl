@@ -1,0 +1,8 @@
+# materials for beacon
+newmtl beacon
+Kd 0.100 0.950 0.300
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
