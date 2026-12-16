@@ -46,6 +46,20 @@ PALETTE = {
     "suitcase": (0.60, 0.35, 0.15), "beacon": (0.10, 0.95, 0.30),
     "lamp": (1.00, 0.90, 0.55), "signboard": (0.08, 0.42, 0.24),
     "pink": (0.90, 0.20, 0.45), "sand": (0.82, 0.72, 0.50),
+    "asphalt": (0.13,0.13,0.15), "asphalt2": (0.20,0.20,0.22),
+    "median": (0.30,0.52,0.28), "guardrail": (0.68,0.70,0.74),
+    "lane": (0.96,0.96,0.94), "lance": (0.98,0.80,0.18),
+    "water": (0.10,0.38,0.68), "forest": (0.20,0.48,0.26),
+    "plains": (0.62,0.66,0.34), "desert": (0.84,0.68,0.42),
+    "farm1": (0.46,0.64,0.30), "farm2": (0.76,0.70,0.36),
+    "canada": (0.52,0.64,0.50), "mexico": (0.78,0.64,0.40),
+    "sidewalk": (0.66,0.66,0.68), "shieldblue": (0.10,0.22,0.58),
+    "shieldred": (0.78,0.14,0.16), "cloud": (0.97,0.98,1.00),
+    "cactus": (0.18,0.52,0.30), "pine": (0.14,0.42,0.24),
+    "palm": (0.24,0.62,0.32), "barn": (0.66,0.22,0.18),
+    "whitewall": (0.94,0.94,0.92), "dirt": (0.55,0.42,0.30),
+    "sky_low": (0.98,0.82,0.62), "sky_mid": (0.62,0.78,0.96),
+    "sky_high": (0.34,0.58,0.92), "sky_top": (0.16,0.36,0.78),
 }
 
 
@@ -370,10 +384,9 @@ def add_car_details(m, hw, zf, zr, front_y=0.72, taxi=False):
         chk=m.part("checker","checker")
         wht=m.part("checkerw","white")
         for sx in (-1,1):
-            for i in range(9):
-                z=-1.80+i*0.45
-                (chk if i%2==0 else wht).box(sx*(hw+0.012),0.62,z,0.03,0.30,0.44)
-                (wht if i%2==0 else chk).box(sx*(hw+0.012),0.92,z,0.03,0.28,0.44)
+            for i in range(10):
+                z=-1.85+i*0.41
+                (chk if i%2==0 else wht).box(sx*(hw+0.008),0.66,z,0.025,0.26,0.40)
         sign=m.part("roofsign","sign")
         sign.bevel_box(0,1.86,-0.20,1.15,0.42,0.55,0.08)
         base=m.part("signbase","black")
@@ -416,6 +429,9 @@ def make_wheel():
             a=2*math.pi*i/5
             hub.box(sx*0.155,0.11*math.cos(a),0.11*math.sin(a),
                     0.03,0.20,0.07)
+    wall=m.part("whitewall","whitewall")
+    wall.lathe_x([(-0.165,0.24),(-0.165,0.315),(-0.145,0.34),
+                  (0.145,0.34),(0.165,0.315),(0.165,0.24)],seg=20)
     cap=m.part("cap","chrome")
     cap.cylinder(0,0,0,0.07,0.07,0.34,seg=10,axis="x")
     return m
@@ -894,6 +910,604 @@ def make_vegas():
     return m
 
 
+# ------------------------------------------------------------ world models
+# EVERYTHING visual is a model asset (Max, 2026-12-16): terrain,
+# highways, city grids, rivers, signs, props. Code only places
+# instances. Generated here into Assets/Resources/Models/.
+import re as _re
+
+KX, KZ, CLON, CLAT = 1830.0, 2346.0, -98.5, 38.8
+_OFF = ((-74.01-CLON)*KX, (40.71-CLAT)*KZ)
+def proj(lat, lon):
+    return ((lon-CLON)*KX-_OFF[0], (lat-CLAT)*KZ-_OFF[1])  # (x,z), NYC=origin
+
+def _city_data():
+    src = open(os.path.join(ROOT, "Assets", "Scripts", "CityData.cs")).read()
+    cities = {m[0]: (float(m[2]), float(m[3])) for m in
+              _re.findall(r'new City\("([^"]+)","([^"]+)",([\d.]+)f,(-[\d.]+)f', src)}
+    roads = _re.findall(r'new Road\("([^"]+)","([^"]+)","([^"]+)"\)', src)
+    return cities, roads
+
+def write_indexed(name, verts, faces_by_mat):
+    """Shared-vertex OBJ (terrain-scale meshes stay small)."""
+    os.makedirs(OUT, exist_ok=True)
+    obj = [f"# Scaled America model: {name} (Tools/make_models.py)",
+           f"mtllib {name}.mtl", f"o {name}"]
+    for x, y, z in verts:
+        obj.append(f"v {x:.2f} {y:.2f} {z:.2f}")
+    tris = 0
+    for mat, faces in faces_by_mat.items():
+        if not faces: continue
+        obj.append(f"usemtl {mat}")
+        for a, b, c in faces:
+            obj.append(f"f {a+1} {b+1} {c+1}"); tris += 1
+    mats = sorted(m for m, f in faces_by_mat.items() if f)
+    mtl = [f"# materials for {name}"]
+    for m in mats:
+        r, g, b = PALETTE.get(m, (0.7, 0.7, 0.7))
+        mtl += [f"newmtl {m}", f"Kd {r:.3f} {g:.3f} {b:.3f}",
+                "Ka 0.200 0.200 0.200", "Ks 0.050 0.050 0.050",
+                "Ns 8", "d 1.0", ""]
+    for ext, lines in [("obj", obj), ("mtl", mtl)]:
+        path = os.path.join(OUT, f"{name}.{ext}")
+        with open(path, "w") as f: f.write("\n".join(lines) + "\n")
+        write_meta(path, model=(ext == "obj"))
+    print(f"{name}: {len(verts)} verts, {tris} tris, mats {mats}")
+    return tris
+
+US_POLY = [(-124.7,48.4),(-124.0,46.3),(-124.1,43.0),(-124.4,40.4),
+ (-123.8,38.9),(-122.5,37.7),(-121.9,36.6),(-120.9,34.6),(-120.0,34.0),
+ (-118.4,33.7),(-117.2,32.5),(-114.8,32.5),(-111.0,31.4),(-108.2,31.8),
+ (-106.4,31.8),(-105.0,30.6),(-104.0,29.3),(-102.0,29.8),(-100.5,28.2),
+ (-99.1,26.4),(-97.2,26.0),(-97.2,27.8),(-95.3,28.9),(-93.8,29.7),
+ (-91.5,29.5),(-89.4,29.2),(-89.0,30.2),(-87.4,30.4),(-85.4,29.8),
+ (-82.8,28.0),(-82.2,26.8),(-81.1,25.9),(-80.1,25.2),(-80.0,26.8),
+ (-80.4,28.5),(-81.0,30.4),(-81.4,32.2),(-79.8,32.8),(-78.7,33.9),
+ (-76.0,35.0),(-75.9,37.2),(-74.0,39.4),(-72.0,41.2),(-70.8,41.7),
+ (-70.2,42.9),(-68.8,44.3),(-67.1,45.0),(-69.2,47.3),(-71.5,45.0),
+ (-74.0,45.0),(-76.8,43.6),(-79.0,43.3),(-82.4,42.0),(-84.6,46.5),
+ (-88.0,48.0),(-89.6,48.0),(-95.2,49.0),(-123.0,49.0)]
+MX_POLY = [(-117.1,32.5),(-114.8,32.5),(-111.0,31.4),(-108.2,31.8),
+ (-106.4,31.8),(-105.0,30.6),(-104.0,29.3),(-102.0,29.8),(-100.5,28.2),
+ (-99.1,26.4),(-97.2,26.0),(-97.5,24.0),(-97.8,22.0),(-96.5,19.5),
+ (-94.5,18.5),(-91.0,18.8),(-90.5,21.5),(-87.8,21.5),(-88.3,17.5),
+ (-92.0,15.0),(-97.0,16.0),(-102.0,18.0),(-105.5,20.5),(-108.0,23.0),
+ (-110.5,24.5),(-112.5,29.0),(-114.8,31.5),(-116.5,31.8)]
+LAKES = [(47.0,-88.0,2.6,1.1),(44.0,-87.0,1.1,2.0),(44.5,-82.5,1.6,1.9),
+         (42.2,-81.0,2.0,0.75),(43.6,-77.8,1.8,0.65)]
+RANGES = [([(-114,33),(-112,38),(-110,42),(-109,45),(-112,48)],46,2.3),
+          ([(-118.5,35),(-120,39),(-121.2,41.5)],38,1.2),
+          ([(-122,42),(-122,45),(-121.8,48.5)],34,1.1),
+          ([(-85,34),(-82,36),(-79,38.5),(-76,41),(-71,44),(-69,46)],20,1.7),
+          ([(-93,35.5),(-92,36.5)],10,1.2),
+          ([(-104,43.8)],16,1.0),([(-111,44.5)],30,1.4)]
+RIVERS = {
+ "river_mississippi": [(47.5,-95.2),(46.8,-92.1),(45.0,-93.3),(43.5,-91.2),
+   (41.8,-90.6),(40.4,-91.4),(38.8,-90.2),(37.0,-89.2),(35.2,-90.1),
+   (33.5,-91.0),(31.5,-91.4),(30.4,-91.2),(29.95,-90.1),(29.2,-89.4)],
+ "river_missouri": [(45.9,-111.5),(47.5,-110.7),(48.0,-106.6),(47.0,-103.0),
+   (46.8,-100.8),(45.5,-100.3),(43.5,-98.5),(42.5,-96.4),(41.3,-95.9),
+   (39.8,-94.6),(39.1,-94.6),(38.8,-90.2)],
+ "river_colorado": [(40.3,-105.8),(39.3,-108.6),(38.6,-109.6),(37.0,-111.5),
+   (36.1,-112.1),(35.2,-114.6),(34.3,-114.2),(32.7,-114.6),(31.8,-114.8)],
+ "river_riogrande": [(37.8,-107.5),(35.7,-105.9),(35.1,-106.7),(32.3,-106.8),
+   (31.8,-106.5),(29.3,-104.0),(27.5,-99.5),(26.0,-97.2)],
+ "river_hudson": [(43.9,-73.9),(42.7,-73.8),(41.7,-73.9),(40.8,-74.0)],
+ "river_columbia": [(49.0,-117.6),(46.2,-119.0),(45.7,-121.5),(46.2,-123.9)],
+ "river_ohio": [(40.4,-80.0),(39.1,-84.5),(38.3,-85.8),(37.8,-87.9),(37.0,-89.2)],
+}
+
+def _in_poly(lon, lat, poly):
+    inside = False; n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]; x2, y2 = poly[(i+1) % n]
+        if (y1 > lat) != (y2 > lat):
+            if lon < (x2-x1)*(lat-y1)/(y2-y1)+x1: inside = not inside
+    return inside
+
+def _dist_seg(px, pz, ax, az, bx, bz):
+    dx, dz = bx-ax, bz-az; L = dx*dx+dz*dz
+    t = 0 if L == 0 else max(0.0, min(1.0, ((px-ax)*dx+(pz-az)*dz)/L))
+    return math.hypot(px-(ax+dx*t), pz-(az+dz*t))
+
+def _smooth(a, b, x):
+    t = max(0.0, min(1.0, (x-a)/(b-a))); return t*t*(3-2*t)
+
+def make_terrain():
+    cities, roads = _city_data()
+    segs = []
+    for a, b, h in roads:
+        if a in cities and b in cities:
+            segs.append((proj(*cities[a]), proj(*cities[b])))
+    city_pts = [proj(*v) for v in cities.values()]
+    river_segs = []
+    for pts in RIVERS.values():
+        pp = [proj(lat, lon) for lat, lon in pts]
+        river_segs += list(zip(pp, pp[1:]))
+    lon0, lon1, lat0, lat1, step = -126.0, -64.8, 16.8, 55.2, 0.4
+    nx = int((lon1-lon0)/step)+1; nz = int((lat1-lat0)/step)+1
+    verts = []; heights = []
+    for j in range(nz):
+        lat = lat0 + j*step
+        for i in range(nx):
+            lon = lon0 + i*step
+            x, z = proj(lat, lon)
+            in_us = _in_poly(lon, lat, US_POLY)
+            in_mx = _in_poly(lon, lat, MX_POLY)
+            in_ca = (lat >= 48.9 or (lon > -92 and lat >= 44.6 and lon < -66
+                     and not (lon > -70.5 and lat < 47))) and lon < -64.8
+            lake = any(((lon-lo)/rx)**2 + ((lat-la)/rz)**2 < 1
+                       for la, lo, rx, rz in LAKES)
+            land = (in_us or in_mx or in_ca) and not lake
+            if not land:
+                y = -4.5 if not lake else -2.2
+            else:
+                roll = 1.6 + 1.5*math.sin(lon*1.7+lat*0.6)*math.cos(lat*1.3-lon*0.4)
+                mtn = 0.0
+                for pts, amp, wid in RANGES:
+                    d = min(_dist_seg(lon, lat, pts[k][0], pts[k][1],
+                                      pts[k+1][0], pts[k+1][1])
+                            for k in range(len(pts)-1)) if len(pts) > 1 else \
+                        math.hypot(lon-pts[0][0], lat-pts[0][1])
+                    mtn = max(mtn, amp*math.exp(-(d/wid)**2))
+                d_road = min(_dist_seg(x, z, a[0], a[1], b[0], b[1])
+                             for a, b in segs)
+                d_city = min(math.hypot(x-cx, z-cz) for cx, cz in city_pts)
+                damp = _smooth(220, 1500, min(d_road, d_city*1.4))
+                y = 0.22 + (roll + mtn) * damp
+                d_riv = min(_dist_seg(x, z, a[0], a[1], b[0], b[1])
+                            for a, b in river_segs)
+                if d_riv < 500: y = min(y, 0.22 + y*_smooth(120, 500, d_riv))
+            verts.append((x, y, z)); heights.append(y)
+    faces = {}
+    def biome(lon, lat, y):
+        if any(((lon-lo)/rx)**2 + ((lat-la)/rz)**2 < 1
+               for la, lo, rx, rz in LAKES): return "water"
+        if _in_poly(lon, lat, US_POLY):
+            if y > 30: return "snow"
+            if y > 13: return "rock"
+            if lon < -104 and lat < 42: return "desert"
+            if -104 < lon < -94 and 34 < lat < 49:
+                return "farm1" if (int(lon*2)+int(lat*2)) % 2 else "farm2"
+            if lon > -82: return "forest"
+            if lat < 33 and lon > -100: return "forest"
+            return "plains"
+        if _in_poly(lon, lat, MX_POLY): return "mexico"
+        if lat >= 44.6: return "canada"
+        return "water"
+    for j in range(nz-1):
+        for i in range(nx-1):
+            a = j*nx+i; b = a+1; c = a+nx; d = c+1
+            lon = lon0+(i+0.5)*step; lat = lat0+(j+0.5)*step
+            y = (heights[a]+heights[b]+heights[c]+heights[d])/4
+            mat = biome(lon, lat, y)
+            if mat != "water" and y < 0.9 and (lon < -122 or lon > -76
+               or lat < 30): mat = "sand"
+            faces.setdefault(mat, []).append((a, c, b))
+            faces.setdefault(mat, []).append((b, c, d))
+    return write_indexed("terrain_america", verts, faces)
+
+def make_rivers():
+    total = 0
+    for name, pts in RIVERS.items():
+        pp = [proj(lat, lon) for lat, lon in pts]
+        for suffix, wid, y, mat in [("bank", 130, 0.30, "sand"),
+                                    ("water", 92, 0.42, "water")]:
+            pass
+        m = Model(name)
+        for wid, y, mat in [(150, 0.30, "sand"), (104, 0.44, "water")]:
+            part = m.part(mat, mat)
+            for k in range(len(pp)-1):
+                ax, az = pp[k]; bx, bz = pp[k+1]
+                dx, dz = bx-ax, bz-az; L = math.hypot(dx, dz) or 1
+                nx_, nz_ = -dz/L*wid/2, dx/L*wid/2
+                part.quad((ax-nx_, y, az-nz_), (ax+nx_, y, az+nz_),
+                          (bx+nx_, y, bz+nz_), (bx-nx_, y, bz-nz_))
+                part.quad((ax+nx_, y, az+nz_), (ax-nx_, y, az-nz_),
+                          (bx-nx_, y, bz-nz_), (bx+nx_, y, bz+nz_))
+        total += m.write()
+    return total
+
+def make_highway():
+    """1000u divided interstate chunk, +Z forward, top y~0.34.
+    Two carriageways (2 lanes each), grass median + concrete barrier,
+    shoulders, guardrails, lane dashes, edge lines, reflectors."""
+    m = Model("highway_1000")
+    asp = m.part("asphalt", "asphalt"); asp2 = m.part("asphalt2", "asphalt2")
+    med = m.part("median", "median"); conc = m.part("barrier", "concrete")
+    lane = m.part("dashes", "lane"); yell = m.part("edgeyellow", "lance")
+    rail = m.part("guardrail", "guardrail"); post = m.part("posts", "steel")
+    refl = m.part("reflectors", "lamp")
+    L = 1000.0
+    for sx in (-1, 1):
+        cx = sx*8.6
+        asp.box(cx, 0.17, 0, 12.4, 0.34, L)                 # carriageway
+        asp2.box(sx*15.6, 0.10, 0, 2.4, 0.20, L)           # outer shoulder
+        lane.box(cx-sx*5.55, 0.36, 0, 0.34, 0.05, L)       # inner edge line
+        lane.box(cx+sx*5.55, 0.36, 0, 0.34, 0.05, L)       # outer edge line
+        yell.box(sx*3.1, 0.36, 0, 0.30, 0.05, L)           # median-side yellow
+        for z in range(-480, 500, 72):                     # lane dashes
+            lane.box(cx, 0.36, z, 0.36, 0.05, 30)
+        rail.box(sx*16.9, 0.78, 0, 0.14, 0.42, L)          # guardrail beam
+        rail.box(sx*16.9, 0.52, 0, 0.10, 0.20, L)
+        for z in range(-490, 500, 56):
+            post.box(sx*17.05, 0.42, z, 0.22, 0.84, 0.22)
+        for z in range(-450, 500, 180):
+            refl.box(sx*16.78, 0.86, z, 0.10, 0.16, 0.5)
+    med.box(0, 0.20, 0, 5.6, 0.40, L)                      # grass median
+    conc.box(0, 0.62, 0, 0.85, 0.85, L)                    # concrete barrier
+    conc.box(0, 1.10, 0, 1.15, 0.14, L)
+    return m
+
+def make_ramp():
+    """Curved on/off ramp: 90-degree arc, elevated merge deck."""
+    m = Model("highway_ramp")
+    asp = m.part("deck", "asphalt"); lane = m.part("dashes", "lane")
+    rail = m.part("guardrail", "guardrail"); conc = m.part("supports", "concrete")
+    R, seg = 95.0, 14
+    prev = None
+    for i in range(seg+1):
+        a = (i/seg)*(math.pi/2)
+        cx, cz = R*math.sin(a), R*(1-math.cos(a))
+        y = 0.34 + 7.5*(i/seg)
+        dx, dz = math.cos(a), math.sin(a)      # radial (outward)
+        p = (cx, y, cz, dx, dz)
+        if prev:
+            for sgn, part, wid, yy in [(0, asp, 9.0, 0), (1, rail, 0.3, 0.55),
+                                       (-1, rail, 0.3, 0.55)]:
+                o = sgn*4.6
+                part.quad((prev[0]+prev[3]*(o-wid/2), prev[1]+yy, prev[2]+prev[4]*(o-wid/2)),
+                          (prev[0]+prev[3]*(o+wid/2), prev[1]+yy, prev[2]+prev[4]*(o+wid/2)),
+                          (p[0]+p[3]*(o+wid/2), p[1]+yy, p[2]+p[4]*(o+wid/2)),
+                          (p[0]+p[3]*(o-wid/2), p[1]+yy, p[2]+p[4]*(o-wid/2)))
+            lane.quad((prev[0]-prev[3]*0.18, prev[1]+0.04, prev[2]-prev[4]*0.18),
+                      (prev[0]+prev[3]*0.18, prev[1]+0.04, prev[2]+prev[4]*0.18),
+                      (p[0]+p[3]*0.18, p[1]+0.04, p[2]+p[4]*0.18),
+                      (p[0]-p[3]*0.18, p[1]+0.04, p[2]-p[4]*0.18))
+        if i % 3 == 0 and i > 0:
+            conc.cylinder(cx, y/2, cz, 1.1, 1.3, y, seg=10)
+        prev = p
+    return m
+
+def make_interchange():
+    """Cloverleaf-ish interchange: crossing decks + 4 loop ramps."""
+    m = Model("interchange")
+    asp = m.part("decks", "asphalt"); lane = m.part("dashes", "lane")
+    conc = m.part("supports", "concrete"); rail = m.part("guardrail", "guardrail")
+    asp.box(0, 0.17, 0, 34, 0.34, 260)          # ground highway
+    asp.box(0, 8.2, 0, 260, 0.7, 30)            # flyover
+    lane.box(0, 0.38, 0, 0.4, 0.05, 260)
+    lane.box(0, 8.6, 0, 260, 0.05, 0.4)
+    for sx in (-1, 1):
+        rail.box(sx*16.5, 0.8, 0, 0.16, 0.45, 260)
+        rail.box(0, 9.1, sx*14.5, 260, 0.45, 0.16)
+        for z in (-70, 0, 70):
+            conc.cylinder(sx*10, 4, z, 1.6, 1.9, 8, seg=10)
+    for qx in (-1, 1):
+        for qz in (-1, 1):
+            cx, cz, R, seg = qx*62, qz*62, 44.0, 12
+            prev = None
+            for i in range(seg+1):
+                a = i/seg*math.pi*1.5
+                px = cx + R*math.cos(a)*qx; pz = cz + R*math.sin(a)*qz
+                y = 0.34 + 7.8*(i/seg)
+                if prev:
+                    dx, dz = px-prev[0], pz-prev[2]
+                    L = math.hypot(dx, dz) or 1; nx_, nz_ = -dz/L*4.5, dx/L*4.5
+                    asp.quad((prev[0]-nx_, prev[1], prev[2]-nz_),
+                             (prev[0]+nx_, prev[1], prev[2]+nz_),
+                             (px+nx_, y, pz+nz_), (px-nx_, y, pz-nz_))
+                prev = (px, y, pz)
+    return m
+
+def make_bridge():
+    """240u highway bridge: deck matching highway width, towers, cables."""
+    m = Model("bridge")
+    asp = m.part("deck", "asphalt"); lane = m.part("dashes", "lane")
+    steel = m.part("towers", "steel"); cable = m.part("cables", "white")
+    conc = m.part("piers", "concrete"); rail = m.part("guardrail", "guardrail")
+    asp.box(0, 6.2, 0, 31, 1.1, 240)
+    med = m.part("median", "concrete"); med.box(0, 7.2, 0, 1.0, 1.0, 240)
+    for sx in (-1, 1):
+        lane.box(sx*8.6, 6.8, 0, 0.36, 0.06, 240)
+        lane.box(sx*14.2, 6.8, 0, 0.34, 0.06, 240)
+        rail.box(sx*15.6, 7.5, 0, 0.18, 0.9, 240)
+    for tz in (-72, 72):
+        for sx in (-1, 1):
+            steel.bevel_box(sx*14.8, 26, tz, 3.2, 52, 3.2, 0.4)
+        steel.box(0, 50, tz, 32, 3.4, 3.4)
+        steel.box(0, 30, tz, 32, 2.6, 2.6)
+        conc.cylinder(0, 2.5, tz, 7, 9, 5, seg=12)
+    for sx in (-1, 1):
+        prev = None
+        for i in range(21):
+            t = i/20; z = -120 + 240*t
+            y = 8 + 44*abs(math.sin(math.pi*t))**1.6 if t not in (0.5,) else 8
+            y = 8 + 44*(abs(2*t-1)**1.7)
+            p = (sx*14.8, y, z)
+            if prev: cable.tube(prev, p, 0.30, seg=7)
+            if i % 2 == 0: cable.tube(p, (sx*14.8, 6.9, z), 0.12, seg=6)
+            prev = p
+    return m
+
+def make_city_grid():
+    """240x240 city ground: pad, street grid, sidewalks, crosswalks."""
+    m = Model("city_grid")
+    pad = m.part("pad", "concrete"); asp = m.part("streets", "asphalt2")
+    walk = m.part("sidewalks", "sidewalk"); lane = m.part("dashes", "lane")
+    yell = m.part("center", "lance"); grass = m.part("lawns", "median")
+    pad.box(0, 0.06, 0, 240, 0.12, 240)
+    for bx in (-90, -30, 30, 90):
+        for bz in (-90, -30, 30, 90):
+            grass.box(bx, 0.16, bz, 44, 0.10, 44)
+    for s in (-60, 0, 60):
+        asp.box(s, 0.20, 0, 17, 0.16, 240)
+        asp.box(0, 0.21, s, 240, 0.16, 17)
+        walk.box(s-10.2, 0.24, 0, 3.2, 0.22, 240)
+        walk.box(s+10.2, 0.24, 0, 3.2, 0.22, 240)
+        walk.box(0, 0.25, s-10.2, 240, 0.22, 3.2)
+        walk.box(0, 0.25, s+10.2, 240, 0.22, 3.2)
+        yell.box(s, 0.30, 0, 0.4, 0.05, 240)
+        yell.box(0, 0.31, s, 240, 0.05, 0.4)
+        for t in range(-112, 116, 28):
+            if abs(t) < 14 or abs(abs(t)-60) < 14: continue
+            lane.box(s-4.2, 0.30, t, 0.32, 0.05, 12)
+            lane.box(s+4.2, 0.30, t, 0.32, 0.05, 12)
+            lane.box(t, 0.31, s-4.2, 12, 0.05, 0.32)
+            lane.box(t, 0.31, s+4.2, 12, 0.05, 0.32)
+    for ix in (-60, 0, 60):                     # crosswalks
+        for iz in (-60, 0, 60):
+            for k in range(-2, 3):
+                lane.box(ix+k*3.0, 0.32, iz-11.5, 1.7, 0.05, 4.6)
+                lane.box(ix+k*3.0, 0.32, iz+11.5, 1.7, 0.05, 4.6)
+                lane.box(ix-11.5, 0.33, iz+k*3.0, 4.6, 0.05, 1.7)
+                lane.box(ix+11.5, 0.33, iz+k*3.0, 4.6, 0.05, 1.7)
+    return m
+
+def make_shield():
+    m = Model("shield")
+    post = m.part("post", "steel"); post.cylinder(0, 2.6, -0.12, 0.11, 0.11, 5.2, seg=8)
+    blue = m.part("shield", "shieldblue"); red = m.part("band", "shieldred")
+    wht = m.part("border", "white")
+    outline = [(-1.55,6.9),(1.55,6.9),(1.62,5.9),(1.25,4.7),(0,3.95),(-1.25,4.7),(-1.62,5.9)]
+    for part, sc, z in [(wht, 1.10, 0.0), (blue, 1.0, 0.07)]:
+        pts = [(x*sc, 5.42+(y-5.42)*sc) for x, y in outline]
+        for i in range(1, len(pts)-1):
+            part.tri((pts[0][0], pts[0][1], z), (pts[i][0], pts[i][1], z),
+                     (pts[i+1][0], pts[i+1][1], z))
+    red.box(0, 6.62, 0.10, 3.0, 0.62, 0.05)
+    return m
+
+def make_welcome_sign():
+    m = Model("welcome_sign")
+    post = m.part("posts", "steel")
+    for sx in (-1, 1): post.cylinder(sx*3.4, 2.4, -0.15, 0.14, 0.14, 4.8, seg=8)
+    board = m.part("board", "signboard")
+    board.bevel_box(0, 5.6, 0, 9.6, 3.4, 0.28, 0.18)
+    trim = m.part("trim", "white")
+    trim.box(0, 7.22, 0.16, 9.2, 0.22, 0.05); trim.box(0, 3.98, 0.16, 9.2, 0.22, 0.05)
+    trim.box(-4.62, 5.6, 0.16, 0.22, 3.3, 0.05); trim.box(4.62, 5.6, 0.16, 0.22, 3.3, 0.05)
+    return m
+
+def make_billboard():
+    m = Model("billboard")
+    post = m.part("posts", "steel")
+    for sx in (-1, 1): post.cylinder(sx*4.5, 6, -0.4, 0.42, 0.42, 12, seg=10)
+    panel = m.part("panel", "paint")
+    panel.bevel_box(0, 15.5, 0, 17, 7.6, 0.5, 0.3)
+    frame = m.part("frame", "white")
+    frame.box(0, 19.15, 0.28, 16.6, 0.4, 0.06); frame.box(0, 11.85, 0.28, 16.6, 0.4, 0.06)
+    lamp = m.part("lights", "lamp")
+    for x in (-6, 0, 6): lamp.box(x, 19.7, 0.9, 1.1, 0.35, 0.7)
+    return m
+
+def make_flag():
+    m = Model("flag")
+    pole = m.part("pole", "steel"); pole.cylinder(0, 7.5, 0, 0.13, 0.09, 15, seg=10)
+    gold = m.part("finial", "gold"); gold.sphere(0, 15.25, 0, 0.32, seg=10, rings=8)
+    red = m.part("stripes", "red"); wht = m.part("field", "white")
+    blue = m.part("canton", "shieldblue")
+    seg = 10
+    for i in range(seg):
+        x0 = 0.15 + i*0.52; x1 = x0 + 0.52
+        w0 = 0.35*math.sin(i*0.9); w1 = 0.35*math.sin((i+1)*0.9)
+        for r in range(7):
+            y0 = 14.7 - r*0.42; y1 = y0 - 0.42
+            part = red if r % 2 == 0 else wht
+            part.quad((x0, y0, w0), (x1, y0, w1), (x1, y1, w1), (x0, y1, w0))
+            part.quad((x1, y0, w1), (x0, y0, w0), (x0, y1, w0), (x1, y1, w1))
+        if i < 4:
+            blue.quad((x0, 14.72, w0+0.02), (x1, 14.72, w1+0.02),
+                      (x1, 12.62, w1+0.02), (x0, 12.62, w0+0.02))
+    return m
+
+def make_rest_stop():
+    m = Model("rest_stop")
+    pad = m.part("parking", "asphalt2"); pad.box(0, 0.10, 6, 34, 0.2, 20)
+    lane = m.part("stripes", "lane")
+    for x in range(-15, 17, 5): lane.box(x, 0.22, 8, 0.3, 0.05, 9)
+    wall = m.part("walls", "cream"); wall.bevel_box(0, 3.0, -6, 20, 6, 9, 0.4)
+    win = m.part("windows", "window"); win.box(0, 3.4, -1.42, 17, 2.6, 0.12)
+    roof = m.part("roof", "teal"); roof.prism_roof(0, 6, -6, 21.5, 3.0, 10.5, ridge_along_z=False)
+    trim = m.part("trim", "red"); trim.box(0, 6.1, -1.2, 20.6, 0.7, 0.5)
+    return m
+
+def make_cactus():
+    m = Model("cactus")
+    c = m.part("body", "cactus")
+    c.cylinder(0, 2.6, 0, 0.55, 0.48, 5.2, seg=12)
+    c.sphere(0, 5.25, 0, 0.5, seg=12, rings=8)
+    for sx in (-1, 1):
+        c.tube((sx*0.5, 3.1, 0), (sx*1.25, 3.1, 0), 0.34, seg=10)
+        c.cylinder(sx*1.25, 3.9, 0, 0.34, 0.30, 1.9, seg=10)
+        c.sphere(sx*1.25, 4.9, 0, 0.32, seg=10, rings=7)
+    fl = m.part("flower", "pink"); fl.sphere(0, 5.8, 0, 0.24, seg=8, rings=6)
+    return m
+
+def make_pine():
+    m = Model("pine")
+    trunk = m.part("trunk", "trunk"); trunk.cylinder(0, 1.8, 0, 0.30, 0.18, 3.6, seg=9)
+    leaf = m.part("needles", "pine")
+    for y, r, h in [(3.4, 2.5, 3.6), (5.6, 1.9, 3.2), (7.6, 1.25, 2.8)]:
+        leaf.cylinder(0, y+h/2, 0, r, 0.12, h, seg=12)
+    return m
+
+def make_palm():
+    m = Model("palm")
+    trunk = m.part("trunk", "trunk")
+    prev = (0, 0, 0)
+    for i in range(1, 6):
+        p = (0.55*i*i/5, i*1.7, 0)
+        trunk.tube(prev, p, 0.30-0.03*i, seg=9); prev = p
+    leaf = m.part("fronds", "palm")
+    for i in range(9):
+        a = i/9*2*math.pi
+        tip = (prev[0]+3.6*math.cos(a), prev[1]+0.4, 3.6*math.sin(a))
+        mid = (prev[0]+1.9*math.cos(a), prev[1]+1.15, 1.9*math.sin(a))
+        leaf.tube(prev, mid, 0.16, seg=6, r2=0.10)
+        leaf.tube(mid, tip, 0.10, seg=6, r2=0.03)
+    nut = m.part("coconuts", "dirt")
+    for i in range(3): nut.sphere(prev[0]+0.4*math.cos(i*2.1), prev[1]-0.45,
+                                  0.4*math.sin(i*2.1), 0.30, seg=8, rings=6)
+    return m
+
+def make_rock():
+    m = Model("rock")
+    r = m.part("rock", "rock")
+    seg = 9
+    rings = []
+    for y, rad, seed in [(0, 2.6, 1), (1.3, 2.0, 2), (2.4, 1.1, 3)]:
+        rings.append([(rad*(1+0.22*math.sin(seed+i*2.4))*math.cos(2*math.pi*i/seg), y,
+                       rad*(1+0.22*math.cos(seed+i*1.8))*math.sin(2*math.pi*i/seg))
+                      for i in range(seg)])
+    for s in range(2):
+        for i in range(seg):
+            j = (i+1) % seg
+            r.quad(rings[s][i], rings[s][j], rings[s+1][j], rings[s+1][i])
+    for i in range(seg):
+        j = (i+1) % seg
+        r.tri(rings[2][i], rings[2][j], (0.3, 3.4, -0.2))
+    return m
+
+def make_cloud():
+    m = Model("cloud")
+    c = m.part("puffs", "cloud")
+    for x, y, z, r in [(0,0,0,7),(-7,-0.8,1,5),(7,-0.6,-1,5.5),
+                       (-3.5,1.8,-1,4.5),(4,1.6,1.5,4.2),(11,-1.4,0,3.6),
+                       (-11,-1.6,0,3.8)]:
+        c.sphere(x, y, z, r, seg=12, rings=8, sy=0.55)
+    return m
+
+def make_bird():
+    m = Model("bird")
+    body = m.part("body", "white")
+    body.sphere(0, 0, 0, 0.42, seg=10, rings=8, sy=0.8)
+    head = m.part("head", "black"); head.sphere(0, 0.22, 0.48, 0.24, seg=9, rings=7)
+    beak = m.part("beak", "gold"); beak.cylinder(0, 0.18, 0.78, 0.02, 0.09, 0.34, seg=7, axis="z")
+    wing = m.part("wings", "steel")
+    for sx in (-1, 1):
+        wing.quad((sx*0.25, 0.12, 0.28), (sx*2.3, 0.85, -0.15),
+                  (sx*2.45, 0.80, -0.62), (sx*0.25, 0.05, -0.38))
+        wing.quad((sx*2.3, 0.85, -0.15), (sx*0.25, 0.12, 0.28),
+                  (sx*0.25, 0.05, -0.38), (sx*2.45, 0.80, -0.62))
+    tail = m.part("tail", "steel"); tail.box(0, 0.05, -0.62, 0.55, 0.07, 0.5)
+    return m
+
+def make_turbine():
+    m = Model("turbine_tower")
+    t = m.part("tower", "white"); t.cylinder(0, 26, 0, 1.7, 0.9, 52, seg=12)
+    nac = m.part("nacelle", "white"); nac.bevel_box(0, 53, 1.6, 2.4, 2.6, 6.5, 0.5)
+    return m
+
+def make_turbine_rotor():
+    m = Model("turbine_rotor")
+    hub = m.part("hub", "white"); hub.sphere(0, 0, 0, 1.25, seg=12, rings=9)
+    blade = m.part("blades", "white")
+    for i in range(3):
+        a = i*2*math.pi/3
+        dx, dy = math.cos(a), math.sin(a)
+        px, py = -dy, dx
+        blade.quad((dx*1.0+px*0.55, dy*1.0+py*0.55, 0),
+                   (dx*1.0-px*0.55, dy*1.0-py*0.55, 0),
+                   (dx*21-px*0.16, dy*21-py*0.16, 0.5),
+                   (dx*21+px*0.16, dy*21+py*0.16, 0.5))
+        blade.quad((dx*1.0-px*0.55, dy*1.0-py*0.55, 0),
+                   (dx*1.0+px*0.55, dy*1.0+py*0.55, 0),
+                   (dx*21+px*0.16, dy*21+py*0.16, 0.5),
+                   (dx*21-px*0.16, dy*21-py*0.16, 0.5))
+    return m
+
+def make_water_tower():
+    m = Model("water_tower")
+    leg = m.part("legs", "steel")
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            leg.tube((sx*5.2, 0, sz*5.2), (sx*3.4, 17, sz*3.4), 0.34, seg=8)
+    tank = m.part("tank", "paint")
+    tank.cylinder(0, 22.5, 0, 6.4, 6.4, 9, seg=18)
+    tank.cylinder(0, 16.8, 0, 2.2, 6.4, 2.6, seg=18)
+    roof = m.part("roof", "roof"); roof.cylinder(0, 29.2, 0, 6.9, 0.4, 4.4, seg=18)
+    return m
+
+def make_barn():
+    m = Model("barn")
+    wall = m.part("walls", "barn"); wall.bevel_box(0, 3.4, 0, 13, 6.8, 10, 0.3)
+    roof = m.part("roof", "roof")
+    roof.prism_roof(0, 6.8, 0, 14.2, 3.8, 11.2, ridge_along_z=True)
+    trim = m.part("trim", "white")
+    trim.box(0, 2.9, 5.08, 4.6, 5.4, 0.16)
+    door = m.part("door", "barn"); door.box(0, 2.9, 5.18, 4.0, 4.8, 0.10)
+    trim.box(0, 8.2, 5.62, 2.0, 2.0, 0.14)
+    win = m.part("windows", "window"); win.box(0, 8.2, 5.72, 1.6, 1.6, 0.08)
+    return m
+
+def make_silo():
+    m = Model("silo")
+    body = m.part("body", "concrete"); body.cylinder(0, 9, 0, 3.1, 3.1, 18, seg=16)
+    band = m.part("bands", "steel")
+    for y in (3, 7, 11, 15): band.cylinder(0, y, 0, 3.22, 3.22, 0.35, seg=16)
+    dome = m.part("dome", "steel"); dome.sphere(0, 18, 0, 3.15, seg=16, rings=8, sy=0.75)
+    return m
+
+def make_lighthouse():
+    m = Model("lighthouse")
+    wht = m.part("tower", "white"); red = m.part("stripes", "red")
+    for i in range(5):
+        part = red if i % 2 else wht
+        part.cylinder(0, 3+i*5.4, 0, 3.3-i*0.28, 3.02-i*0.28, 5.4, seg=16)
+    gal = m.part("gallery", "black"); gal.cylinder(0, 30.6, 0, 2.7, 2.7, 0.7, seg=16)
+    lamp = m.part("lamp", "lamp"); lamp.cylinder(0, 32.6, 0, 1.7, 1.7, 3.2, seg=12)
+    roof = m.part("roof", "red"); roof.cylinder(0, 35.6, 0, 2.3, 0.2, 2.8, seg=12)
+    base = m.part("base", "concrete"); base.cylinder(0, 0.6, 0, 5.2, 4.4, 1.2, seg=16)
+    return m
+
+def make_sky_dome():
+    """Inverted gradient sky dome (bands), radius 5200, unlit."""
+    m = Model("sky_dome")
+    bands = [("sky_low", -0.06, 0.10), ("sky_mid", 0.10, 0.34),
+             ("sky_high", 0.34, 0.66), ("sky_top", 0.66, 1.01)]
+    seg, R = 28, 5200.0
+    for mat, y0, y1 in bands:
+        part = m.part(mat, mat)
+        rings = []
+        for yy in (y0, y1):
+            r = R*math.sqrt(max(0.0, 1-yy*yy))
+            rings.append([(r*math.cos(2*math.pi*i/seg), R*yy,
+                           r*math.sin(2*math.pi*i/seg)) for i in range(seg)])
+        for i in range(seg):
+            j = (i+1) % seg
+            part.quad(rings[0][j], rings[0][i], rings[1][i], rings[1][j])
+    return m
+
+def make_sun_disc():
+    m = Model("sun_disc")
+    core = m.part("core", "gold"); core.sphere(0, 0, 0, 190, seg=18, rings=12)
+    halo = m.part("halo", "lamp")
+    halo.cylinder(0, 0, 0, 330, 330, 6, seg=28, axis="z")
+    halo2 = m.part("halo2", "sign")
+    halo2.cylinder(0, 0, -8, 520, 520, 4, seg=28, axis="z")
+    return m
+
 def main():
     folder_meta()
     models=[make_taxi(),make_wheel(),make_sedan(),make_suv(),
@@ -903,8 +1517,16 @@ def main():
             make_streetlight(),make_roadsign(),make_mountain(),
             make_liberty(),make_goldengate(),make_arch(),
             make_needle(),make_whitehouse(),make_hollywood(),
-            make_vegas()]
+            make_vegas(),make_highway(),make_ramp(),make_interchange(),
+            make_bridge(),make_city_grid(),make_shield(),
+            make_welcome_sign(),make_billboard(),make_flag(),
+            make_rest_stop(),make_cactus(),make_pine(),make_palm(),
+            make_rock(),make_cloud(),make_bird(),make_turbine(),
+            make_turbine_rotor(),make_water_tower(),make_barn(),
+            make_silo(),make_lighthouse(),make_sky_dome(),make_sun_disc()]
     total=sum(m.write() for m in models)
+    total+=make_terrain()+make_rivers()
+    models=models+[None]*8
     print(f"TOTAL {len(models)} models, {total} tris -> {OUT}")
 
 if __name__=="__main__":

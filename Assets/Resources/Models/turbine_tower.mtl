@@ -1,0 +1,8 @@
+# materials for turbine_tower
+newmtl white
+Kd 0.960 0.960 0.940
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+

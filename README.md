@@ -1,11 +1,18 @@
 # Scaled America Road Trip — Unity Version
 By Max Tempelman (@max_111403). Unity port of the browser game.
-122 real cities at real lat/lon positions, 69 real interstate segments,
-NYC taxi with checker stripe + roof sign, fare missions, traffic, day/night,
-minimap, touch + keyboard controls. The taxi, traffic cars, buildings,
-landmarks and props are real model assets in `Assets/Resources/Models/`
-(OBJ+MTL), authored by `Tools/make_models.py` — run that script to
-regenerate or tweak them. Code places the models into the world.
+122 real cities at real lat/lon positions, a divided-interstate highway
+network (I-95, I-10, I-40, I-70, I-80, I-90, I-5, I-35, I-75...) with
+ramps, interchanges, bridges, shields, rest stops and billboards, an
+America terrain model (coasts, Great Lakes, Florida, biomes, farmland,
+mountain ranges, rivers, Canada + Mexico), NYC taxi with checker stripe
++ roof sign, fare missions, alive highway traffic, day/night, minimap,
+touch + keyboard controls. EVERYTHING visual is a model asset in
+`Assets/Resources/Models/` (57 OBJ+MTL models: terrain, highways, city
+grids, rivers, signs, cars, buildings, landmarks, props, sky dome),
+authored by `Tools/make_models.py` — run that script to regenerate or
+tweak them. Code only places model instances and runs the game logic.
+Scale: 34 units = 1 mile, 1 real minute = 1 game hour (NYC->LA ~43 min
+at cruise). Same UI as the Google Sites version.
 
 ## Open it (5 minutes)
 1. Install **Unity Hub** (unity.com/download), then install **Unity 2022.3 LTS**

@@ -1,0 +1,15 @@
+# materials for cactus
+newmtl cactus
+Kd 0.180 0.520 0.300
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl pink
+Kd 0.900 0.200 0.450
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
