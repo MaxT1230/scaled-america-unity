@@ -13,7 +13,7 @@ public class GameBootstrap : MonoBehaviour {
   readonly List<GameObject> cityGroups = new List<GameObject>();
   readonly List<Vector3> cityGroupPos = new List<Vector3>();
   static readonly Dictionary<Color, Material> matCache = new Dictionary<Color, Material>();
-  static Shader litShader, unlitShader;
+  static Material litTemplate, unlitTemplate;
 
   TaxiController taxi; ChaseCamera chase; Light sun;
   Text hud, fareText, toastText;
@@ -36,19 +36,33 @@ public class GameBootstrap : MonoBehaviour {
   AudioClip pickupClip, dropoffClip, clickClip;
   Text soundBtnText;
 
+  // BLUE-SCREEN ROOT CAUSE (2026-12-16): every 3D object got its
+  // material from Shader.Find("Standard"/"Unlit/Color"), but nothing
+  // in the scene referenced those shaders, so Unity stripped them
+  // from the WebGL build (build log: no Standard/Unlit shader was
+  // ever compiled). Simulation/HUD worked, 3D rendered nothing but
+  // the camera background. Fix: template materials live in
+  // Assets/Resources (always shipped, shader referenced by an asset),
+  // and every runtime material is a clone of a template.
+  static Material Template(bool unlit) {
+    var t = unlit ? unlitTemplate : litTemplate;
+    if (t) return t;
+    t = Resources.Load<Material>(unlit ? "UnlitTemplate" : "LitTemplate");
+    if (!t) { // last resort: a primitive's built-in default material
+      var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+      t = probe.GetComponent<Renderer>().sharedMaterial;
+      Destroy(probe);
+    }
+    if (unlit) unlitTemplate = t; else litTemplate = t;
+    return t;
+  }
+
   static Material Mat(Color c, bool unlit = false) {
     if (!unlit && matCache.TryGetValue(c, out var cached)) return cached;
-    if (!litShader) {
-      litShader = Shader.Find("Standard");
-      if (!litShader) litShader = Shader.Find("Legacy Shaders/Diffuse");
-      if (!litShader) litShader = Shader.Find("Unlit/Color");
-    }
-    if (!unlitShader) {
-      unlitShader = Shader.Find("Unlit/Color");
-      if (!unlitShader) unlitShader = litShader;
-    }
-    var m = new Material(unlit ? unlitShader : litShader);
+    var m = new Material(Template(unlit));
     m.color = c;
+    if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0f);
+    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
     if (!unlit) matCache[c] = m;
     return m;
   }
@@ -63,6 +77,8 @@ public class GameBootstrap : MonoBehaviour {
     g.transform.localScale = scale;
     g.transform.rotation = Quaternion.Euler(0f, rotY, 0f);
     var r = g.GetComponent<Renderer>();
+    r.enabled = true;
+    r.allowOcclusionWhenDynamic = false;
     r.material = Mat(c, unlit);
     r.shadowCastingMode = castShadow
       ? UnityEngine.Rendering.ShadowCastingMode.On
@@ -78,6 +94,8 @@ public class GameBootstrap : MonoBehaviour {
     g.transform.position = pos;
     g.transform.localScale = scale;
     var r = g.GetComponent<Renderer>();
+    r.enabled = true;
+    r.allowOcclusionWhenDynamic = false;
     r.material = m;
     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     return g;
@@ -92,6 +110,8 @@ public class GameBootstrap : MonoBehaviour {
     g.transform.position = pos;
     g.transform.localScale = scale;
     var r = g.GetComponent<Renderer>();
+    r.enabled = true;
+    r.allowOcclusionWhenDynamic = false;
     r.material = Mat(c);
     r.shadowCastingMode = castShadow
       ? UnityEngine.Rendering.ShadowCastingMode.On
@@ -104,6 +124,12 @@ public class GameBootstrap : MonoBehaviour {
     g.transform.SetParent(parent);
     g.transform.position = pos;
     var tm = g.AddComponent<TextMesh>();
+    var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    if (font) {
+      tm.font = font;
+      var lr = g.GetComponent<MeshRenderer>();
+      if (lr && font.material) lr.material = font.material;
+    }
     tm.text = text; tm.fontSize = 64; tm.characterSize = size;
     tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center;
     tm.color = c;
@@ -124,6 +150,7 @@ public class GameBootstrap : MonoBehaviour {
     sun.intensity = 1.2f;
     sun.shadows = LightShadows.Soft;
     sun.shadowStrength = 0.55f;
+    RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
     RenderSettings.ambientLight = new Color(0.55f, 0.6f, 0.7f);
     RenderSettings.fog = true;
     RenderSettings.fogMode = FogMode.Linear;
@@ -131,7 +158,10 @@ public class GameBootstrap : MonoBehaviour {
     RenderSettings.fogEndDistance = 7500f;
     var cam = Camera.main;
     cam.backgroundColor = new Color(0.45f, 0.7f, 0.95f);
+    cam.nearClipPlane = 0.3f;
     cam.farClipPlane = 14000f;
+    cam.cullingMask = ~0;
+    cam.occlusionCulling = false;
     cam.clearFlags = CameraClearFlags.SolidColor; // no skybox gradient surprises
 
     muted = PlayerPrefs.GetInt("sart_muted", 0) == 1;
@@ -145,8 +175,8 @@ public class GameBootstrap : MonoBehaviour {
     // --- player NYC taxi first, so traffic knows who to brake for ---
     var taxiGo = BuildCar(new Color(1f, 0.78f, 0.05f), true);
     Vector3 nyc = cityPos["New York City"];
-    taxiGo.transform.position = nyc + new Vector3(58f, 0.18f, 0f); // east edge of the NYC pad
-    taxiGo.transform.rotation = Quaternion.Euler(0f, -90f, 0f); // facing west into the city
+    taxiGo.transform.position = nyc + new Vector3(-58f, 0.18f, 0f); // west edge of the NYC pad
+    taxiGo.transform.rotation = Quaternion.Euler(0f, 90f, 0f); // facing east into the city
     taxi = taxiGo.AddComponent<TaxiController>();
     taxi.headlight = taxiGo.GetComponentInChildren<Light>();
     TrafficCar.player = taxiGo.transform;
@@ -573,18 +603,18 @@ public class GameBootstrap : MonoBehaviour {
     hudRt.sizeDelta = Vector2.zero; hudRt.anchoredPosition = Vector2.zero;
 
     var leftPanel = MakePanel(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
-                              new Vector2(14, -14), new Vector2(320, 148),
+                              new Vector2(14, -14), new Vector2(268, 148),
                               new Color(0f, 0f, 0f, 0.45f));
     hud = MakeText(leftPanel.transform, "", new Vector2(0, 1), new Vector2(0, 1),
-                   new Vector2(14, -10), new Vector2(296, 134),
+                   new Vector2(14, -10), new Vector2(246, 134),
                    TextAnchor.UpperLeft, 26, Color.white);
 
     var farePanel = MakePanel(hudRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                              new Vector2(0, -14), new Vector2(600, 64),
+                              new Vector2(0, -14), new Vector2(500, 64),
                               new Color(0f, 0f, 0f, 0.5f));
     fareText = MakeText(farePanel.transform, "", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        Vector2.zero, new Vector2(585, 58),
-                        TextAnchor.MiddleCenter, 25, new Color(1f, 0.92f, 0.55f));
+                        Vector2.zero, new Vector2(488, 58),
+                        TextAnchor.MiddleCenter, 23, new Color(1f, 0.92f, 0.55f));
 
     toastText = MakeText(hudRoot.transform, "", new Vector2(0.5f, 0.72f), new Vector2(0.5f, 0.5f),
                          Vector2.zero, new Vector2(700, 60),
@@ -644,8 +674,8 @@ public class GameBootstrap : MonoBehaviour {
     pauseLabel.SetActive(false);
 
     // big touch controls: steer bottom-left, pedals bottom-right
-    MakeHoldButton(hudRoot.transform, "◀", false, new Vector2(18, 18), v => taxi.leftHeld = v);
-    MakeHoldButton(hudRoot.transform, "▶", false, new Vector2(182, 18), v => taxi.rightHeld = v);
+    MakeHoldButton(hudRoot.transform, "< LEFT", false, new Vector2(18, 18), v => taxi.leftHeld = v);
+    MakeHoldButton(hudRoot.transform, "RIGHT >", false, new Vector2(182, 18), v => taxi.rightHeld = v);
     MakeHoldButton(hudRoot.transform, "BRAKE", true, new Vector2(-182, 18), v => taxi.brakeHeld = v);
     MakeHoldButton(hudRoot.transform, "GAS", true, new Vector2(-18, 18), v => taxi.gasHeld = v);
     hudRoot.SetActive(false);
@@ -670,7 +700,7 @@ public class GameBootstrap : MonoBehaviour {
                     new Vector2(0.5f, 0.42f), new Vector2(0.5f, 0.5f), Vector2.zero,
                     new Vector2(420, 96), 38, new Color(0.1f, 0.65f, 0.25f, 0.97f), StartDriving);
     MakeText(startRoot.transform,
-             "WASD / arrows drive · Shift turbo · Space brake · C camera · P pause\nPhone: hold the big GAS / BRAKE / ◀ ▶ buttons. Follow the beacon to your fare!",
+             "WASD / arrows drive · Shift turbo · Space brake · C camera · P pause\nPhone: hold the big GAS / BRAKE / LEFT / RIGHT buttons. Follow the beacon to your fare!",
              new Vector2(0.5f, 0.24f), new Vector2(0.5f, 0.5f), Vector2.zero,
              new Vector2(980, 80), TextAnchor.MiddleCenter, 23,
              new Color(1f, 1f, 1f, 0.9f));
@@ -736,7 +766,7 @@ public class GameBootstrap : MonoBehaviour {
   void ResetTaxi() {
     int near = NearestCity(taxi.transform.position);
     Vector3 p = cityGroupPos[near];
-    taxi.ResetTo(p + new Vector3(58f, 0.18f, 0f), -90f);
+    taxi.ResetTo(p + new Vector3(-58f, 0.18f, 0f), 90f);
     chase.SnapBehind();
     ShowToast("Back in " + CityData.Cities[near].n);
   }
@@ -850,7 +880,7 @@ public class GameBootstrap : MonoBehaviour {
     // fare state machine: pickup -> dropoff -> pay (+speed tip) -> next fare
     fareTimer += Time.deltaTime;
     float dist = Vector3.Distance(taxi.transform.position, beaconPos);
-    if (dist < 27f && taxi.Mph < 8f) {
+    if (dist < 16f && taxi.Mph < 8f) {
       if (!hasPassenger) {
         hasPassenger = true;
         fareTimer = 0f;
