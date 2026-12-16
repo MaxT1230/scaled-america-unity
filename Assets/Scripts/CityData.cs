@@ -3,8 +3,24 @@ using UnityEngine;
 public static class CityData {
  public struct City{public string n,s;public float lat,lon,pop;public City(string n,string s,float la,float lo,float p){this.n=n;this.s=s;lat=la;lon=lo;pop=p;}}
  public struct Road{public string a,b,hw;public Road(string a,string b,string h){this.a=a;this.b=b;hw=h;}}
- public const float KX=31f,KZ=39f,CLON=-98.5f,CLAT=38.8f;
+ // ---- Max's scale: 1 real minute = 1 game hour ----
+ // 34 world units = 1 real mile. At a 65 MPH cruise the taxi covers
+ // 65 game-miles per game-hour = 65 miles per real minute, so a
+ // 300-mile / 5-game-hour trip takes ~4.6 real minutes and NYC->LA
+ // (~2,800 road miles) takes ~43 real minutes at cruise.
+ // Speed conversion: u/s = MPH * UnitsPerMile / 60, because one
+ // game hour passes in 60 real seconds.
+ public const float UnitsPerMile=34f;
+ public const float MilesPerDegreeLat=69f;
+ public const float CLON=-98.5f,CLAT=38.8f;
+ // longitude degrees shrink with latitude; bake cos(38.8) in so
+ // east-west and north-south miles use the same units-per-mile.
+ public const float KX=UnitsPerMile*MilesPerDegreeLat*0.7799f; // ~1830 u/deg lon
+ public const float KZ=UnitsPerMile*MilesPerDegreeLat;         // 2346 u/deg lat
  public static Vector3 Proj(float lat,float lon){return new Vector3((lon-CLON)*KX,0f,(lat-CLAT)*KZ);}
+ public static float MphToUps(float mph){return mph*UnitsPerMile/60f;}
+ public static float UpsToMph(float ups){return ups*60f/UnitsPerMile;}
+ public static float MilesBetween(Vector3 a,Vector3 b){return Vector3.Distance(a,b)/UnitsPerMile;}
  public static readonly City[] Cities={
   new City("New York City","NY",40.71f,-74.01f,19.5f),
   new City("Boston","MA",42.36f,-71.06f,4.9f),

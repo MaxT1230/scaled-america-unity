@@ -1,14 +1,23 @@
 using UnityEngine;
-// Arcade taxi: WASD/arrows + big touch buttons (hold flags set by HUD).
+// Arcade taxi at Max's scale (34 units = 1 mile, 1 real minute =
+// 1 game hour). WASD/arrows + big touch buttons (hold flags set by HUD).
 // Explicit key checks only - no InputManager axis dependency.
+// Velocity-vector model: steering rotates the heading, grip pulls the
+// velocity back in line; handbrake drops grip so the taxi drifts.
 // No input = drag to a full stop. Never auto-reverses.
 public class TaxiController : MonoBehaviour {
-  public float speed, maxSpeed = 55f, accel = 30f, turn = 88f;
-  public bool canDrive;                       // false until START tapped
+  public float speed;                 // forward speed, units/sec (signed)
+  public float cruiseMph = 72f;       // normal top speed; 65 MPH cruise
+  public float turboMph = 98f;        // Shift turbo top speed
+  public bool canDrive;               // false until START tapped
   public bool gasHeld, brakeHeld, leftHeld, rightHeld; // touch buttons
+  public bool offroad;                // set by GameBootstrap each frame
   public Light headlight;
+  Vector3 vel;
+  float bumpCooldown;
   Transform[] wheels; Transform wheelFL, wheelFR;
-  public float Mph { get { return Mathf.Abs(speed) * 1.7f; } }
+  public float Mph { get { return Mathf.Abs(CityData.UpsToMph(speed)); } }
+  public float SignedMph { get { return CityData.UpsToMph(speed); } }
 
   void Start() {
     wheels = new Transform[4];
@@ -20,55 +29,100 @@ public class TaxiController : MonoBehaviour {
   public void Bump(Vector3 awayDir) {
     awayDir.y = 0f;
     if (awayDir.sqrMagnitude > 0.001f)
-      transform.position += awayDir.normalized * 22f * Time.deltaTime;
-    speed *= 0.55f;
+      transform.position += awayDir.normalized * 26f * Time.deltaTime;
+    if (bumpCooldown <= 0f) {         // gentle: one speed cut per bump
+      vel *= 0.55f;
+      bumpCooldown = 0.5f;
+    }
   }
 
   public void ResetTo(Vector3 pos, float yawDeg) {
     transform.position = pos;
     transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+    vel = Vector3.zero;
     speed = 0f;
   }
 
   void Update() {
+    float dt = Time.deltaTime;
+    if (bumpCooldown > 0f) bumpCooldown -= dt;
     float gas = 0f, steer = 0f;
+    bool handbrake = false;
     if (canDrive) {
       if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) || gasHeld) gas += 1f;
       if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) || brakeHeld) gas -= 1f;
       if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) || leftHeld) steer -= 1f;
       if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) || rightHeld) steer += 1f;
+      handbrake = Input.GetKey(KeyCode.Space);
     }
-    bool turbo = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-    float cap = maxSpeed * (turbo ? 1.45f : 1f);
+    bool turbo = canDrive && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
+    float capMph = offroad ? 30f : (turbo ? turboMph : cruiseMph);
+    float cap = CityData.MphToUps(capMph);
+    Vector3 fwd = transform.forward; fwd.y = 0f; fwd.Normalize();
+    speed = Vector3.Dot(vel, fwd);
 
-    if (canDrive && Input.GetKey(KeyCode.Space)) {
-      speed = Mathf.MoveTowards(speed, 0f, 70f * Time.deltaTime); // handbrake
+    if (handbrake) {
+      // handbrake: shed forward speed, keep sliding (drift)
+      float shed = CityData.MphToUps(16f) * dt;
+      vel -= fwd * Mathf.Clamp(speed, -shed, shed);
     } else if (gas > 0f) {
-      speed += accel * (turbo ? 1.35f : 1f) * Time.deltaTime;
+      // acceleration curve: strong launch, tapers near top speed.
+      // 0-60 MPH in roughly 4 seconds, then a long pull to cruise.
+      float headroom = Mathf.Clamp01(1f - Mathf.Max(0f, speed) / (cap * 1.08f));
+      float accelMph = (7f + 13f * headroom) * (turbo ? 1.3f : 1f);
+      if (speed < cap) vel += fwd * CityData.MphToUps(accelMph) * dt;
     } else if (gas < 0f) {
-      // brake hard while rolling forward, then reverse slowly
-      speed -= (speed > 0.5f ? 55f : accel * 0.7f) * Time.deltaTime;
+      // brake hard while rolling forward, then reverse slowly (max 14 MPH)
+      if (speed > CityData.MphToUps(1f))
+        vel -= fwd * CityData.MphToUps(30f) * dt;
+      else if (speed > -CityData.MphToUps(14f))
+        vel -= fwd * CityData.MphToUps(9f) * dt;
     } else {
       // no input: coast to a complete stop, no creep, no auto-reverse
-      speed = Mathf.MoveTowards(speed, 0f, (6f + Mathf.Abs(speed) * 0.55f) * Time.deltaTime);
-      if (Mathf.Abs(speed) < 0.4f) speed = 0f;
+      float drag = 0.35f + vel.magnitude * 0.012f;
+      vel *= Mathf.Exp(-drag * dt);
+      if (vel.magnitude < CityData.MphToUps(0.7f)) vel = Vector3.zero;
     }
-    speed = Mathf.Clamp(speed, -15f, cap);
+    if (offroad && !handbrake)
+      vel *= Mathf.Exp(-0.55f * dt); // grass/desert drag off the highway
 
-    float grip = Mathf.Clamp01(Mathf.Abs(speed) / 9f);
-    if (speed != 0f)
-      transform.Rotate(0f, steer * turn * grip * Mathf.Sign(speed) * Time.deltaTime, 0f);
-    transform.position += transform.forward * speed * Time.deltaTime;
+    // steering: quick in town, calmer at highway speed; handbrake
+    // turns sharper and lets the tail slide.
+    speed = Vector3.Dot(vel, fwd);
+    float mphAbs = Mathf.Abs(CityData.UpsToMph(speed));
+    if (mphAbs > 0.5f && steer != 0f) {
+      float turnRate = Mathf.Lerp(82f, 30f, Mathf.Clamp01(mphAbs / 75f));
+      if (handbrake) turnRate *= 1.75f;
+      float gripIn = Mathf.Clamp01(mphAbs / 6f); // no spin in place
+      transform.Rotate(0f, steer * turnRate * gripIn * Mathf.Sign(speed) * dt, 0f);
+      fwd = transform.forward; fwd.y = 0f; fwd.Normalize();
+    }
 
+    // grip: kill sideways velocity. Normal grip is high (planted),
+    // handbrake grip is low (drift), offroad is loose.
+    Vector3 lateral = vel - fwd * Vector3.Dot(vel, fwd);
+    float grip = handbrake ? 1.1f : (offroad ? 3.2f : 7.5f);
+    vel -= lateral * (1f - Mathf.Exp(-grip * dt));
+
+    // hard caps (forward cap keeps turbo/offroad honest; total cap
+    // stops drift velocity from exceeding turbo speed)
+    speed = Vector3.Dot(vel, fwd);
+    if (speed > cap) // ease down to the cap (turbo release, offroad entry)
+      vel -= fwd * Mathf.Min(speed - cap, CityData.MphToUps(22f) * dt);
+    float totalCap = CityData.MphToUps(turboMph + 6f);
+    if (vel.magnitude > totalCap) vel = vel.normalized * totalCap;
+    speed = Vector3.Dot(vel, fwd);
+
+    transform.position += vel * dt;
     var p = transform.position;
     p.y = 0.18f; // wheel bottoms exactly on road top
-    p.x = Mathf.Clamp(p.x, -1080f, 1080f);
-    p.z = Mathf.Clamp(p.z, -700f, 700f);
+    p.x = Mathf.Clamp(p.x, -56000f, 56000f);
+    p.z = Mathf.Clamp(p.z, -38000f, 30000f);
     transform.position = p;
 
     // wheel spin + front-wheel steer visual
     if (wheels != null) {
-      float spin = speed * Time.deltaTime * 160f;
+      float spin = speed * dt * 160f;
       foreach (var w in wheels) if (w) w.Rotate(spin, 0f, 0f, Space.Self);
       float steerVis = steer * 28f;
       if (wheelFL) wheelFL.localRotation = Quaternion.Euler(wheelFL.localEulerAngles.x, steerVis, 90f);
