@@ -18,6 +18,14 @@ public static class PlayerSettingsSetup {
     // download ~4 MB. Do not switch to Disabled without a size check.
     PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
     PlayerSettings.WebGL.template = "APPLICATION:Default";
+    // CRITICAL (blue-screen root cause): the whole world is built
+    // from runtime primitives, but the scene references no mesh
+    // classes, so engine-code stripping removed MeshFilter /
+    // BoxCollider / SphereCollider and primitives rendered nothing.
+    // Keep all engine code; the size cost is acceptable.
+    PlayerSettings.stripEngineCode = false;
+    PlayerSettings.SetManagedStrippingLevel(
+      BuildTargetGroup.WebGL, ManagedStrippingLevel.Low);
   }
 }
 

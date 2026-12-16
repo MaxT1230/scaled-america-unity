@@ -14,13 +14,29 @@ public class GameBootstrap : MonoBehaviour {
   readonly List<Vector3> cityGroupPos = new List<Vector3>();
   static readonly Dictionary<Color, Material> matCache = new Dictionary<Color, Material>();
   static Material litTemplate, unlitTemplate;
+  // ROOT CAUSE of the blue screen (2026-12-16, deep debug): Unity
+  // engine-code stripping. The scene contained only a Camera +
+  // this script, and the code never referenced MeshFilter,
+  // BoxCollider or SphereCollider by type, so the stripper removed
+  // those classes from the WebGL build. GameObject.CreatePrimitive
+  // then produced renderers with no mesh attached: simulation, HUD
+  // and UI worked, every 3D object drew nothing, only the camera
+  // background showed. Unity's CreatePrimitive docs warn about
+  // exactly this and recommend declaring fields of these types.
+  // (Shaders shipping was necessary but not sufficient.) Extra
+  // insurance: Assets/link.xml, stripEngineCode=false in the
+  // editor setup, and mesh objects in the scene itself.
+  MeshFilter keepMeshFilter; MeshRenderer keepMeshRenderer;
+  BoxCollider keepBoxCollider; SphereCollider keepSphereCollider;
+  CapsuleCollider keepCapsuleCollider; TextMesh keepTextMesh;
 
   TaxiController taxi; ChaseCamera chase; Light sun;
   Text hud, fareText, toastText, subToastText;
   // Sites-version UI parity fields (dark navy plates, gold trim)
   Text cityText, cashText, speedText, gearText, wxText, radioText, clockText;
   Text streetText, destKind, destName, destTimer, offerRoute, offerMeta;
-  Text logStats, pauseStats, soundHudText;
+  Text logStats, pauseStats, soundHudText, debugText;
+  int debugRendererCount, debugMeshCount; float debugCountT;
   RectTransform mapDot, mapTarget, bigMapDot, bigMapTarget, destArrow;
   RectTransform fuelFill, boostFill, dmgFill;
   GameObject hudRoot, startRoot, morePanel, pauseLabel, offerPanel;
@@ -52,14 +68,10 @@ public class GameBootstrap : MonoBehaviour {
   AudioClip pickupClip, dropoffClip, clickClip;
   Text soundBtnText;
 
-  // BLUE-SCREEN ROOT CAUSE (2026-12-16): every 3D object got its
-  // material from Shader.Find("Standard"/"Unlit/Color"), but nothing
-  // in the scene referenced those shaders, so Unity stripped them
-  // from the WebGL build (build log: no Standard/Unlit shader was
-  // ever compiled). Simulation/HUD worked, 3D rendered nothing but
-  // the camera background. Fix: template materials live in
-  // Assets/Resources (always shipped, shader referenced by an asset),
-  // and every runtime material is a clone of a template.
+  // Template materials live in Assets/Resources (always shipped,
+  // shader referenced by an asset); every runtime material is a
+  // clone of a template. Never Shader.Find an unreferenced shader:
+  // it gets stripped from the WebGL build.
   static Material Template(bool unlit) {
     var t = unlit ? unlitTemplate : litTemplate;
     if (t) return t;
@@ -179,6 +191,12 @@ public class GameBootstrap : MonoBehaviour {
     cam.cullingMask = ~0;
     cam.useOcclusionCulling = false;
     cam.clearFlags = CameraClearFlags.SolidColor; // no skybox gradient surprises
+    cam.enabled = true;
+    cam.targetTexture = null;
+    cam.rect = new Rect(0f, 0f, 1f, 1f);
+    cam.renderingPath = RenderingPath.Forward;
+    cam.allowHDR = false;  // no image effects; HDR RT only adds risk on WebGL
+    cam.allowMSAA = false;
 
     muted = PlayerPrefs.GetInt("sart_muted", 0) == 1;
     windowMat = Mat(new Color(0.25f, 0.3f, 0.38f), true); // lit warm at night
@@ -211,13 +229,13 @@ public class GameBootstrap : MonoBehaviour {
     // Ground/biome/lake layout scaled x60 with city positions, so the
     // relative geography is unchanged at 34 units per mile.
     var ocean = new Color(0.1f, 0.35f, 0.65f);
-    Box(world, "Ocean", new Vector3(0, -1.2f, 0), new Vector3(156000, 1, 102000), ocean, 0f, false);
-    Box(world, "Canada", new Vector3(-2400, -0.5f, 38400), new Vector3(114000, 1, 15600), new Color(0.62f, 0.72f, 0.6f), 0f, false);
-    Box(world, "Mexico", new Vector3(-25800, -0.5f, -38400), new Vector3(58800, 1, 15600), new Color(0.82f, 0.68f, 0.42f), 0f, false);
-    Box(world, "USA", new Vector3(-2400, -0.55f, 0), new Vector3(111000, 1, 64800), new Color(0.35f, 0.62f, 0.32f), 0f, false);
-    Box(world, "DesertWest", new Vector3(-37200, -0.45f, -3600), new Vector3(31200, 1, 31200), new Color(0.85f, 0.72f, 0.45f), 0f, false);
-    Box(world, "Plains", new Vector3(-10800, -0.47f, 3600), new Vector3(37200, 1, 33600), new Color(0.55f, 0.68f, 0.35f), 0f, false);
-    Box(world, "Florida", new Vector3(33900, -0.45f, -21600), new Vector3(5700, 1, 19800), new Color(0.4f, 0.7f, 0.35f), -12f, false);
+    Box(world, "Ocean", new Vector3(-CityData.WorldOffset.x, -1.2f, -CityData.WorldOffset.z), new Vector3(156000, 1, 102000), ocean, 0f, false);
+    Box(world, "Canada", new Vector3(-2400 - CityData.WorldOffset.x, -0.5f, 38400 - CityData.WorldOffset.z), new Vector3(114000, 1, 15600), new Color(0.62f, 0.72f, 0.6f), 0f, false);
+    Box(world, "Mexico", new Vector3(-25800 - CityData.WorldOffset.x, -0.5f, -38400 - CityData.WorldOffset.z), new Vector3(58800, 1, 15600), new Color(0.82f, 0.68f, 0.42f), 0f, false);
+    Box(world, "USA", new Vector3(-2400 - CityData.WorldOffset.x, -0.55f, -CityData.WorldOffset.z), new Vector3(111000, 1, 64800), new Color(0.35f, 0.62f, 0.32f), 0f, false);
+    Box(world, "DesertWest", new Vector3(-37200 - CityData.WorldOffset.x, -0.45f, -3600 - CityData.WorldOffset.z), new Vector3(31200, 1, 31200), new Color(0.85f, 0.72f, 0.45f), 0f, false);
+    Box(world, "Plains", new Vector3(-10800 - CityData.WorldOffset.x, -0.47f, 3600 - CityData.WorldOffset.z), new Vector3(37200, 1, 33600), new Color(0.55f, 0.68f, 0.35f), 0f, false);
+    Box(world, "Florida", new Vector3(33900 - CityData.WorldOffset.x, -0.45f, -21600 - CityData.WorldOffset.z), new Vector3(5700, 1, 19800), new Color(0.4f, 0.7f, 0.35f), -12f, false);
     // Great Lakes (real lat/lon centres), tops below city pads/roads
     float[,] lakes = { { 47f, -88f, 9000, 4200 }, { 44f, -87f, 4200, 7800 }, { 44.5f, -82.5f, 5400, 6600 },
                        { 42.2f, -81f, 7200, 2700 }, { 43.6f, -77.8f, 6600, 2400 } };
@@ -840,7 +858,7 @@ public class GameBootstrap : MonoBehaviour {
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -12),
              new Vector2(700, 32), TextAnchor.MiddleCenter, 24, GoldText);
     foreach (var c in CityData.Cities) {
-      Vector3 cp = CityData.Proj(c.lat, c.lon);
+      Vector3 cp = CityData.Proj(c.lat, c.lon) + CityData.WorldOffset;
       var d = MakeDot(big.transform, new Color(0.62f, 0.72f, 0.82f, 0.9f), 7f);
       d.anchoredPosition = new Vector2(
         Mathf.Clamp(cp.x / 54000f, -1f, 1f) * 460f,
@@ -896,6 +914,11 @@ public class GameBootstrap : MonoBehaviour {
     MakeHoldButton(hudRoot.transform, "GAS", true, new Vector2(-16, 16),
                    new Vector2(130, 156), new Color(0.078f, 0.275f, 0.118f, 0.72f),
                    v => taxi.gasHeld = v);
+    // tiny debug line (blue-screen hunt): cam/taxi pos, renderer
+    // count, template shaders. Remove once rendering is verified.
+    debugText = MakeText(hudRoot.transform, "dbg", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
+                         new Vector2(0, 4), new Vector2(1100, 20), TextAnchor.MiddleCenter, 14,
+                         new Color(1f, 1f, 1f, 0.85f));
     hudRoot.SetActive(false);
 
     // ============ start screen (Sites #start-overlay) ============
@@ -1156,8 +1179,8 @@ public class GameBootstrap : MonoBehaviour {
   }
 
   void UpdateBeacon() {
-    if (beacon) beacon.SetActive(!offerPending);
-    if (passenger && offerPending) passenger.SetActive(false);
+    if (beacon) beacon.SetActive(true); // visible while offer is up too
+    if (passenger) passenger.SetActive(true);
     int target = hasPassenger ? fareTo : fareFrom;
     beaconPos = BeaconPoint(target);
     beacon.transform.position = beaconPos;
@@ -1340,21 +1363,38 @@ public class GameBootstrap : MonoBehaviour {
         destArrow.localRotation = Quaternion.Euler(0f, 0f, -rel);
       }
       // minimap: world x -54000..54000, z -40000..26000 -> circle r~72
+      Vector3 taxiMap = taxi.transform.position + CityData.WorldOffset;
+      Vector3 beaconMap = beaconPos + CityData.WorldOffset;
       mapDot.anchoredPosition = new Vector2(
-        Mathf.Clamp(taxi.transform.position.x / 54000f, -1f, 1f) * 68f,
-        Mathf.Clamp((taxi.transform.position.z + 7000f) / 33000f, -1f, 1f) * 62f);
+        Mathf.Clamp(taxiMap.x / 54000f, -1f, 1f) * 68f,
+        Mathf.Clamp((taxiMap.z + 7000f) / 33000f, -1f, 1f) * 62f);
       mapTarget.anchoredPosition = new Vector2(
-        Mathf.Clamp(beaconPos.x / 54000f, -1f, 1f) * 68f,
-        Mathf.Clamp((beaconPos.z + 7000f) / 33000f, -1f, 1f) * 62f);
+        Mathf.Clamp(beaconMap.x / 54000f, -1f, 1f) * 68f,
+        Mathf.Clamp((beaconMap.z + 7000f) / 33000f, -1f, 1f) * 62f);
       mapTarget.GetComponent<Image>().color =
         hasPassenger ? new Color(1f, 0.75f, 0.1f) : Color.green;
+      if (debugText) {
+        debugCountT -= 0.12f;
+        if (debugCountT <= 0f) {
+          debugCountT = 2f;
+          debugRendererCount = FindObjectsOfType<Renderer>().Length;
+          debugMeshCount = FindObjectsOfType<MeshFilter>().Length;
+        }
+        var cm = Camera.main;
+        debugText.text = "dbg cam " + cm.transform.position.ToString("F0") +
+          " taxi " + taxi.transform.position.ToString("F0") +
+          " fwd " + cm.transform.forward.ToString("F2") +
+          " renderers " + debugRendererCount + " meshFilters " + debugMeshCount +
+          " lit " + (litTemplate && litTemplate.shader ? litTemplate.shader.name : "NULL") +
+          " unlit " + (unlitTemplate && unlitTemplate.shader ? unlitTemplate.shader.name : "NULL");
+      }
       if (bigMapDot) {
         bigMapDot.anchoredPosition = new Vector2(
-          Mathf.Clamp(taxi.transform.position.x / 54000f, -1f, 1f) * 460f,
-          Mathf.Clamp((taxi.transform.position.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
+          Mathf.Clamp(taxiMap.x / 54000f, -1f, 1f) * 460f,
+          Mathf.Clamp((taxiMap.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
         bigMapTarget.anchoredPosition = new Vector2(
-          Mathf.Clamp(beaconPos.x / 54000f, -1f, 1f) * 460f,
-          Mathf.Clamp((beaconPos.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
+          Mathf.Clamp(beaconMap.x / 54000f, -1f, 1f) * 460f,
+          Mathf.Clamp((beaconMap.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
       }
     }
   }  // ---------------- procedural sound ----------------

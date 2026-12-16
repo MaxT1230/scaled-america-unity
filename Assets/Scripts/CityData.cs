@@ -17,7 +17,11 @@ public static class CityData {
  // east-west and north-south miles use the same units-per-mile.
  public const float KX=UnitsPerMile*MilesPerDegreeLat*0.7799f; // ~1830 u/deg lon
  public const float KZ=UnitsPerMile*MilesPerDegreeLat;         // 2346 u/deg lat
- public static Vector3 Proj(float lat,float lon){return new Vector3((lon-CLON)*KX,0f,(lat-CLAT)*KZ);}
+ // World is recentered so New York City (spawn) sits at the origin
+ // instead of x~+44,800: keeps float precision and camera math sane
+ // in WebGL shaders. All relative geography/scale is unchanged.
+ public static readonly Vector3 WorldOffset=new Vector3((-74.01f-CLON)*KX,0f,(40.71f-CLAT)*KZ);
+ public static Vector3 Proj(float lat,float lon){return new Vector3((lon-CLON)*KX,0f,(lat-CLAT)*KZ)-WorldOffset;}
  public static float MphToUps(float mph){return mph*UnitsPerMile/60f;}
  public static float UpsToMph(float ups){return ups*60f/UnitsPerMile;}
  public static float MilesBetween(Vector3 a,Vector3 b){return Vector3.Distance(a,b)/UnitsPerMile;}

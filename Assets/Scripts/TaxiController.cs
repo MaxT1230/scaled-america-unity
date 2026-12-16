@@ -119,8 +119,8 @@ public class TaxiController : MonoBehaviour {
     transform.position += vel * dt;
     var p = transform.position;
     p.y = 0.18f; // wheel bottoms exactly on road top
-    p.x = Mathf.Clamp(p.x, -56000f, 56000f);
-    p.z = Mathf.Clamp(p.z, -38000f, 30000f);
+    p.x = Mathf.Clamp(p.x, -56000f - CityData.WorldOffset.x, 56000f - CityData.WorldOffset.x);
+    p.z = Mathf.Clamp(p.z, -38000f - CityData.WorldOffset.z, 30000f - CityData.WorldOffset.z);
     transform.position = p;
 
     // wheel spin + front-wheel steer visual
