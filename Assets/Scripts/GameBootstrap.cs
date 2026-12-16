@@ -39,6 +39,9 @@ public class GameBootstrap : MonoBehaviour {
   int debugRendererCount, debugMeshCount; float debugCountT;
   string debugCounts = "";
   Renderer diagRed, diagGreen, diagMagenta, diagCyan, taxiBodyRenderer;
+  Camera gameCam; // ROUND 4: fresh code-created camera (scene cam destroyed)
+  RenderTexture probeRT; Texture2D probeTex;
+  string debugVisibleNames = "", debugProbe = "rtProbe pending";
   RectTransform mapDot, mapTarget, bigMapDot, bigMapTarget, destArrow;
   RectTransform fuelFill, boostFill, dmgFill;
   GameObject hudRoot, startRoot, morePanel, pauseLabel, offerPanel;
@@ -200,19 +203,7 @@ public class GameBootstrap : MonoBehaviour {
     RenderSettings.fogMode = FogMode.Linear;
     RenderSettings.fogStartDistance = 1500f;
     RenderSettings.fogEndDistance = 7500f;
-    var cam = Camera.main;
-    cam.backgroundColor = new Color(0.45f, 0.7f, 0.95f);
-    cam.nearClipPlane = 0.3f;
-    cam.farClipPlane = 14000f;
-    cam.cullingMask = ~0;
-    cam.useOcclusionCulling = false;
-    cam.clearFlags = CameraClearFlags.SolidColor; // no skybox gradient surprises
-    cam.enabled = true;
-    cam.targetTexture = null;
-    cam.rect = new Rect(0f, 0f, 1f, 1f);
-    cam.renderingPath = RenderingPath.Forward;
-    cam.allowHDR = false;  // no image effects; HDR RT only adds risk on WebGL
-    cam.allowMSAA = false;
+    var cam = MakeFreshCamera();
 
     muted = PlayerPrefs.GetInt("sart_muted", 0) == 1;
     windowMat = Mat(new Color(0.25f, 0.3f, 0.38f), true); // lit warm at night
@@ -241,6 +232,70 @@ public class GameBootstrap : MonoBehaviour {
     BuildHud();
     NewFare();
     UpdateBeacon();
+  }
+
+  // ROUND 4: the scene is hand-written YAML and its camera drew
+  // nothing despite sane readbacks (red cam-cube isVisible yet zero
+  // red pixels, green in-frustum yet isVisible False). Replace it
+  // with a camera created entirely in code; disable+untag+destroy
+  // the scene camera so Camera.main resolves to the fresh one and
+  // only one AudioListener exists.
+  Camera MakeFreshCamera() {
+    var old = Camera.main;
+    var go = new GameObject("FreshMainCamera");
+    go.tag = "MainCamera";
+    var cam = go.AddComponent<Camera>();
+    go.AddComponent<AudioListener>();
+    cam.backgroundColor = new Color(0.45f, 0.7f, 0.95f);
+    cam.clearFlags = CameraClearFlags.SolidColor;
+    cam.nearClipPlane = 0.3f;
+    cam.farClipPlane = 14000f;
+    cam.fieldOfView = 60f;
+    cam.cullingMask = ~0;
+    cam.useOcclusionCulling = false;
+    cam.renderingPath = RenderingPath.Forward;
+    cam.allowHDR = false;
+    cam.allowMSAA = false;
+    cam.depth = 0f;
+    cam.rect = new Rect(0f, 0f, 1f, 1f);
+    cam.targetTexture = null;
+    cam.enabled = true;
+    if (old && old != cam) {
+      old.enabled = false;
+      old.gameObject.tag = "Untagged";
+      Destroy(old.gameObject);
+    }
+    gameCam = cam;
+    return cam;
+  }
+
+  // ROUND 4 render probe: draw the fresh camera into a 64x64 RT and
+  // read pixels back. Separates "camera renders nothing" (RT all
+  // sky-blue) from "canvas/compositor covers it" (RT has red/world
+  // but screen is blue). Red cam-cube should make center red.
+  void RunRenderProbe() {
+    var cm = gameCam ? gameCam : Camera.main;
+    if (!cm) { debugProbe = "rtProbe noCam"; return; }
+    if (!probeRT) {
+      probeRT = new RenderTexture(64, 64, 24);
+      probeRT.Create();
+      probeTex = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+    }
+    var prevActive = RenderTexture.active;
+    cm.targetTexture = probeRT;
+    cm.Render();
+    cm.targetTexture = null;
+    RenderTexture.active = probeRT;
+    probeTex.ReadPixels(new Rect(0, 0, 64, 64), 0, 0);
+    probeTex.Apply();
+    RenderTexture.active = prevActive;
+    System.Func<int, int, string> px = (x, y) => {
+      var c = probeTex.GetPixel(x, y);
+      return "(" + Mathf.RoundToInt(c.r * 255f) + "," +
+        Mathf.RoundToInt(c.g * 255f) + "," + Mathf.RoundToInt(c.b * 255f) + ")";
+    };
+    debugProbe = "rtProbe C" + px(32, 32) + " L" + px(8, 32) +
+      " R" + px(56, 32) + " T" + px(32, 56) + " B" + px(32, 8);
   }
 
   // DIAG round 3: pipeline bisect objects. RED = camera-parented
@@ -984,7 +1039,7 @@ public class GameBootstrap : MonoBehaviour {
     // tiny debug line (blue-screen hunt): cam/taxi pos, renderer
     // count, template shaders. Remove once rendering is verified.
     debugText = MakeText(hudRoot.transform, "dbg", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
-                         new Vector2(0, 4), new Vector2(1240, 62), TextAnchor.MiddleCenter, 14,
+                         new Vector2(0, 4), new Vector2(1240, 118), TextAnchor.MiddleCenter, 14,
                          new Color(1f, 1f, 1f, 0.95f));
     hudRoot.SetActive(false);
 
@@ -1447,7 +1502,16 @@ public class GameBootstrap : MonoBehaviour {
           var rends = FindObjectsOfType<Renderer>();
           debugRendererCount = rends.Length;
           int vis = 0;
-          foreach (var r in rends) if (r.isVisible) vis++;
+          var visNames = new System.Text.StringBuilder();
+          foreach (var r in rends) if (r.isVisible) {
+            vis++;
+            if (vis <= 15) {
+              if (vis > 1) visNames.Append(",");
+              visNames.Append(r.gameObject.name);
+            }
+          }
+          debugVisibleNames = visNames.ToString();
+          RunRenderProbe();
           var mfs = FindObjectsOfType<MeshFilter>();
           debugMeshCount = mfs.Length;
           int nonNull = 0, verts = 0;
@@ -1490,7 +1554,24 @@ public class GameBootstrap : MonoBehaviour {
           " fog " + RenderSettings.fog +
           " sun " + (sun ? sun.intensity + " rot " + sun.transform.eulerAngles.ToString("F0") : "NULL") +
           " gfx " + SystemInfo.graphicsDeviceType + "\n" +
-          sample + " " + taxiB;
+          sample + " " + taxiB + "\n" +
+          "visNames[" + debugVisibleNames + "]\n" +
+          "proj m00 " + cm.projectionMatrix.m00.ToString("F3") +
+          " m11 " + cm.projectionMatrix.m11.ToString("F3") +
+          " m22 " + cm.projectionMatrix.m22.ToString("F5") +
+          " m23 " + cm.projectionMatrix.m23.ToString("F3") +
+          " w2cT " + cm.worldToCameraMatrix.GetColumn(3).ToString("F1") +
+          " lossyScale " + cm.transform.lossyScale.ToString("F2") +
+          " screen " + Screen.width + "x" + Screen.height + "\n" +
+          "gfx " + SystemInfo.graphicsDeviceType + " " +
+          SystemInfo.graphicsDeviceVersion +
+          " litSup " + (litTemplate && litTemplate.shader && litTemplate.shader.isSupported) +
+          " unlitSup " + (unlitTemplate && unlitTemplate.shader && unlitTemplate.shader.isSupported) +
+          " redMat " + (diagRed && diagRed.sharedMaterial
+            ? diagRed.sharedMaterial.shader.name + " q" + diagRed.sharedMaterial.renderQueue +
+              " col " + diagRed.sharedMaterial.color.ToString("F2") : "NULL") +
+          " camName " + cm.gameObject.name + "\n" +
+          debugProbe;
       }
       if (bigMapDot) {
         bigMapDot.anchoredPosition = new Vector2(
