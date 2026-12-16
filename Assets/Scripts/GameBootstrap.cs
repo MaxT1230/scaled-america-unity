@@ -1631,8 +1631,13 @@ public class GameBootstrap : MonoBehaviour {
     trafficT -= Time.deltaTime;
     if (trafficT <= 0f) {
       trafficT = 1.4f;
-      foreach (var tc in trafficPool)
+      foreach (var tc in trafficPool) {
         if (tc.NeedsRespawn(taxi.transform.position)) PlaceTraffic(tc);
+        // far traffic costs draw calls; only render the near field
+        bool near = Vector3.Distance(tc.transform.position,
+                      taxi.transform.position) < 2700f;
+        if (tc.gameObject.activeSelf != near) tc.gameObject.SetActive(near);
+      }
     }
 
     if (!started) return;
