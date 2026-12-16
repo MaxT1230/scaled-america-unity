@@ -821,11 +821,7 @@ public class GameBootstrap : MonoBehaviour {
     MakeText(garagePanel.transform, "THE GARAGE", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
              new Vector2(0, -16), new Vector2(520, 40), TextAnchor.MiddleCenter, 32, Color.white);
     MakeText(garagePanel.transform,
-             "🚕 NYC YELLOW CAB — DRIVING IT
-
-More rides (cruiser, limo, sports car, RV,
-monster truck) are on the Google Sites version.
-Unity version: bigger map, better graphics + sound!",
+             "🚕 NYC YELLOW CAB — DRIVING IT\n\nMore rides (cruiser, limo, sports car, RV,\nmonster truck) are on the Google Sites version.\nUnity version: bigger map, better graphics + sound!",
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -80),
              new Vector2(520, 190), TextAnchor.MiddleCenter, 22,
              new Color(0.725f, 0.796f, 0.867f, 1f));
@@ -917,25 +913,15 @@ Unity version: bigger map, better graphics + sound!",
     MakeText(startRoot.transform, "ROAD TRIP", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
              new Vector2(0, -140), new Vector2(1000, 76), TextAnchor.MiddleCenter, 68, GoldCol);
     MakeText(startRoot.transform,
-             "One modeled NYC yellow cab. All of America — 122 real cities, real interstates,
-Canada & Mexico. Pick up fares and drive coast to coast.
-⏰ UNITY VERSION: bigger map — 1 minute = 1 game hour, NYC→LA ≈ 43 min at cruise.",
+             "One modeled NYC yellow cab. All of America — 122 real cities, real interstates,\nCanada & Mexico. Pick up fares and drive coast to coast.\n⏰ UNITY VERSION: bigger map — 1 minute = 1 game hour, NYC→LA ≈ 43 min at cruise.",
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -226),
              new Vector2(1040, 92), TextAnchor.MiddleCenter, 23,
              new Color(0.812f, 0.878f, 0.937f, 1f));
     string[,] how = {
-      { "DRIVE", "WASD / arrows or touch
-pedals. Space = drift,
-Shift = turbo boost." },
-      { "EARN", "Accept fares, follow the
-beacon, beat the timer
-for a speed tip." },
-      { "SURVIVE THE TRIP", "Watch fuel + damage.
-Stop in any city to
-refuel and repair." },
-      { "COLLECT AMERICA", "122 cities, landmarks,
-★ MORE+ extras and a
-coast-to-coast legend run." } };
+      { "DRIVE", "WASD / arrows or touch\npedals. Space = drift,\nShift = turbo boost." },
+      { "EARN", "Accept fares, follow the\nbeacon, beat the timer\nfor a speed tip." },
+      { "SURVIVE THE TRIP", "Watch fuel + damage.\nStop in any city to\nrefuel and repair." },
+      { "COLLECT AMERICA", "122 cities, landmarks,\n★ MORE+ extras and a\ncoast-to-coast legend run." } };
     for (int i = 0; i < 4; i++) {
       var box = Plate(startRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
                       new Vector2(-438 + i * 292, -332), new Vector2(276, 108));
@@ -1028,22 +1014,12 @@ coast-to-coast legend run." } };
   void RefreshLog() {
     if (!logStats) return;
     logStats.text =
-      "Cash  $" + cash + "
-Trips done  " + trips +
-      "
-
-CAREER — " + CareerRank() +
-      "
-
-Fuel  " + Mathf.RoundToInt(fuel) + "%" +
-      "
-Damage  " + Mathf.RoundToInt(damage) + "%" +
-      "
-Clock  " + ClockText() +
-      "
-
-Stop in any city to refuel
-and repair for free.";
+      "Cash  $" + cash + "\nTrips done  " + trips +
+      "\n\nCAREER — " + CareerRank() +
+      "\n\nFuel  " + Mathf.RoundToInt(fuel) + "%" +
+      "\nDamage  " + Mathf.RoundToInt(damage) + "%" +
+      "\nClock  " + ClockText() +
+      "\n\nStop in any city to refuel\nand repair for free.";
   }
 
   void RestartTrip() {
