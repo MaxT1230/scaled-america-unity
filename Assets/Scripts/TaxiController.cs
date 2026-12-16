@@ -11,6 +11,8 @@ public class TaxiController : MonoBehaviour {
   public float turboMph = 98f;        // Shift turbo top speed
   public bool canDrive;               // false until START tapped
   public bool gasHeld, brakeHeld, leftHeld, rightHeld; // touch buttons
+  public bool turboHeld, driftHeld; // Sites DRIFT / TURBO pedals
+  public bool boostOn, fuelEmpty, bumpedFlag; // set by GameBootstrap
   public bool offroad;                // set by GameBootstrap each frame
   public Light headlight;
   Vector3 vel;
@@ -33,6 +35,7 @@ public class TaxiController : MonoBehaviour {
     if (bumpCooldown <= 0f) {         // gentle: one speed cut per bump
       vel *= 0.55f;
       bumpCooldown = 0.5f;
+      bumpedFlag = true;
     }
   }
 
@@ -53,10 +56,10 @@ public class TaxiController : MonoBehaviour {
       if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) || brakeHeld) gas -= 1f;
       if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) || leftHeld) steer -= 1f;
       if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) || rightHeld) steer += 1f;
-      handbrake = Input.GetKey(KeyCode.Space);
+      handbrake = Input.GetKey(KeyCode.Space) || driftHeld;
     }
-    bool turbo = canDrive && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
-    float capMph = offroad ? 30f : (turbo ? turboMph : cruiseMph);
+    bool turbo = canDrive && boostOn;
+    float capMph = fuelEmpty ? 18f : (offroad ? 30f : (turbo ? turboMph : cruiseMph));
     float cap = CityData.MphToUps(capMph);
     Vector3 fwd = transform.forward; fwd.y = 0f; fwd.Normalize();
     speed = Vector3.Dot(vel, fwd);

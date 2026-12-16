@@ -16,9 +16,25 @@ public class GameBootstrap : MonoBehaviour {
   static Material litTemplate, unlitTemplate;
 
   TaxiController taxi; ChaseCamera chase; Light sun;
-  Text hud, fareText, toastText;
-  RectTransform mapDot, mapTarget;
-  GameObject hudRoot, startRoot, morePanel, pauseLabel;
+  Text hud, fareText, toastText, subToastText;
+  // Sites-version UI parity fields (dark navy plates, gold trim)
+  Text cityText, cashText, speedText, gearText, wxText, radioText, clockText;
+  Text streetText, destKind, destName, destTimer, offerRoute, offerMeta;
+  Text logStats, pauseStats, soundHudText;
+  RectTransform mapDot, mapTarget, bigMapDot, bigMapTarget, destArrow;
+  RectTransform fuelFill, boostFill, dmgFill;
+  GameObject hudRoot, startRoot, morePanel, pauseLabel, offerPanel;
+  GameObject logPanel, mapOverlay, garagePanel, pauseOverlay, photoFlash;
+  bool offerPending;
+  float fuel = 100f, boost = 100f, damage = 0f, flashT;
+  int radioIdx;
+  static readonly string[] RadioNames = {
+    "♪ RADIO OFF", "♪ 101.1 CITY FM", "♪ HIGHWAY GOLD", "♪ ROUTE 66 RADIO", "♪ COAST TO COAST" };
+  static readonly Color PlateCol = new Color(0.031f, 0.071f, 0.133f, 0.82f);
+  static readonly Color GoldCol = new Color(1f, 0.776f, 0.102f, 1f);
+  static readonly Color GoldText = new Color(1f, 0.851f, 0.302f, 1f);
+  static readonly Color MutedText = new Color(0.624f, 0.706f, 0.784f, 1f);
+  static readonly Color InkText = new Color(0.098f, 0.063f, 0.016f, 1f);
   GameObject beacon, passenger;
   Renderer beaconRenderer;
   int cash, trips, fareFrom = -1, fareTo = -1, farePay;
@@ -543,19 +559,36 @@ public class GameBootstrap : MonoBehaviour {
 
   // Big hold-to-drive touch button. PointerExit also clears, so a finger
   // sliding off never leaves the gas stuck on.
+  GameObject MakeClickButtonC(Transform parent, string label, Vector2 anchor, Vector2 pivot,
+                             Vector2 pos, Vector2 size, int fontSize, Color bg, Color fg,
+                             System.Action onClick) {
+    var g = MakeClickButton(parent, label, anchor, pivot, pos, size, fontSize, bg, onClick);
+    g.GetComponentInChildren<Text>().color = fg;
+    return g;
+  }
+
   void MakeHoldButton(Transform parent, string label, bool rightSide, Vector2 pos,
                       System.Action<bool> onHold) {
+    MakeHoldButton(parent, label, rightSide, pos, new Vector2(148f, 118f),
+                   new Color(0.031f, 0.071f, 0.133f, 0.66f), onHold);
+  }
+
+  void MakeHoldButton(Transform parent, string label, bool rightSide, Vector2 pos,
+                      Vector2 size, Color bg, System.Action<bool> onHold) {
     var g = new GameObject("Hold:" + label);
     g.transform.SetParent(parent, false);
-    g.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.5f);
+    var img = g.AddComponent<Image>(); img.color = bg;
+    var ol = g.AddComponent<Outline>();
+    ol.effectColor = new Color(1f, 1f, 1f, 0.35f);
+    ol.effectDistance = new Vector2(1.5f, -1.5f);
     g.AddComponent<Button>();
     var rt = g.GetComponent<RectTransform>();
     rt.anchorMin = rt.anchorMax = new Vector2(rightSide ? 1f : 0f, 0f);
     rt.pivot = new Vector2(rightSide ? 1f : 0f, 0f);
     rt.anchoredPosition = pos;
-    rt.sizeDelta = new Vector2(148f, 118f); // big phone tap target
+    rt.sizeDelta = size; // big phone tap target
     var t = MakeText(g.transform, label, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                     Vector2.zero, new Vector2(148f, 118f), TextAnchor.MiddleCenter, 34, Color.white);
+                     Vector2.zero, size, TextAnchor.MiddleCenter, 30, Color.white);
     t.rectTransform.anchorMin = Vector2.zero;
     t.rectTransform.anchorMax = Vector2.one;
     t.rectTransform.sizeDelta = Vector2.zero;
@@ -579,6 +612,63 @@ public class GameBootstrap : MonoBehaviour {
     return rt;
   }
 
+
+  // Sites .plate: dark navy translucent, gold border, rounded feel
+  GameObject Plate(Transform parent, Vector2 anchor, Vector2 pivot,
+                   Vector2 pos, Vector2 size) {
+    var g = MakePanel(parent, anchor, pivot, pos, size, PlateCol);
+    var ol = g.AddComponent<Outline>();
+    ol.effectColor = new Color(1f, 0.776f, 0.102f, 0.45f);
+    ol.effectDistance = new Vector2(1.6f, -1.6f);
+    return g;
+  }
+
+  static Sprite circleSprite;
+  static Sprite CircleSprite() {
+    if (circleSprite) return circleSprite;
+    int n = 128; var tex = new Texture2D(n, n);
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+      float dx = x - n / 2f, dy = y - n / 2f;
+      tex.SetPixel(x, y, dx * dx + dy * dy <= (n / 2f - 2) * (n / 2f - 2)
+        ? Color.white : Color.clear);
+    }
+    tex.Apply();
+    circleSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+    return circleSprite;
+  }
+
+  GameObject Circle(Transform parent, Vector2 anchor, Vector2 pivot,
+                    Vector2 pos, float diam, Color color) {
+    var g = new GameObject("Circle");
+    g.transform.SetParent(parent, false);
+    var img = g.AddComponent<Image>();
+    img.sprite = CircleSprite(); img.color = color; img.raycastTarget = false;
+    var rt = g.GetComponent<RectTransform>();
+    rt.anchorMin = rt.anchorMax = anchor; rt.pivot = pivot;
+    rt.anchoredPosition = pos; rt.sizeDelta = new Vector2(diam, diam);
+    return g;
+  }
+
+  // Sites .minibar: label row + thin track + colored fill (0..1)
+  RectTransform Bar(Transform parent, string label, string right, Vector2 pos,
+                    float width, Color fillColor, out Text rightText) {
+    MakeText(parent, label, new Vector2(0, 1), new Vector2(0, 1), pos,
+             new Vector2(width * 0.6f, 16), TextAnchor.UpperLeft, 12, MutedText);
+    rightText = MakeText(parent, right, new Vector2(0, 1), new Vector2(1, 1),
+             pos + new Vector2(width, 0), new Vector2(width * 0.4f, 16),
+             TextAnchor.UpperRight, 12, MutedText);
+    MakePanel(parent, new Vector2(0, 1), new Vector2(0, 1),
+              pos + new Vector2(0, -17), new Vector2(width, 8),
+              new Color(1f, 1f, 1f, 0.14f));
+    var fill = MakePanel(parent, new Vector2(0, 1), new Vector2(0, 1),
+              pos + new Vector2(0, -17), new Vector2(width, 8), fillColor);
+    return fill.GetComponent<RectTransform>();
+  }
+
+  void SetBar(RectTransform fill, float frac, float width) {
+    if (fill) fill.sizeDelta = new Vector2(width * Mathf.Clamp01(frac), 8f);
+  }
+
   void BuildHud() {
     var canvasGo = new GameObject("HUD");
     var canvas = canvasGo.AddComponent<Canvas>();
@@ -595,115 +685,388 @@ public class GameBootstrap : MonoBehaviour {
     }
     Transform root = canvasGo.transform;
 
-    // --- in-game HUD (hidden until START) ---
+    // ============ Sites-version HUD (hidden until START) ============
     hudRoot = new GameObject("HudRoot");
     hudRoot.transform.SetParent(root, false);
     var hudRt = hudRoot.AddComponent<RectTransform>();
     hudRt.anchorMin = Vector2.zero; hudRt.anchorMax = Vector2.one;
     hudRt.sizeDelta = Vector2.zero; hudRt.anchoredPosition = Vector2.zero;
 
-    var leftPanel = MakePanel(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
-                              new Vector2(14, -14), new Vector2(268, 148),
-                              new Color(0f, 0f, 0f, 0.45f));
-    hud = MakeText(leftPanel.transform, "", new Vector2(0, 1), new Vector2(0, 1),
-                   new Vector2(14, -10), new Vector2(246, 134),
-                   TextAnchor.UpperLeft, 26, Color.white);
+    // --- top-left plate: city / CASH / speed circle / fuel / gear /
+    //     TURBO + DAMAGE minibars / weather / radio (Sites #hud-topleft)
+    var left = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
+                     new Vector2(12, -12), new Vector2(252, 318));
+    cityText = MakeText(left.transform, "NEW YORK CITY", new Vector2(0, 1), new Vector2(0, 1),
+                   new Vector2(14, -8), new Vector2(224, 30), TextAnchor.UpperLeft, 25, Color.white);
+    MakeText(left.transform, "C A S H", new Vector2(0, 1), new Vector2(0, 1),
+             new Vector2(14, -40), new Vector2(120, 16), TextAnchor.UpperLeft, 12, MutedText);
+    cashText = MakeText(left.transform, "$" + cash, new Vector2(0, 1), new Vector2(0, 1),
+                   new Vector2(14, -56), new Vector2(150, 34), TextAnchor.UpperLeft, 30, GoldText);
+    // speed circle (Sites #speed-row: dark circle, white ring)
+    Circle(left.transform, new Vector2(1, 1), new Vector2(1, 1),
+           new Vector2(-12, -44), 88f, new Color(1f, 1f, 1f, 0.85f));
+    var spdC = Circle(left.transform, new Vector2(1, 1), new Vector2(1, 1),
+           new Vector2(-15, -47), 82f, new Color(0.024f, 0.047f, 0.094f, 0.95f));
+    speedText = MakeText(spdC.transform, "0", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                   new Vector2(0, 8), new Vector2(82, 36), TextAnchor.MiddleCenter, 32, Color.white);
+    MakeText(spdC.transform, "MPH", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+             new Vector2(0, -20), new Vector2(82, 16), TextAnchor.MiddleCenter, 12, MutedText);
+    Text fuelPct;
+    fuelFill = Bar(left.transform, "FUEL", "100%", new Vector2(14, -102), 224,
+                   new Color(1f, 0.776f, 0.102f, 1f), out fuelPct);
+    fuelPct.name = "FuelPct";
+    gearText = MakeText(left.transform, "PARKED • NEW YORK CITY, NY",
+                   new Vector2(0, 1), new Vector2(0, 1), new Vector2(14, -140),
+                   new Vector2(224, 18), TextAnchor.UpperLeft, 13, MutedText);
+    Text boostRight;
+    boostFill = Bar(left.transform, "TURBO", "SHIFT", new Vector2(14, -166), 224,
+                    new Color(0.216f, 0.714f, 1f, 1f), out boostRight);
+    Text dmgPct;
+    dmgFill = Bar(left.transform, "DAMAGE", "0%", new Vector2(14, -200), 224,
+                  new Color(0.89f, 0.24f, 0.18f, 1f), out dmgPct);
+    dmgPct.name = "DmgPct";
+    wxText = MakeText(left.transform, "☀ CLEAR", new Vector2(0, 1), new Vector2(0, 1),
+                   new Vector2(14, -238), new Vector2(224, 20), TextAnchor.UpperLeft, 14,
+                   new Color(0.725f, 0.796f, 0.867f, 1f));
+    radioText = MakeText(left.transform, RadioNames[0], new Vector2(0, 1), new Vector2(0, 1),
+                   new Vector2(14, -262), new Vector2(224, 20), TextAnchor.UpperLeft, 14, GoldText);
+    hud = MakeText(left.transform, "", new Vector2(0, 1), new Vector2(0, 1),
+                   new Vector2(14, -286), new Vector2(224, 20), TextAnchor.UpperLeft, 13, MutedText);
+    // clock chip under the plate (Sites #p3-clock)
+    var clockChip = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
+                          new Vector2(12, -340), new Vector2(252, 36));
+    clockText = MakeText(clockChip.transform, "🕐 9:00 AM  (1 min = 1 hr)",
+                   new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                   new Vector2(244, 30), TextAnchor.MiddleCenter, 17, Color.white);
 
-    var farePanel = MakePanel(hudRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                              new Vector2(0, -14), new Vector2(500, 64),
-                              new Color(0f, 0f, 0f, 0.5f));
-    fareText = MakeText(farePanel.transform, "", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        Vector2.zero, new Vector2(488, 58),
-                        TextAnchor.MiddleCenter, 23, new Color(1f, 0.92f, 0.55f));
+    // --- top-center destination plate (Sites #dest-plate) ---
+    var dest = Plate(hudRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+                     new Vector2(30, -12), new Vector2(470, 66));
+    var arrowGo = MakeText(dest.transform, "▲", new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f),
+                   new Vector2(30, 0), new Vector2(40, 40), TextAnchor.MiddleCenter, 30, GoldCol);
+    destArrow = arrowGo.GetComponent<RectTransform>();
+    destKind = MakeText(dest.transform, "PICK UP", new Vector2(0, 1), new Vector2(0, 1),
+                   new Vector2(58, -6), new Vector2(300, 18), TextAnchor.UpperLeft, 13, GoldText);
+    destName = MakeText(dest.transform, "—", new Vector2(0, 1), new Vector2(0, 1),
+                   new Vector2(58, -26), new Vector2(320, 32), TextAnchor.UpperLeft, 23, Color.white);
+    destTimer = MakeText(dest.transform, "--:--", new Vector2(1, 0.5f), new Vector2(1, 0.5f),
+                   new Vector2(-14, 0), new Vector2(90, 34), TextAnchor.MiddleRight, 24, GoldText);
+    fareText = destName; // legacy reference
 
-    toastText = MakeText(hudRoot.transform, "", new Vector2(0.5f, 0.72f), new Vector2(0.5f, 0.5f),
-                         Vector2.zero, new Vector2(700, 60),
-                         TextAnchor.MiddleCenter, 36, Color.green);
+    // toast + subtoast (Sites #toast at 22%)
+    toastText = MakeText(hudRoot.transform, "", new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.5f),
+                         Vector2.zero, new Vector2(900, 56), TextAnchor.MiddleCenter, 38, GoldText);
+    subToastText = MakeText(hudRoot.transform, "", new Vector2(0.5f, 0.72f), new Vector2(0.5f, 0.5f),
+                         Vector2.zero, new Vector2(900, 34), TextAnchor.MiddleCenter, 20, Color.white);
 
-    // minimap top-right: yellow = you, green/gold = fare target
-    var map = MakePanel(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
-                        new Vector2(-14, -14), new Vector2(232, 152),
-                        new Color(0.05f, 0.12f, 0.2f, 0.72f));
-    MakeText(map.transform, "USA", new Vector2(0, 1), new Vector2(0, 1),
-             new Vector2(8, -4), new Vector2(80, 24), TextAnchor.UpperLeft, 17,
+    // --- top-right: circular minimap + street plate + buttons ---
+    Circle(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
+           new Vector2(-12, -12), 164f, new Color(1f, 1f, 1f, 0.85f));
+    var map = Circle(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
+           new Vector2(-15, -15), 158f, new Color(0.125f, 0.141f, 0.173f, 0.95f));
+    MakeText(map.transform, "USA", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -14), new Vector2(80, 22), TextAnchor.MiddleCenter, 15,
              new Color(1f, 1f, 1f, 0.75f));
-    mapTarget = MakeDot(map.transform, Color.green, 11f);
-    mapDot = MakeDot(map.transform, Color.yellow, 11f);
-
-    // ★ MORE+ under the minimap
-    MakeClickButton(hudRoot.transform, "★ MORE+", new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(-14, -178), new Vector2(150, 56), 26,
-                    new Color(0.12f, 0.35f, 0.75f, 0.92f),
+    mapTarget = MakeDot(map.transform, GoldCol, 13f);
+    mapDot = MakeDot(map.transform, Color.white, 11f);
+    var street = Plate(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
+                       new Vector2(-12, -186), new Vector2(196, 34));
+    streetText = MakeText(street.transform, "New York, NY",
+                   new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                   new Vector2(188, 28), TextAnchor.MiddleCenter, 16, Color.white);
+    // hud buttons (Sites #hud-buttons): LOG GARAGE PHOTO RADIO / MAP CAM SOUND | |
+    string[] hb = { "LOG", "GARAGE", "PHOTO", "RADIO", "MAP", "CAM", "SOUND ON", "| |" };
+    for (int i = 0; i < hb.Length; i++) {
+      int idx = i;
+      var b = MakeClickButton(hudRoot.transform, hb[i], new Vector2(1, 1), new Vector2(1, 1),
+                    new Vector2(-12 - (3 - (i % 4)) * 104, -230 - (i / 4) * 52),
+                    new Vector2(98, 46), 16, PlateCol, () => HudButton(idx));
+      if (i == 6) soundHudText = b.GetComponentInChildren<Text>();
+    }
+    // ★ MORE+ gold button under the hud buttons (Sites pack bar)
+    MakeClickButtonC(hudRoot.transform, "★ MORE+", new Vector2(1, 1), new Vector2(1, 1),
+                    new Vector2(-12, -340), new Vector2(200, 52), 24, PlateCol, GoldText,
                     () => morePanel.SetActive(!morePanel.activeSelf));
-    MakeClickButton(hudRoot.transform, "❚❚", new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(-176, -178), new Vector2(64, 56), 24,
-                    new Color(0f, 0f, 0f, 0.55f), TogglePause);
 
-    morePanel = MakePanel(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
-                          new Vector2(-14, -246), new Vector2(300, 398),
-                          new Color(0.05f, 0.08f, 0.14f, 0.92f));
-    MakeText(morePanel.transform, "★ MORE+", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-             new Vector2(0, -8), new Vector2(280, 36), TextAnchor.MiddleCenter, 27, Color.white);
-    MakeClickButton(morePanel.transform, "📷 Camera (C)", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                    new Vector2(0, -52), new Vector2(264, 52), 24,
-                    new Color(0.2f, 0.2f, 0.28f, 0.95f), () => chase.ToggleMode());
-    MakeClickButton(morePanel.transform, "🌗 Day / Night", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                    new Vector2(0, -112), new Vector2(264, 52), 24,
-                    new Color(0.2f, 0.2f, 0.28f, 0.95f), ToggleDayNight);
-    MakeClickButton(morePanel.transform, "⟲ Reset taxi (R)", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                    new Vector2(0, -172), new Vector2(264, 52), 24,
-                    new Color(0.2f, 0.2f, 0.28f, 0.95f), ResetTaxi);
-    MakeClickButton(morePanel.transform, "⏸ Pause (P)", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                    new Vector2(0, -232), new Vector2(264, 52), 24,
-                    new Color(0.2f, 0.2f, 0.28f, 0.95f), TogglePause);
-    var soundBtn = MakeClickButton(morePanel.transform, muted ? "🔇 Sound: OFF" : "🔊 Sound: ON",
-                    new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                    new Vector2(0, -292), new Vector2(264, 52), 24,
-                    new Color(0.2f, 0.2f, 0.28f, 0.95f), ToggleMute);
-    soundBtnText = soundBtn.GetComponentInChildren<Text>();
-    MakeText(morePanel.transform, "WASD drive · Shift turbo\nSpace brake · follow the beacon",
-             new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 8),
-             new Vector2(280, 44), TextAnchor.MiddleCenter, 19,
-             new Color(1f, 1f, 1f, 0.8f));
+    // --- MORE+ panel (Sites .panel-card) ---
+    morePanel = Plate(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
+                      new Vector2(-12, -402), new Vector2(316, 316));
+    MakeText(morePanel.transform, "ROAD TRIP MORE+", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -10), new Vector2(300, 34), TextAnchor.MiddleCenter, 25, Color.white);
+    string[] mb = { "📷 CAMERA (C)", "🌗 DAY / NIGHT", "⟲ RESET TAXI", "🔊 SOUND: ON", "✕ CLOSE" };
+    for (int i = 0; i < mb.Length; i++) {
+      int idx = i;
+      var b = MakeClickButton(morePanel.transform, mb[i], new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+                    new Vector2(0, -54 - i * 52), new Vector2(284, 46), 20,
+                    new Color(1f, 1f, 1f, 0.08f), () => MoreButton(idx));
+      if (i == 3) soundBtnText = b.GetComponentInChildren<Text>();
+    }
     morePanel.SetActive(false);
 
-    pauseLabel = MakeText(hudRoot.transform, "⏸ PAUSED — tap ❚❚ or press P",
-                          new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                          new Vector2(700, 60), TextAnchor.MiddleCenter, 38, Color.white)
-                          .gameObject;
-    pauseLabel.SetActive(false);
+    // --- trip log panel (Sites #log-panel) ---
+    logPanel = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
+                     new Vector2(276, -12), new Vector2(330, 380));
+    MakeText(logPanel.transform, "TRIP LOG", new Vector2(0, 1), new Vector2(0, 1),
+             new Vector2(16, -12), new Vector2(200, 26), TextAnchor.UpperLeft, 19, GoldText);
+    logStats = MakeText(logPanel.transform, "", new Vector2(0, 1), new Vector2(0, 1),
+             new Vector2(16, -48), new Vector2(300, 260), TextAnchor.UpperLeft, 19, Color.white);
+    MakeClickButton(logPanel.transform, "CLOSE", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
+                    new Vector2(0, 14), new Vector2(180, 46), 18,
+                    new Color(1f, 1f, 1f, 0.12f), () => logPanel.SetActive(false));
+    logPanel.SetActive(false);
 
-    // big touch controls: steer bottom-left, pedals bottom-right
-    MakeHoldButton(hudRoot.transform, "< LEFT", false, new Vector2(18, 18), v => taxi.leftHeld = v);
-    MakeHoldButton(hudRoot.transform, "RIGHT >", false, new Vector2(182, 18), v => taxi.rightHeld = v);
-    MakeHoldButton(hudRoot.transform, "BRAKE", true, new Vector2(-182, 18), v => taxi.brakeHeld = v);
-    MakeHoldButton(hudRoot.transform, "GAS", true, new Vector2(-18, 18), v => taxi.gasHeld = v);
+    // --- garage panel (Sites #garage-overlay, Unity: cab only for now) ---
+    garagePanel = Plate(hudRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        Vector2.zero, new Vector2(560, 420));
+    MakeText(garagePanel.transform, "THE GARAGE", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -16), new Vector2(520, 40), TextAnchor.MiddleCenter, 32, Color.white);
+    MakeText(garagePanel.transform,
+             "🚕 NYC YELLOW CAB — DRIVING IT
+
+More rides (cruiser, limo, sports car, RV,
+monster truck) are on the Google Sites version.
+Unity version: bigger map, better graphics + sound!",
+             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -80),
+             new Vector2(520, 190), TextAnchor.MiddleCenter, 22,
+             new Color(0.725f, 0.796f, 0.867f, 1f));
+    MakeClickButton(garagePanel.transform, "CLOSE", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
+                    new Vector2(0, 20), new Vector2(200, 52), 20,
+                    new Color(1f, 1f, 1f, 0.12f), () => garagePanel.SetActive(false));
+    garagePanel.SetActive(false);
+
+    // --- full map overlay (Sites #map-overlay) ---
+    mapOverlay = MakePanel(hudRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                           Vector2.zero, new Vector2(1280, 720),
+                           new Color(0.02f, 0.05f, 0.1f, 0.94f));
+    var big = Plate(mapOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    new Vector2(0, 36), new Vector2(980, 520));
+    MakeText(big.transform, "SCALED AMERICA — 122 REAL CITIES",
+             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -12),
+             new Vector2(700, 32), TextAnchor.MiddleCenter, 24, GoldText);
+    foreach (var c in CityData.Cities) {
+      Vector3 cp = CityData.Proj(c.lat, c.lon);
+      var d = MakeDot(big.transform, new Color(0.62f, 0.72f, 0.82f, 0.9f), 7f);
+      d.anchoredPosition = new Vector2(
+        Mathf.Clamp(cp.x / 54000f, -1f, 1f) * 460f,
+        Mathf.Clamp((cp.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
+    }
+    bigMapTarget = MakeDot(big.transform, GoldCol, 17f);
+    bigMapDot = MakeDot(big.transform, Color.white, 15f);
+    MakeText(mapOverlay.transform,
+             "Gold dot = your destination • White dot = you",
+             new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-150, 42),
+             new Vector2(560, 30), TextAnchor.MiddleCenter, 18,
+             new Color(0.725f, 0.796f, 0.867f, 1f));
+    MakeClickButton(mapOverlay.transform, "CLOSE MAP", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
+                    new Vector2(300, 28), new Vector2(220, 54), 20,
+                    new Color(1f, 1f, 1f, 0.12f), () => mapOverlay.SetActive(false));
+    mapOverlay.SetActive(false);
+
+    // --- fare offer card (Sites #offer, bottom center) ---
+    offerPanel = Plate(hudRoot.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
+                       new Vector2(0, 158), new Vector2(560, 168));
+    MakeText(offerPanel.transform, "N E W   F A R E", new Vector2(0, 1), new Vector2(0, 1),
+             new Vector2(18, -12), new Vector2(300, 22), TextAnchor.UpperLeft, 16, GoldText);
+    offerRoute = MakeText(offerPanel.transform, "—", new Vector2(0, 1), new Vector2(0, 1),
+             new Vector2(18, -38), new Vector2(524, 34), TextAnchor.UpperLeft, 25, Color.white);
+    offerMeta = MakeText(offerPanel.transform, "—", new Vector2(0, 1), new Vector2(0, 1),
+             new Vector2(18, -76), new Vector2(524, 28), TextAnchor.UpperLeft, 19,
+             new Color(0.725f, 0.796f, 0.867f, 1f));
+    MakeClickButtonC(offerPanel.transform, "ACCEPT FARE", new Vector2(0, 0), new Vector2(0, 0),
+                    new Vector2(18, 16), new Vector2(350, 54), 22, GoldCol, InkText, AcceptFare);
+    MakeClickButton(offerPanel.transform, "SKIP", new Vector2(1, 0), new Vector2(1, 0),
+                    new Vector2(-18, 16), new Vector2(150, 54), 22,
+                    new Color(1f, 1f, 1f, 0.12f), SkipFare);
+    offerPanel.SetActive(false);
+
+    // photo flash (Sites #photo-flash)
+    photoFlash = MakePanel(hudRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                           Vector2.zero, new Vector2(1280, 720), new Color(1f, 1f, 1f, 0f));
+    photoFlash.SetActive(false);
+
+    // --- touch controls (Sites #touch-ui): steer left, pedals right ---
+    MakeHoldButton(hudRoot.transform, "◀", false, new Vector2(16, 16),
+                   new Vector2(124, 124), PlateCol, v => taxi.leftHeld = v);
+    MakeHoldButton(hudRoot.transform, "▶", false, new Vector2(154, 16),
+                   new Vector2(124, 124), PlateCol, v => taxi.rightHeld = v);
+    MakeHoldButton(hudRoot.transform, "DRIFT", true, new Vector2(-412, 16),
+                   new Vector2(112, 112), PlateCol, v => taxi.driftHeld = v);
+    MakeHoldButton(hudRoot.transform, "TURBO", true, new Vector2(-286, 16),
+                   new Vector2(112, 112), new Color(0.078f, 0.235f, 0.353f, 0.72f),
+                   v => taxi.turboHeld = v);
+    MakeHoldButton(hudRoot.transform, "BRAKE", true, new Vector2(-160, 16),
+                   new Vector2(112, 124), new Color(0.314f, 0.086f, 0.071f, 0.72f),
+                   v => taxi.brakeHeld = v);
+    MakeHoldButton(hudRoot.transform, "GAS", true, new Vector2(-16, 16),
+                   new Vector2(130, 156), new Color(0.078f, 0.275f, 0.118f, 0.72f),
+                   v => taxi.gasHeld = v);
     hudRoot.SetActive(false);
 
-    // --- start screen ---
+    // ============ start screen (Sites #start-overlay) ============
     startRoot = new GameObject("StartRoot");
     startRoot.transform.SetParent(root, false);
     var sRt = startRoot.AddComponent<RectTransform>();
     sRt.anchorMin = Vector2.zero; sRt.anchorMax = Vector2.one;
     sRt.sizeDelta = Vector2.zero; sRt.anchoredPosition = Vector2.zero;
     MakePanel(startRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-              Vector2.zero, new Vector2(1280, 720), new Color(0.02f, 0.06f, 0.14f, 0.62f));
-    MakeText(startRoot.transform, "🚕 SCALED AMERICA\nROAD TRIP",
-             new Vector2(0.5f, 0.78f), new Vector2(0.5f, 0.5f), Vector2.zero,
-             new Vector2(900, 170), TextAnchor.MiddleCenter, 64, Color.white);
+              Vector2.zero, new Vector2(1280, 720), new Color(0.02f, 0.047f, 0.094f, 1f));
+    MakeText(startRoot.transform, "M A X ' S", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -36), new Vector2(600, 26), TextAnchor.MiddleCenter, 19, GoldText);
+    MakeText(startRoot.transform, "SCALED AMERICA", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -66), new Vector2(1000, 76), TextAnchor.MiddleCenter, 68, Color.white);
+    MakeText(startRoot.transform, "ROAD TRIP", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -140), new Vector2(1000, 76), TextAnchor.MiddleCenter, 68, GoldCol);
     MakeText(startRoot.transform,
-             "Unity version by Max Tempelman (@max_111403)\n122 real cities · coast-to-coast fares · Canada & Mexico\n⏰ 1 minute = 1 game hour · NYC→LA ≈ 43 min at cruise",
-             new Vector2(0.5f, 0.6f), new Vector2(0.5f, 0.5f), Vector2.zero,
-             new Vector2(900, 80), TextAnchor.MiddleCenter, 27,
-             new Color(1f, 0.92f, 0.55f));
-    MakeClickButton(startRoot.transform, "▶  START DRIVING",
-                    new Vector2(0.5f, 0.42f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                    new Vector2(420, 96), 38, new Color(0.1f, 0.65f, 0.25f, 0.97f), StartDriving);
+             "One modeled NYC yellow cab. All of America — 122 real cities, real interstates,
+Canada & Mexico. Pick up fares and drive coast to coast.
+⏰ UNITY VERSION: bigger map — 1 minute = 1 game hour, NYC→LA ≈ 43 min at cruise.",
+             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -226),
+             new Vector2(1040, 92), TextAnchor.MiddleCenter, 23,
+             new Color(0.812f, 0.878f, 0.937f, 1f));
+    string[,] how = {
+      { "DRIVE", "WASD / arrows or touch
+pedals. Space = drift,
+Shift = turbo boost." },
+      { "EARN", "Accept fares, follow the
+beacon, beat the timer
+for a speed tip." },
+      { "SURVIVE THE TRIP", "Watch fuel + damage.
+Stop in any city to
+refuel and repair." },
+      { "COLLECT AMERICA", "122 cities, landmarks,
+★ MORE+ extras and a
+coast-to-coast legend run." } };
+    for (int i = 0; i < 4; i++) {
+      var box = Plate(startRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+                      new Vector2(-438 + i * 292, -332), new Vector2(276, 108));
+      MakeText(box.transform, how[i, 0], new Vector2(0, 1), new Vector2(0, 1),
+               new Vector2(14, -8), new Vector2(250, 24), TextAnchor.UpperLeft, 17, Color.white);
+      MakeText(box.transform, how[i, 1], new Vector2(0, 1), new Vector2(0, 1),
+               new Vector2(14, -36), new Vector2(250, 68), TextAnchor.UpperLeft, 16,
+               new Color(0.725f, 0.796f, 0.867f, 1f));
+    }
+    MakeClickButtonC(startRoot.transform, "START DRIVING",
+                    new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 96),
+                    new Vector2(430, 78), 32, GoldCol, InkText, StartDriving);
     MakeText(startRoot.transform,
-             "WASD / arrows drive · Shift turbo · Space brake · C camera · P pause\nPhone: hold the big GAS / BRAKE / LEFT / RIGHT buttons. Follow the beacon to your fare!",
-             new Vector2(0.5f, 0.24f), new Vector2(0.5f, 0.5f), Vector2.zero,
-             new Vector2(980, 80), TextAnchor.MiddleCenter, 23,
-             new Color(1f, 1f, 1f, 0.9f));
+             "A modeled-cab road trip by Max Tempelman • @max_111403 • Start: New York City",
+             new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 48),
+             new Vector2(1000, 30), TextAnchor.MiddleCenter, 18,
+             new Color(0.561f, 0.651f, 0.741f, 1f));
+
+    // ============ pause overlay (Sites #pause-overlay: PIT STOP) ============
+    pauseOverlay = new GameObject("PauseRoot");
+    pauseOverlay.transform.SetParent(root, false);
+    var pRt = pauseOverlay.AddComponent<RectTransform>();
+    pRt.anchorMin = Vector2.zero; pRt.anchorMax = Vector2.one;
+    pRt.sizeDelta = Vector2.zero; pRt.anchoredPosition = Vector2.zero;
+    MakePanel(pauseOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+              Vector2.zero, new Vector2(1280, 720), new Color(0.02f, 0.047f, 0.094f, 0.82f));
+    MakeText(pauseOverlay.transform, "P A U S E D", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -150), new Vector2(600, 26), TextAnchor.MiddleCenter, 19, GoldText);
+    MakeText(pauseOverlay.transform, "PIT STOP", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -184), new Vector2(800, 70), TextAnchor.MiddleCenter, 58, Color.white);
+    pauseStats = MakeText(pauseOverlay.transform, "", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -268), new Vector2(800, 40), TextAnchor.MiddleCenter, 23,
+             new Color(0.812f, 0.878f, 0.937f, 1f));
+    MakeClickButtonC(pauseOverlay.transform, "KEEP DRIVING",
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -30),
+                    new Vector2(380, 72), 28, GoldCol, InkText, TogglePause);
+    MakeClickButton(pauseOverlay.transform, "RESTART TRIP",
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -122),
+                    new Vector2(380, 64), 24, new Color(1f, 1f, 1f, 0.12f), RestartTrip);
+    MakeText(pauseOverlay.transform, "C camera • M map • L trip log • P pause",
+             new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60),
+             new Vector2(800, 30), TextAnchor.MiddleCenter, 18,
+             new Color(0.561f, 0.651f, 0.741f, 1f));
+    pauseOverlay.SetActive(false);
+    pauseLabel = pauseOverlay;
+  }
+
+  void HudButton(int idx) {
+    if (idx == 0) { logPanel.SetActive(!logPanel.activeSelf); RefreshLog(); }
+    else if (idx == 1) garagePanel.SetActive(!garagePanel.activeSelf);
+    else if (idx == 2) Photo();
+    else if (idx == 3) CycleRadio();
+    else if (idx == 4) mapOverlay.SetActive(!mapOverlay.activeSelf);
+    else if (idx == 5) chase.ToggleMode();
+    else if (idx == 6) ToggleMute();
+    else if (idx == 7) TogglePause();
+  }
+
+  void MoreButton(int idx) {
+    if (idx == 0) chase.ToggleMode();
+    else if (idx == 1) ToggleDayNight();
+    else if (idx == 2) ResetTaxi();
+    else if (idx == 3) ToggleMute();
+    else if (idx == 4) morePanel.SetActive(false);
+  }
+
+  void CycleRadio() {
+    radioIdx = (radioIdx + 1) % RadioNames.Length;
+    if (radioText) radioText.text = RadioNames[radioIdx];
+    ShowToast(RadioNames[radioIdx]);
+  }
+
+  void Photo() {
+    flashT = 0.35f;
+    if (photoFlash) {
+      photoFlash.SetActive(true);
+      photoFlash.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.9f);
+    }
+    ShowToast("📸 POSTCARD SNAPPED!");
+  }
+
+  string CareerRank() {
+    if (trips >= 25) return "COAST-TO-COAST LEGEND";
+    if (trips >= 12) return "INTERSTATE PRO";
+    if (trips >= 5) return "HIGHWAY CABBIE";
+    if (trips >= 1) return "CITY DRIVER";
+    return "NYC CABBIE";
+  }
+
+  void RefreshLog() {
+    if (!logStats) return;
+    logStats.text =
+      "Cash  $" + cash + "
+Trips done  " + trips +
+      "
+
+CAREER — " + CareerRank() +
+      "
+
+Fuel  " + Mathf.RoundToInt(fuel) + "%" +
+      "
+Damage  " + Mathf.RoundToInt(damage) + "%" +
+      "
+Clock  " + ClockText() +
+      "
+
+Stop in any city to refuel
+and repair for free.";
+  }
+
+  void RestartTrip() {
+    if (paused) TogglePause();
+    Vector3 nyc = cityGroupPos[0];
+    taxi.ResetTo(nyc + new Vector3(-58f, 0.18f, 0f), 90f);
+    chase.SnapBehind();
+    fuel = 100f; damage = 0f; boost = 100f;
+    NewFare(); UpdateBeacon();
+    ShowToast("Back in New York City!");
+  }
+
+  void AcceptFare() {
+    if (!offerPending) return;
+    offerPending = false;
+    if (offerPanel) offerPanel.SetActive(false);
+    UpdateBeacon();
+    ShowToast("Pick up your fare in " + CityData.Cities[fareFrom].n + "!");
+  }
+
+  void SkipFare() {
+    NewFare(); // reroll destination, offer card refreshes
+    UpdateBeacon();
   }
 
   void StartDriving() {
@@ -713,7 +1076,8 @@ public class GameBootstrap : MonoBehaviour {
     startRoot.SetActive(false);
     hudRoot.SetActive(true);
     taxi.canDrive = true;
-    ShowToast("Pick up your fare in " + CityData.Cities[fareFrom].n + "!");
+    if (offerPending && offerPanel) offerPanel.SetActive(true);
+    ShowToast("New fare in " + CityData.Cities[fareFrom].n + "!");
   }
 
   void TogglePause() {
@@ -721,7 +1085,9 @@ public class GameBootstrap : MonoBehaviour {
     paused = !paused;
     Time.timeScale = paused ? 0f : 1f;
     if (engineSrc) { if (paused) engineSrc.Pause(); else engineSrc.UnPause(); }
-    pauseLabel.SetActive(paused);
+    if (pauseStats) pauseStats.text = "$" + cash + "  •  " + trips +
+      " trips  •  " + CareerRank() + "  •  " + ClockText();
+    if (pauseOverlay) pauseOverlay.SetActive(paused);
   }
 
   void ToggleDayNight() {
@@ -735,7 +1101,8 @@ public class GameBootstrap : MonoBehaviour {
     PlayerPrefs.SetInt("sart_muted", muted ? 1 : 0);
     PlayerPrefs.Save();
     AudioListener.volume = muted ? 0f : 1f;
-    if (soundBtnText) soundBtnText.text = muted ? "🔇 Sound: OFF" : "🔊 Sound: ON";
+    if (soundBtnText) soundBtnText.text = muted ? "🔇 SOUND: OFF" : "🔊 SOUND: ON";
+    if (soundHudText) soundHudText.text = muted ? "SOUND OFF" : "SOUND ON";
     if (!muted) PlayClick();
   }
 
@@ -771,8 +1138,11 @@ public class GameBootstrap : MonoBehaviour {
     ShowToast("Back in " + CityData.Cities[near].n);
   }
 
-  void ShowToast(string msg) {
+  void ShowToast(string msg) { ShowToast(msg, ""); }
+
+  void ShowToast(string msg, string sub) {
     if (toastText) toastText.text = msg;
+    if (subToastText) subToastText.text = sub;
     toastT = 3.2f;
   }
 
@@ -794,6 +1164,15 @@ public class GameBootstrap : MonoBehaviour {
     farePar = fareMiles / 55f * 60f + 20f;
     fareTimer = 0f;
     hasPassenger = false;
+    offerPending = true;
+    if (offerRoute) {
+      offerRoute.text = CityData.Cities[fareFrom].n + ", " + CityData.Cities[fareFrom].s +
+        "  →  " + CityData.Cities[fareTo].n + ", " + CityData.Cities[fareTo].s;
+      int etaMin = Mathf.RoundToInt(fareMiles);
+      offerMeta.text = Mathf.RoundToInt(fareMiles) + " mi  •  ETA " +
+        (etaMin / 60) + "h " + (etaMin % 60).ToString("00") + "m  •  pays $" + farePay;
+    }
+    if (started && offerPanel) offerPanel.SetActive(true);
   }
 
   Vector3 BeaconPoint(int cityIdx) {
@@ -801,6 +1180,8 @@ public class GameBootstrap : MonoBehaviour {
   }
 
   void UpdateBeacon() {
+    if (beacon) beacon.SetActive(!offerPending);
+    if (passenger && offerPending) passenger.SetActive(false);
     int target = hasPassenger ? fareTo : fareFrom;
     beaconPos = BeaconPoint(target);
     beacon.transform.position = beaconPos;
@@ -833,6 +1214,16 @@ public class GameBootstrap : MonoBehaviour {
     if (!taxi) return;
     if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Escape)) TogglePause();
     if (started && Input.GetKeyDown(KeyCode.R)) ResetTaxi();
+    if (started && Input.GetKeyDown(KeyCode.C)) chase.ToggleMode();
+    if (started && Input.GetKeyDown(KeyCode.M) && mapOverlay)
+      mapOverlay.SetActive(!mapOverlay.activeSelf);
+    if (started && Input.GetKeyDown(KeyCode.L) && logPanel) {
+      logPanel.SetActive(!logPanel.activeSelf); RefreshLog();
+    }
+    if (started && Input.GetKeyDown(KeyCode.G) && garagePanel)
+      garagePanel.SetActive(!garagePanel.activeSelf);
+    if (started && Input.GetKeyDown(KeyCode.F)) Photo();
+    if (started && Input.GetKeyDown(KeyCode.N)) CycleRadio();
     if (!started && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)))
       StartDriving();
     if (paused) return;
@@ -868,7 +1259,30 @@ public class GameBootstrap : MonoBehaviour {
 
     if (!started) return;
     taxi.offroad = !IsOnRoadOrPad(taxi.transform.position);
-    if (Input.GetKeyDown(KeyCode.M)) ToggleMute();
+    // Sites parity systems: fuel drains with miles, turbo meter,
+    // damage from bumps; stopping in a city refuels + repairs free.
+    float milesNow = taxi.Mph * Time.deltaTime / 60f;
+    fuel = Mathf.Max(0f, fuel - milesNow * 0.28f);
+    taxi.fuelEmpty = fuel <= 0f;
+    bool wantTurbo = taxi.turboHeld || Input.GetKey(KeyCode.LeftShift) ||
+                     Input.GetKey(KeyCode.RightShift);
+    taxi.boostOn = wantTurbo && boost > 0f && fuel > 0f;
+    boost = Mathf.Clamp(boost + (taxi.boostOn ? -16f : 7f) * Time.deltaTime, 0f, 100f);
+    if (taxi.bumpedFlag) { taxi.bumpedFlag = false; damage = Mathf.Min(100f, damage + 6f); }
+    bool inCity = Vector3.Distance(taxi.transform.position,
+                    cityGroupPos[NearestCity(taxi.transform.position)]) < 82f;
+    if (inCity && taxi.Mph < 3f && (fuel < 100f || damage > 0f)) {
+      fuel = Mathf.Min(100f, fuel + 22f * Time.deltaTime);
+      damage = Mathf.Max(0f, damage - 14f * Time.deltaTime);
+    }
+    if (flashT > 0f) {
+      flashT -= Time.deltaTime;
+      if (photoFlash) {
+        photoFlash.GetComponent<Image>().color =
+          new Color(1f, 1f, 1f, Mathf.Max(0f, flashT / 0.35f) * 0.9f);
+        if (flashT <= 0f) photoFlash.SetActive(false);
+      }
+    }
     UpdateEngineAudio();
 
     // beacon pulse + passenger wave bob
@@ -880,7 +1294,7 @@ public class GameBootstrap : MonoBehaviour {
     // fare state machine: pickup -> dropoff -> pay (+speed tip) -> next fare
     fareTimer += Time.deltaTime;
     float dist = Vector3.Distance(taxi.transform.position, beaconPos);
-    if (dist < 16f && taxi.Mph < 8f) {
+    if (!offerPending && dist < 16f && taxi.Mph < 8f) {
       if (!hasPassenger) {
         hasPassenger = true;
         fareTimer = 0f;
@@ -896,7 +1310,7 @@ public class GameBootstrap : MonoBehaviour {
         PlayerPrefs.SetInt("sart_trips", trips);
         PlayerPrefs.Save();
         PlaySfx(dropoffClip);
-        ShowToast("Delivered! +$" + farePay + (tip > 0 ? " + $" + tip + " tip 🎉" : ""));
+        ShowToast("Delivered! +$" + farePay, tip > 0 ? "+ $" + tip + " speed tip 🎉" : "");
         NewFare();
         UpdateBeacon();
       }
@@ -904,36 +1318,68 @@ public class GameBootstrap : MonoBehaviour {
 
     if (toastT > 0f) {
       toastT -= Time.deltaTime;
-      if (toastT <= 0f && toastText) toastText.text = "";
+      if (toastT <= 0f) {
+        if (toastText) toastText.text = "";
+        if (subToastText) subToastText.text = "";
+      }
     }
 
     hudT -= Time.deltaTime;
     if (hudT <= 0f) {
       hudT = 0.12f;
-      string near = CityData.Cities[NearestCity(taxi.transform.position)].n;
-      hud.text = "$" + cash + "    " + Mathf.RoundToInt(taxi.Mph) + " MPH\n" +
-                 "🕐 " + ClockText() + "  (1 min = 1 hr)\n" +
-                 "📍 " + near + (taxi.offroad ? "  ⚠ OFFROAD" : "") + "\n" +
-                 "🚕 " + trips + " trips done";
+      int nearIdx = NearestCity(taxi.transform.position);
+      var nearCity = CityData.Cities[nearIdx];
+      if (cityText) cityText.text = nearCity.n.ToUpper();
+      if (cashText) cashText.text = "$" + cash;
+      if (speedText) speedText.text = "" + Mathf.RoundToInt(taxi.Mph);
+      if (gearText) gearText.text = (taxi.Mph < 1f ? "PARKED" :
+        (taxi.SignedMph < 0f ? "REVERSE" : "DRIVING")) + " • " +
+        nearCity.n.ToUpper() + ", " + nearCity.s + (taxi.offroad ? "  ⚠ OFFROAD" : "");
+      SetBar(fuelFill, fuel / 100f, 224f);
+      SetBar(boostFill, boost / 100f, 224f);
+      SetBar(dmgFill, damage / 100f, 224f);
+      if (wxText) wxText.text = (hour > 6f && hour < 18f) ? "☀ CLEAR" : "🌙 NIGHT";
+      if (clockText) clockText.text = "🕐 " + ClockText() + "  (1 min = 1 hr)";
+      if (streetText) streetText.text = nearCity.n + ", " + nearCity.s;
+      if (hud) hud.text = "🚕 " + trips + " trips • " + CareerRank();
       Vector3 to = beaconPos - taxi.transform.position;
       int target = hasPassenger ? fareTo : fareFrom;
       float milesLeft = dist / CityData.UnitsPerMile;
-      int etaGameMin = Mathf.RoundToInt(milesLeft); // at 60 MPH: 1 game-min per mile
-      string eta = (etaGameMin / 60) + "h " + (etaGameMin % 60).ToString("00") + "m";
-      fareText.text = (hasPassenger ? "🏁 Drop off: " : "🧍 Pick up: ") +
-                      CityData.Cities[target].n + ", " + CityData.Cities[target].s +
-                      " · " + Mathf.RoundToInt(milesLeft) + " mi · ETA " + eta +
-                      " · " + Compass(to) +
-                      (hasPassenger ? " · pays $" + farePay : "");
-      // minimap: world x -54000..54000, z -40000..26000 -> panel 232x152
+      if (destKind) destKind.text = offerPending ? "NEW FARE — ACCEPT BELOW" :
+        (hasPassenger ? "DROP OFF" : "PICK UP");
+      if (destName) destName.text = CityData.Cities[target].n + ", " +
+        CityData.Cities[target].s + " · " + Mathf.RoundToInt(milesLeft) + " mi" +
+        (hasPassenger ? " · $" + farePay : "");
+      if (destTimer) {
+        float left = Mathf.Max(0f, farePar - fareTimer);
+        destTimer.text = hasPassenger && !offerPending
+          ? Mathf.FloorToInt(left / 60f) + ":" + Mathf.FloorToInt(left % 60f).ToString("00")
+          : "--:--";
+        destTimer.color = (hasPassenger && fareTimer > farePar)
+          ? new Color(1f, 0.42f, 0.34f, 1f) : GoldText;
+      }
+      if (destArrow) {
+        float ang = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+        float rel = Mathf.DeltaAngle(taxi.transform.eulerAngles.y, ang);
+        destArrow.localRotation = Quaternion.Euler(0f, 0f, -rel);
+      }
+      // minimap: world x -54000..54000, z -40000..26000 -> circle r~72
       mapDot.anchoredPosition = new Vector2(
-        Mathf.Clamp(taxi.transform.position.x / 54000f, -1f, 1f) * 108f,
-        Mathf.Clamp((taxi.transform.position.z + 7000f) / 33000f, -1f, 1f) * 68f);
+        Mathf.Clamp(taxi.transform.position.x / 54000f, -1f, 1f) * 68f,
+        Mathf.Clamp((taxi.transform.position.z + 7000f) / 33000f, -1f, 1f) * 62f);
       mapTarget.anchoredPosition = new Vector2(
-        Mathf.Clamp(beaconPos.x / 54000f, -1f, 1f) * 108f,
-        Mathf.Clamp((beaconPos.z + 7000f) / 33000f, -1f, 1f) * 68f);
+        Mathf.Clamp(beaconPos.x / 54000f, -1f, 1f) * 68f,
+        Mathf.Clamp((beaconPos.z + 7000f) / 33000f, -1f, 1f) * 62f);
       mapTarget.GetComponent<Image>().color =
         hasPassenger ? new Color(1f, 0.75f, 0.1f) : Color.green;
+      if (bigMapDot) {
+        bigMapDot.anchoredPosition = new Vector2(
+          Mathf.Clamp(taxi.transform.position.x / 54000f, -1f, 1f) * 460f,
+          Mathf.Clamp((taxi.transform.position.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
+        bigMapTarget.anchoredPosition = new Vector2(
+          Mathf.Clamp(beaconPos.x / 54000f, -1f, 1f) * 460f,
+          Mathf.Clamp((beaconPos.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
+      }
     }
   }  // ---------------- procedural sound ----------------
   // Engine hum + chimes generated in code. Created on START (user
