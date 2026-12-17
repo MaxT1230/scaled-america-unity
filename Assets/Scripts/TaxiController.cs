@@ -155,7 +155,11 @@ public class TaxiController : MonoBehaviour {
     if (mphAbs > 0.5f && steer != 0f) {
       float turnRate = Mathf.Lerp(82f, 30f, Mathf.Clamp01(mphAbs / 75f));
       if (handbrake) turnRate *= 1.75f;
-      float gripIn = Mathf.Clamp01(mphAbs / 6f); // no spin in place
+      // low-speed steering authority: a wedged taxi must be able
+      // to turn out (was gripIn=0 at 0 MPH = stuck forever)
+      float gripIn = Mathf.Max(
+        (gas != 0f || handbrake) ? 0.38f : 0.12f,
+        Mathf.Clamp01(mphAbs / 6f));
       transform.Rotate(0f, steer * turnRate * gripIn * Mathf.Sign(speed) * dt, 0f);
       fwd = transform.forward; fwd.y = 0f; fwd.Normalize();
     }

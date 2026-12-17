@@ -2312,6 +2312,17 @@ DF_BLOCKS = [
     ("df_block_g","df_tan",22,15,15,4), ("df_block_h","df_grey",34,18,11,3),
 ]
 
+def make_road_joint():
+    """Asphalt joint pad sealing wedge gaps at chunk vertices."""
+    m = Model("road_joint")
+    asp = m.part("deck", "asphalt2")
+    asp.cylinder(0, 0.23, 0, 17.6, 17.6, 0.46, seg=20)
+    lane = m.part("ring", "lane")
+    lane.cylinder(0, 0.47, 0, 15.9, 15.9, 0.04, seg=20)
+    asp2 = m.part("deck2", "asphalt")
+    asp2.cylinder(0, 0.48, 0, 15.2, 15.2, 0.04, seg=20)
+    return m
+
 def make_sun_disc():
     m = Model("sun_disc")
     core = m.part("core", "gold"); core.sphere(0, 0, 0, 190, seg=18, rings=12)
@@ -2334,6 +2345,7 @@ def main():
         "beacon": make_beacon, "taxi_checker": make_taxi_checker,
         "city_grid": make_city_grid, "traffic_light": make_traffic_light,
         "df_parking": make_df_parking, "df_tree": make_df_tree,
+        "road_joint": make_road_joint,
         **{n: (lambda n=n,w=w_,a=a,b=b,c=c,d=d: make_df_block(n,w,a,b,c,d)) for n,w_,a,b,c,d in DF_BLOCKS},
         "roadsign": make_roadsign,
     }

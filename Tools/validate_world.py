@@ -562,7 +562,7 @@ def main():
     # --- next14: no invisible walls / connect-all / minimap ---
     for token in ("BuildCrossings", "NearCrossing(pos, 30f)",
                   "barrierExempt", "TRUE circle",
-                  "AddSolid(signPos, 7.2f, 0.45f",
+                  "post solids only",
                   "PoolLocalLine", "routeAimPos", "mapNorth",
                   "UpdateMapGestures", "RecentreMap",
                   "tap minimap", "West 42nd St",
@@ -605,6 +605,32 @@ def main():
             fails.append(f"corridor exemption missing {token}")
     print("corridor spawn->avenue->interstate: barrier-exempt "
           "at grid + connector merge + crossings")
+    # --- next15: road gaps / invisible walls / traffic deadlock ---
+    tc = open(os.path.join(ROOT, "Assets", "Scripts",
+                           "TrafficCar.cs")).read()
+    tx = open(os.path.join(ROOT, "Assets", "Scripts",
+                           "TaxiController.cs")).read()
+    for token in ("road_joint", "merge deck flush",
+                  "ALWAYS build cardinal exits",
+                  "road decks FIRST", "NO INVISIBLE WALLS at crossings",
+                  "slide along the wall", "19.95f"):
+        if token not in gb:
+            fails.append(f"next15 missing {token}")
+    for token in ("ANTI-DEADLOCK", "laneShift", "yieldT",
+                  "Smooth the lane-offset jump"):
+        if token not in tc:
+            fails.append(f"next15 traffic missing {token}")
+    if "low-speed steering authority" not in tx:
+        fails.append("next15 taxi unstick steering missing")
+    if "newVel *= 0.82f" in gb or "newVel *= 0.78f" in gb:
+        fails.append("wedge velocity kill still present")
+    rj = os.path.join(MODELS, "road_joint.obj")
+    print(f"model road_joint: "
+          f"{os.path.getsize(rj)//1024 if os.path.exists(rj) else 0}KB")
+    if not os.path.exists(rj):
+        fails.append("missing model road_joint")
+    print("next15: joint pads, merge-flush decks, cardinal exits, "
+          "parallel-only barriers, traffic yield, slide collision")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:

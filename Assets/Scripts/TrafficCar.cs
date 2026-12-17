@@ -21,6 +21,8 @@ public class TrafficCar : MonoBehaviour {
   List<Vector3> pts;
   float[] cum;
   float total, dist, dir = 1f, lane = 6.7f, speedNow, wheelSpin;
+  float laneShift, blockedT, yieldT; // anti-deadlock (next15)
+  bool placedOnce;
   Transform[] wheels;
 
   public void SetRoute(List<Vector3> points, float startDist,
@@ -31,7 +33,8 @@ public class TrafficCar : MonoBehaviour {
       total += Vector3.Distance(pts[i-1], pts[i]);
       cum[i] = total;
     }
-    speedNow = cruise;
+    speedNow = cruise; laneShift = 0f; blockedT = 0f; yieldT = 0f;
+    placedOnce = false;
     Place(0f);
   }
 
@@ -73,12 +76,22 @@ public class TrafficCar : MonoBehaviour {
     Vector3 pos = Vector3.Lerp(pts[i-1], pts[i], t);
     fwd = (pts[i] - pts[i-1]).normalized * dir;
     Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
-    return pos + right * lane + Vector3.up * cityY;
+    return pos + right * (lane + laneShift) + Vector3.up * cityY;
   }
 
   void Place(float dt) {
     Vector3 fwd;
-    transform.position = PosAt(dist, out fwd);
+    Vector3 target = PosAt(dist, out fwd);
+    // Smooth the lane-offset jump at route corners / shuttle
+    // turnarounds: the raw offset flips side instantly (6-8u
+    // teleport onto the taxi = wedged/invisible wall, next14).
+    // Chase the target at a capped rate so corners are rounded.
+    if (dt > 0f && placedOnce)
+      transform.position = Vector3.MoveTowards(
+        transform.position, target,
+        (speedNow + 16f) * dt + 0.35f);
+    else transform.position = target;
+    placedOnce = true;
     if (fwd.sqrMagnitude > 0.01f) {
       Quaternion want = Quaternion.LookRotation(fwd);
       transform.rotation = dt > 0f
@@ -104,17 +117,36 @@ public class TrafficCar : MonoBehaviour {
     Vector3 myPos = PosAt(dist, out fwd);
     Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
     float want = cruise;
-    if (player) {
+    bool blockedByPlayer = false;
+    if (yieldT > 0f) yieldT -= Time.deltaTime;
+    if (player && yieldT <= 0f) {
       Vector3 toPlayer = player.position - myPos; toPlayer.y = 0f;
       float d = toPlayer.magnitude;
       if (d < 150f) {
         float ahead = Vector3.Dot(toPlayer.normalized, fwd);
         float lateral = Mathf.Abs(Vector3.Dot(toPlayer, right));
-        if (ahead > 0.6f && lateral < 4.6f)
-          want = d < 46f ? 0f : cruise * Mathf.Clamp01((d - 46f) / 80f);
+        if (ahead > 0.6f && lateral < 4.6f) {
+          want = d < 30f ? 0f
+            : cruise * Mathf.Clamp01((d - 30f) / 70f);
+          blockedByPlayer = d < 34f;
+        }
         // contact resolved by taxi OBB collision (no shove)
       }
     }
+    // ANTI-DEADLOCK: a car stopped nose-to-nose with the taxi in
+    // an intersection must not wedge it at 0 MPH forever. Shift
+    // toward the curb, then creep past / clear the junction.
+    float wantShift = 0f;
+    if (blockedByPlayer && speedNow < 2.5f) {
+      blockedT += Time.deltaTime;
+      wantShift = 3.4f; // pull right, open a passing gap
+      if (blockedT > 2.2f) {
+        yieldT = 4f; blockedT = 0f;
+        want = Mathf.Max(want, cruise * 0.45f);
+      }
+    } else blockedT = Mathf.Max(0f, blockedT - Time.deltaTime * 2f);
+    laneShift = Mathf.MoveTowards(laneShift, wantShift,
+                                  2.6f * Time.deltaTime);
     // follow braking: don't rear-end the car ahead in my lane
     foreach (var other in All) {
       if (other == this || !other.gameObject.activeSelf) continue;
@@ -123,18 +155,19 @@ public class TrafficCar : MonoBehaviour {
       if (d < 30f && d > 0.1f &&
           Vector3.Dot(to.normalized, fwd) > 0.82f &&
           Mathf.Abs(Vector3.Dot(to, right)) < 3.4f)
-        want = Mathf.Min(want, d < 11f ? 0f
-          : cruise * Mathf.Clamp01((d - 11f) / 19f));
+        want = Mathf.Min(want, d < 9f ? 0f
+          : cruise * Mathf.Clamp01((d - 9f) / 21f));
     }
     // city signals: stop at the next junction on red (14s cycle)
     if (loop && !shuttle || shuttle) {
       float cyc = (Time.time + signalPhase) % 14f;
-      if (cyc > 9.5f) {
-        // distance to next route vertex (junction) ahead
+      if (cyc > 9.5f && yieldT <= 0f) {
+        // distance to next route vertex (junction) ahead: stop
+        // BEFORE it, never inside it blocking cross traffic
         float ahead = dir > 0 ? NextVertexDist() : PrevVertexDist();
-        if (ahead > 6f && ahead < 42f)
+        if (ahead > 14f && ahead < 46f)
           want = Mathf.Min(want, cruise *
-            Mathf.Clamp01((ahead - 7f) / 30f));
+            Mathf.Clamp01((ahead - 14f) / 28f));
       }
     }
     speedNow = Mathf.MoveTowards(speedNow, want,
