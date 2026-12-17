@@ -44,7 +44,7 @@ public class GameBootstrap : MonoBehaviour {
   GameObject hudRoot, startRoot, morePanel, pauseLabel, offerPanel;
   GameObject logPanel, mapOverlay, garagePanel, pauseOverlay, photoFlash;
   bool offerPending;
-  float fuel = 100f, boost = 100f, damage = 0f, flashT;
+  float fuel = 100f, boost = 100f, damage = 0f, flashT, stoppedT;
   int radioIdx;
   static readonly string[] RadioNames = {
     "♪ RADIO OFF", "♪ 101.1 CITY FM", "♪ HIGHWAY GOLD", "♪ ROUTE 66 RADIO", "♪ COAST TO COAST" };
@@ -78,6 +78,10 @@ public class GameBootstrap : MonoBehaviour {
   readonly List<Vector3> cullCenters = new List<Vector3>();
   readonly List<float> cullRadii = new List<float>();
   readonly List<Transform> clouds = new List<Transform>();
+  readonly List<Transform> peds = new List<Transform>();
+  readonly List<List<Vector3>> pedRoutes = new List<List<Vector3>>();
+  readonly List<float> pedDist = new List<float>();
+  readonly List<float> pedDir = new List<float>();
   readonly List<Transform> birds = new List<Transform>();
   readonly List<Vector3> birdCenters = new List<Vector3>();
   readonly List<Transform> rotors = new List<Transform>();
@@ -310,7 +314,9 @@ public class GameBootstrap : MonoBehaviour {
       {"plains", new Color(0.55f,0.60f,0.30f)}, {"desert", new Color(0.80f,0.62f,0.38f)},
       {"farm1", new Color(0.38f,0.58f,0.26f)}, {"farm2", new Color(0.70f,0.64f,0.32f)},
       {"canada", new Color(0.52f,0.66f,0.50f)}, {"mexico", new Color(0.80f,0.66f,0.40f)},
-      {"sidewalk", new Color(0.62f,0.62f,0.64f)}, {"shieldblue", new Color(0.10f,0.23f,0.62f)},
+      {"sidewalk", new Color(0.50f,0.50f,0.52f)}, {"shieldblue", new Color(0.10f,0.23f,0.62f)},
+      {"urbanground", new Color(0.23f,0.24f,0.27f)}, {"plaza", new Color(0.40f,0.40f,0.42f)},
+      {"cloudshade", new Color(0.78f,0.82f,0.90f)},
       {"shieldred", new Color(0.82f,0.15f,0.17f)}, {"cloud", new Color(0.98f,0.99f,1f)},
       {"cactus", new Color(0.17f,0.55f,0.30f)}, {"pine", new Color(0.13f,0.44f,0.24f)},
       {"palm", new Color(0.23f,0.65f,0.32f)}, {"barn", new Color(0.70f,0.23f,0.18f)},
@@ -353,10 +359,14 @@ public class GameBootstrap : MonoBehaviour {
       return Mat(new Color(r / 255f, g / 255f, b / 255f));
     }
     // Poly Haven CC0 PBR diffuse (512px) on generated geometry
-    if (key == "asphalt") return TexMat("tex_asphalt", new Color(0.55f,0.55f,0.58f), 2);
-    if (key == "asphalt2") return TexMat("tex_asphalt", new Color(0.72f,0.72f,0.75f), 2);
-    if (key == "concrete" || key == "sidewalk")
-      return TexMat("tex_concrete", new Color(0.85f,0.85f,0.86f));
+    if (key == "asphalt") return TexMat("tex_asphalt", new Color(0.34f,0.34f,0.37f), 2);
+    if (key == "asphalt2") return TexMat("tex_asphalt", new Color(0.44f,0.44f,0.47f), 2);
+    if (key == "sidewalk")
+      return TexMat("tex_concrete", new Color(0.58f,0.58f,0.60f));
+    if (key == "urbanground")
+      return TexMat("tex_concrete", new Color(0.30f,0.31f,0.34f));
+    if (key == "concrete")
+      return TexMat("tex_concrete", new Color(0.62f,0.62f,0.64f));
     if (key == "brick") return TexMat("tex_brick", new Color(0.9f,0.85f,0.82f));
     // real-city building facades: procedural window-grid texture,
     // tinted per building family (UVs baked by make_real_cities.py)
@@ -385,7 +395,7 @@ public class GameBootstrap : MonoBehaviour {
       return Mat(new Color(0.74f,0.76f,0.80f), false, 1);
     if (key == "asphalt" || key == "asphalt2")
       return Mat(palette[key], false, 2);                  // wet-look roads
-    if (key.StartsWith("sky_") || key == "cloud")
+    if (key.StartsWith("sky_") || key == "cloud" || key == "cloudshade")
       return Mat(palette[key], true);                      // unlit sky/clouds
     Color c;
     if (unlitPalette.TryGetValue(key, out c)) return Mat(c, true);
@@ -415,14 +425,7 @@ public class GameBootstrap : MonoBehaviour {
       // usemtl material; assign palette materials by imported
       // material name, falling back to the part-name suffix.
       var mats = r.sharedMaterials;
-      if (mats != null && mats.Length > 0 && mats[0] &&
-          (palette.ContainsKey(mats[0].name) ||
-           unlitPalette.ContainsKey(mats[0].name) ||
-           mats[0].name.StartsWith("k_") ||
-           mats[0].name == "paint" || mats[0].name == "window" ||
-           mats[0].name == "glass" || mats[0].name == "checker" ||
-           mats[0].name == "white" || mats[0].name == "black" ||
-           mats[0].name == "headlight" || mats[0].name == "taillight")) {
+      if (mats != null && mats.Length > 0 && mats[0]) {
         var assigned = new Material[mats.Length];
         for (int i = 0; i < mats.Length; i++)
           assigned[i] = PaletteMat(mats[i] ? mats[i].name : "", paint);
@@ -759,7 +762,7 @@ public class GameBootstrap : MonoBehaviour {
   void BuildScatter(Transform world) {
     // Alive America: forests east, pines west/north, cactus desert,
     // palms Florida/California, rocks, farm country, turbines.
-    ScatterRange(world, 30f, 47f, -92f, -70f, 900, "tree", 1.1f, 2.0f, 95f);
+    ScatterRange(world, 30f, 47f, -92f, -70f, 520, "tree", 1.1f, 2.0f, 95f);
     ScatterRange(world, 30f, 46f, -94f, -82f, 260, "pine", 1.2f, 2.1f, 95f);
     ScatterRange(world, 38f, 49f, -124f, -116f, 420, "pine", 1.3f, 2.3f, 95f);
     ScatterRange(world, 42f, 49f, -116f, -104f, 300, "pine", 1.2f, 2.0f, 110f);
@@ -799,7 +802,7 @@ public class GameBootstrap : MonoBehaviour {
                  Vector3.one * 1.15f, Random.Range(0f, 360f), Color.white);
     }
     // clouds (drift + wrap around the player in Update)
-    for (int i = 0; i < 34; i++) {
+    for (int i = 0; i < 22; i++) {
       var c = SpawnModel(world, "cloud",
         new Vector3(Random.Range(-5200f, 5200f), Random.Range(300f, 520f),
                     Random.Range(-5200f, 5200f)),
@@ -841,6 +844,8 @@ public class GameBootstrap : MonoBehaviour {
         // real exit signs at OSM motorway junctions (validated clear
         // of the carriageway before placement)
         for (int i = 0; i < info.junctions.GetLength(0); i++) {
+          string lab = info.junctionLabels[i];
+          if (lab == "EXIT" || lab.EndsWith(" EXIT") == false) continue;
           Vector3 jp = p + new Vector3(info.junctions[i,0], 0f,
                                        info.junctions[i,1]);
           foreach (var off in new[] { new Vector3(17f,0f,17f),
@@ -849,11 +854,21 @@ public class GameBootstrap : MonoBehaviour {
                                       new Vector3(-17f,0f,-17f) }) {
             Vector3 sp = jp + off;
             if (RealStreetClearance(c.n, sp) < 7f) continue;
+            // face approaching drivers (toward city center); text on
+            // BOTH faces so it never reads mirrored (TIXE bug)
+            float faceYaw = Mathf.Atan2(p.x - sp.x, p.z - sp.z) *
+                            Mathf.Rad2Deg;
             var sign = SpawnModel(city.transform, "roadsign", sp,
-                                  Vector3.one * 1.7f, 180f, Color.white, false);
-            if (sign) SignText(sign.transform,
-              "EXIT " + info.junctionLabels[i],
-              new Vector3(0, 5.3f, 0.24f), 0.42f, Color.white, 180f);
+                                  Vector3.one * 1.35f, faceYaw,
+                                  Color.white, false);
+            if (sign) {
+              SignText(sign.transform, "EXIT " +
+                lab.Replace(" EXIT", ""),
+                new Vector3(0, 5.3f, 0.24f), 0.42f, Color.white, 180f);
+              SignText(sign.transform, "EXIT " +
+                lab.Replace(" EXIT", ""),
+                new Vector3(0, 5.3f, -0.24f), 0.42f, Color.white, 0f);
+            }
             AddSolidCircle(sp, 1.2f);
             break;
           }
@@ -1381,7 +1396,7 @@ public class GameBootstrap : MonoBehaviour {
         float total = 0f;
         for (int i = 0; i + 1 < pts.Count; i++)
           total += Vector3.Distance(pts[i], pts[i+1]);
-        int nCars = kv.Key == "New York City" ? 3 : 2;
+        int nCars = kv.Key == "New York City" ? 7 : 4;
         for (int k = 0; k < nCars; k++) {
           var car = BuildCar(cols[(cityCars * 5 + k * 3) % cols.Length],
                              false, (cityCars + k) % 5);
@@ -1391,9 +1406,41 @@ public class GameBootstrap : MonoBehaviour {
           tc.loop = true; tc.shuttle = true; tc.cityY = 0.34f;
           tc.signalPhase = Random.Range(0f, 14f);
           tc.SetRoute(pts, total * (k + 0.35f) / nCars,
-                      k % 2 == 0 ? 1f : -1f, 4.3f);
+                      k % 2 == 0 ? 1f : -1f, 2.9f);
           trafficPool.Add(tc);
           cityCars++;
+        }
+        // pedestrians on sidewalks + parked cars at the curb along
+        // the same real streets (alive, never in the driving lane)
+        int nPeds = kv.Key == "New York City" ? 9 : 4;
+        for (int k = 0; k < nPeds; k++) {
+          var ped = SpawnModel(world, "passenger", pts[0],
+                               Vector3.one * 1.05f, 0f,
+                               cols[(k * 3 + r) % cols.Length], false);
+          if (!ped) continue;
+          peds.Add(ped.transform); pedRoutes.Add(pts);
+          pedDist.Add(total * (k + 0.5f) / nPeds);
+          pedDir.Add(k % 2 == 0 ? 1f : -1f);
+        }
+        int nPark = kv.Key == "New York City" ? 8 : 4;
+        for (int k = 0; k < nPark; k++) {
+          float d0 = total * (k + 0.22f) / nPark;
+          Vector3 pp = TrafficCar.PointAt(pts, d0);
+          Vector3 pp2 = TrafficCar.PointAt(pts,
+                        Mathf.Min(total, d0 + 6f));
+          Vector3 dirv = (pp2 - pp); dirv.y = 0f;
+          if (dirv.sqrMagnitude < 0.01f) continue;
+          dirv.Normalize();
+          Vector3 curb = pp + new Vector3(dirv.z, 0f, -dirv.x) * 5.4f;
+          if (RealStreetClearance(kv.Key, curb) < 2.2f) continue;
+          var parked = BuildCar(cols[(k * 4 + r * 2) % cols.Length],
+                                false, (k + r) % 5);
+          parked.transform.SetParent(world);
+          parked.transform.position = curb + Vector3.up * 0.34f;
+          parked.transform.rotation = Quaternion.Euler(0f,
+            Mathf.Atan2(dirv.x, dirv.z) * Mathf.Rad2Deg, 0f);
+          AddSolid(curb, 1.25f, 2.9f,
+                   Mathf.Atan2(-dirv.z, dirv.x) * Mathf.Rad2Deg);
         }
       }
     }
@@ -1479,19 +1526,30 @@ public class GameBootstrap : MonoBehaviour {
     bodyRoot.transform.SetParent(car.transform, false);
     SpawnModel(bodyRoot.transform, model, Vector3.zero,
                Vector3.one, 0f, body);
+    // real-car details: mirrors/handles/plates/grille/lights
+    float[,] carDims = { {2.15f,1.55f,5.39f}, {2.31f,1.90f,5.49f},
+      {2.22f,1.81f,5.79f}, {2.34f,2.41f,5.89f}, {2.19f,1.64f,4.89f},
+      {2.67f,3.17f,7.60f}, {2.62f,3.05f,7.20f} };
+    int vi = variant % 7;
+    Vector3 dScale = isTaxi ? new Vector3(2.4f/2.2f, 1.84f/1.7f, 5.64f/5.5f)
+      : new Vector3(carDims[vi,0]/2.2f, carDims[vi,1]/1.7f,
+                    carDims[vi,2]/5.5f);
+    SpawnModel(bodyRoot.transform, "car_detail", Vector3.zero,
+               dScale, 0f, body, false);
     if (isTaxi) // bold two-row checker band, crisp from behind
       SpawnModel(bodyRoot.transform, "taxi_checker", Vector3.zero,
                  Vector3.one, 0f, Color.white);
     string[] wNames = { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
-    float wx = isTaxi ? 0.885f : wheelXZ[variant % 7, 0];
+    float wx = isTaxi ? 1.03f : wheelXZ[variant % 7, 0];
     float wz = isTaxi ? 1.65f : wheelXZ[variant % 7, 1];
     float carScale = variant >= 5 && !isTaxi ? 1.22f : 1f;
-    float wy = 0.384f * carScale; // wheel center = radius: no sink/float
+    float wheelScale = isTaxi ? 1.20f : carScale;
+    float wy = 0.384f * wheelScale; // wheel center = radius
     Vector3[] wPos = { new Vector3(-wx, wy, wz), new Vector3(wx, wy, wz),
                        new Vector3(-wx, wy, -wz), new Vector3(wx, wy, -wz) };
     for (int i = 0; i < 4; i++) {
       var wheel = SpawnModel(car.transform, "wheel", wPos[i],
-                             Vector3.one * carScale, 0f, Color.white);
+                             Vector3.one * wheelScale, 0f, Color.white);
       if (wheel) wheel.name = wNames[i];
     }
     if (isTaxi) {
@@ -1699,21 +1757,55 @@ public class GameBootstrap : MonoBehaviour {
     rt.localRotation = Quaternion.Euler(0f, 0f,
       Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg);
   }
+  static Sprite usSprite;
+  static Sprite UsOutlineSprite() {
+    if (usSprite) return usSprite;
+    // simplified CONUS border/coast (lon,lat), clockwise from Maine
+    float[,] poly = {
+      {-67,47},{-69,44},{-70.5,42},{-72,41},{-74,40},{-75.5,38.5},
+      {-76,37},{-75.8,35},{-77,34},{-79,33},{-81,31},{-81.5,28.5},
+      {-80,26.5},{-81,25.5},{-82,28},{-84,30},{-86,30.4},{-89,30.2},
+      {-89.5,29},{-92,29.5},{-94,29.7},{-97,26},{-99,27.5},{-101,29.8},
+      {-104.5,29},{-106.5,31.8},{-108.5,31.8},{-111,31.3},{-114.8,32.5},
+      {-117,32.5},{-117.5,34},{-120.5,34.6},{-122,37},{-122.5,38.5},
+      {-124,40.5},{-124,43},{-124,46.3},{-123,48.4},{-120,49},
+      {-110,49},{-100,49},{-97,49},{-95,49},{-92,48},{-89,47.5},
+      {-87,46.8},{-84.5,46.5},{-84,45.8},{-82.5,43},{-79,43.3},
+      {-76.5,43.6},{-73.5,45},{-71,45},{-69,47.3} };
+    int W = 200, H = 120;
+    var tex = new Texture2D(W, H);
+    for (int y = 0; y < H; y++)
+      for (int x = 0; x < W; x++) {
+        float lon = -125f + x / (float)W * 59f;   // -125..-66
+        float lat = 24f + y / (float)H * 26f;     // 24..50
+        bool inside = false;
+        for (int i = 0, j = poly.GetLength(0) - 1;
+             i < poly.GetLength(0); j = i++) {
+          float xi = poly[i,0], yi = poly[i,1];
+          float xj = poly[j,0], yj = poly[j,1];
+          if ((yi > lat) != (yj > lat) &&
+              lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)
+            inside = !inside;
+        }
+        tex.SetPixel(x, y, inside ? Color.white : Color.clear);
+      }
+    tex.Apply();
+    usSprite = Sprite.Create(tex, new Rect(0, 0, W, H),
+                             new Vector2(0.5f, 0.5f));
+    return usSprite;
+  }
   void DrawMapLand(Transform parent, float sx, float sy) {
     // stylized America landmass + interstate web on the map (UI)
     var land = new Color(0.30f, 0.58f, 0.32f, 0.95f);
     Vector2 P(float lat, float lon) {
       return MapXY(CityData.Proj(lat, lon), sx, sy);
     }
-    float[,] blobs = { {39f,-98f,0.86f,0.52f},{42f,-76f,0.34f,0.30f},
-      {33f,-84f,0.34f,0.34f},{28.5f,-81.5f,0.13f,0.30f},{37f,-119f,0.24f,0.44f},
-      {45f,-110f,0.44f,0.30f},{31f,-99f,0.36f,0.26f},{47f,-96f,0.50f,0.22f} };
-    for (int i = 0; i < blobs.GetLength(0); i++) {
-      var d = MakeDot(parent, land, 2f);
-      d.anchoredPosition = P(blobs[i,0], blobs[i,1]);
-      d.sizeDelta = new Vector2(sx * 2f * blobs[i,2], sy * 2f * blobs[i,3]);
-      d.GetComponent<Image>().sprite = CircleSprite();
-    }
+    // recognizable USA outline (simplified real border/coast points,
+    // rasterized once) instead of blobby ellipses
+    var outline = MakeDot(parent, land, 2f);
+    outline.anchoredPosition = Vector2.zero;
+    outline.sizeDelta = new Vector2(sx * 2f, sy * 2f);
+    outline.GetComponent<Image>().sprite = UsOutlineSprite();
     var roadCol = new Color(1f, 0.80f, 0.25f, 0.85f);
     foreach (var r in CityData.Roads) {
       var ca = CityData.Cities[System.Array.FindIndex(CityData.Cities,
@@ -1751,7 +1843,7 @@ public class GameBootstrap : MonoBehaviour {
     // --- top-left plate: city / CASH / speed circle / fuel / gear /
     //     TURBO + DAMAGE minibars / weather / radio (Sites #hud-topleft)
     var left = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
-                     new Vector2(12, -12), new Vector2(272, 352));
+                     new Vector2(12, -12), new Vector2(258, 352));
     cityText = MakeText(left.transform, "NEW YORK CITY", new Vector2(0, 1), new Vector2(0, 1),
                    new Vector2(14, -8), new Vector2(224, 30), TextAnchor.UpperLeft, 25, Color.white);
     MakeText(left.transform, "C A S H", new Vector2(0, 1), new Vector2(0, 1),
@@ -1800,14 +1892,17 @@ public class GameBootstrap : MonoBehaviour {
 
     // --- top-center destination plate (Sites #dest-plate) ---
     var dest = Plate(hudRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                     new Vector2(30, -12), new Vector2(470, 66));
+                     new Vector2(30, -12), new Vector2(560, 72));
     var arrowGo = MakeText(dest.transform, "▲", new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f),
                    new Vector2(30, 0), new Vector2(40, 40), TextAnchor.MiddleCenter, 30, GoldCol);
     destArrow = arrowGo.GetComponent<RectTransform>();
     destKind = MakeText(dest.transform, "PICK UP", new Vector2(0, 1), new Vector2(0, 1),
                    new Vector2(58, -6), new Vector2(300, 18), TextAnchor.UpperLeft, 13, GoldText);
     destName = MakeText(dest.transform, "—", new Vector2(0, 1), new Vector2(0, 1),
-                   new Vector2(58, -26), new Vector2(320, 32), TextAnchor.UpperLeft, 23, Color.white);
+                   new Vector2(58, -28), new Vector2(400, 34), TextAnchor.UpperLeft, 23, Color.white);
+    destName.horizontalOverflow = HorizontalWrapMode.Overflow;
+    destName.resizeTextForBestFit = true;
+    destName.resizeTextMinSize = 14; destName.resizeTextMaxSize = 23;
     destTimer = MakeText(dest.transform, "--:--", new Vector2(1, 0.5f), new Vector2(1, 0.5f),
                    new Vector2(-14, 0), new Vector2(90, 34), TextAnchor.MiddleRight, 24, GoldText);
     fareText = destName; // legacy reference
@@ -2369,6 +2464,27 @@ public class GameBootstrap : MonoBehaviour {
       birds[i].rotation = Quaternion.LookRotation(
         new Vector3(-Mathf.Sin(t), 0f, Mathf.Cos(t)));
     }
+    for (int i = 0; i < peds.Count; i++) {
+      var route = pedRoutes[i];
+      float tot = 0f;
+      for (int j = 0; j + 1 < route.Count; j++)
+        tot += Vector3.Distance(route[j], route[j+1]);
+      pedDist[i] += pedDir[i] * 2.1f * Time.deltaTime;
+      if (pedDist[i] > tot - 4f) { pedDist[i] = tot - 4f; pedDir[i] = -1f; }
+      if (pedDist[i] < 4f) { pedDist[i] = 4f; pedDir[i] = 1f; }
+      Vector3 pp = TrafficCar.PointAt(route, pedDist[i]);
+      Vector3 pp2 = TrafficCar.PointAt(route,
+                    Mathf.Clamp(pedDist[i] + pedDir[i] * 6f, 0f, tot));
+      Vector3 dirv = pp2 - pp; dirv.y = 0f;
+      if (dirv.sqrMagnitude > 0.01f) {
+        dirv.Normalize();
+        Vector3 side = new Vector3(dirv.z, 0f, -dirv.x);
+        peds[i].position = pp + side * 6.0f + Vector3.up *
+          (0.34f + Mathf.Abs(Mathf.Sin(Time.time * 6f + i)) * 0.07f);
+        peds[i].rotation = Quaternion.Euler(0f,
+          Mathf.Atan2(dirv.x, dirv.z) * Mathf.Rad2Deg, 0f);
+      }
+    }
     foreach (var r in rotors)
       if (r && r.gameObject.activeInHierarchy)
         r.Rotate(0f, 0f, Time.deltaTime * 55f, Space.Self);
@@ -2397,12 +2513,12 @@ public class GameBootstrap : MonoBehaviour {
     boost = Mathf.Clamp(boost + (taxi.boostOn ? -16f : 7f) * Time.deltaTime, 0f, 100f);
     if (taxi.bumpedFlag) { taxi.bumpedFlag = false; damage = Mathf.Min(100f, damage + 6f); }
     bumpSfxCooldown -= Time.deltaTime;
-    if (taxi.lastImpact > 1.1f) {
+    if (taxi.lastImpact > 0.55f) {
       float add = Mathf.Clamp(taxi.lastImpact * 0.9f, 2f, 18f);
       damage = Mathf.Min(100f, damage + add);
       if (bumpSfxCooldown <= 0f) {
         PlayThud(Mathf.Clamp01(add / 16f)); bumpSfxCooldown = 0.35f;
-        if (add >= 5f) ShowToast("💥 CRASH!", "Damage " +
+        if (add >= 3f) ShowToast("💥 CRASH!", "Damage " +
           Mathf.RoundToInt(damage) + "% — stop in a city to repair");
         if (chase) chase.Shake(Mathf.Clamp01(add / 14f));
       }
@@ -2412,9 +2528,10 @@ public class GameBootstrap : MonoBehaviour {
     bool inCity = Vector3.Distance(taxi.transform.position,
                     cityGroupPos[nearCityIdx]) <
                   cityRadius[CityData.Cities[nearCityIdx].n] * 0.9f;
-    if (inCity && taxi.Mph < 3f && (fuel < 100f || damage > 0f)) {
+    stoppedT = (inCity && taxi.Mph < 3f) ? stoppedT + Time.deltaTime : 0f;
+    if (stoppedT > 4f && (fuel < 100f || damage > 0f)) {
       fuel = Mathf.Min(100f, fuel + 22f * Time.deltaTime);
-      damage = Mathf.Max(0f, damage - 14f * Time.deltaTime);
+      damage = Mathf.Max(0f, damage - 5f * Time.deltaTime);
     }
     if (flashT > 0f) {
       flashT -= Time.deltaTime;
@@ -2595,12 +2712,14 @@ public class GameBootstrap : MonoBehaviour {
       }
     }
   }  // ---------------- procedural sound ----------------
-  // NO ding/chime sounds (Max, 2026-12-16). Layered engine (RPM +
-  // load), wind, tire screech, road rumble, crash thuds scaled by
-  // impact, traffic pass-by whoosh, horn. All synthesized, created
-  // on START (user gesture) so WebGL audio is allowed to play.
-  AudioSource windSrc, tireSrc, passSrc;
-  AudioClip thudClip, softClip, hornClip;
+  // NO ding/chime, NO static/hiss (Max, 2026-12-16): every sound
+  // is clean sine synthesis -- no noise generators anywhere.
+  // Layered engine, tire tone, crash thuds, horn, plus location
+  // ambience (city / highway / countryside birds / coast waves /
+  // desert / night crickets) crossfaded by place, speed and time.
+  AudioSource tireSrc, citySrc, natureSrc, coastSrc, nightSrc;
+  AudioClip thudClip, softClip, hornClip, sirenClip;
+  float ambEventT = 14f;
   void InitAudio() {
     if (audioReady) return;
     audioReady = true;
@@ -2611,23 +2730,20 @@ public class GameBootstrap : MonoBehaviour {
     engineSrc.clip = MakeEngineClip();
     engineSrc.loop = true; engineSrc.spatialBlend = 0f;
     engineSrc.volume = 0.05f; engineSrc.Play();
-    windSrc = gameObject.AddComponent<AudioSource>();
-    windSrc.clip = MakeNoiseClip(0.16f); // lowpassed-ish wind loop
-    windSrc.loop = true; windSrc.spatialBlend = 0f;
-    windSrc.volume = 0f; windSrc.Play();
     tireSrc = gameObject.AddComponent<AudioSource>();
     tireSrc.clip = MakeScreechClip();
     tireSrc.loop = true; tireSrc.spatialBlend = 0f;
     tireSrc.volume = 0f; tireSrc.Play();
-    passSrc = gameObject.AddComponent<AudioSource>();
-    passSrc.clip = MakeNoiseClip(0.30f);
-    passSrc.loop = true; passSrc.spatialBlend = 0f;
-    passSrc.volume = 0f; passSrc.Play();
+    citySrc = AmbienceSource(MakeCityClip());
+    natureSrc = AmbienceSource(MakeNatureClip());
+    coastSrc = AmbienceSource(MakeCoastClip());
+    nightSrc = AmbienceSource(MakeNightClip());
     sfxSrc = gameObject.AddComponent<AudioSource>();
     sfxSrc.spatialBlend = 0f;
     thudClip = MakeThudClip();
     softClip = MakeSoftClip();
     hornClip = MakeHornClip();
+    sirenClip = MakeSirenClip();
   }
 
   void PlayClick() { /* ding removed -- buttons are silent */ }
@@ -2651,36 +2767,62 @@ public class GameBootstrap : MonoBehaviour {
     engineSrc.pitch = 0.58f + taxi.rpm01 * 1.85f;
     engineSrc.volume = 0.040f + taxi.rpm01 * 0.105f +
                        (gassing ? 0.018f : 0f);
-    if (windSrc) {
-      windSrc.volume = Mathf.Clamp01((mph - 18f) / 80f) * 0.16f;
-      windSrc.pitch = 0.75f + mph / 130f;
-    }
+    UpdateAmbience(mph);
     if (tireSrc) {
       float rumble = taxi.offroad
         ? Mathf.Clamp01(mph / 30f) * 0.10f : 0f;
       tireSrc.volume = Mathf.Max(taxi.drift01 * 0.20f, rumble);
       tireSrc.pitch = taxi.offroad ? 0.42f : 0.9f + taxi.drift01 * 0.35f;
     }
-    if (passSrc) {
-      // nearest traffic pass-by whoosh
-      float best = 1e9f;
-      foreach (var tc in trafficPool) {
-        if (!tc.gameObject.activeSelf) continue;
-        float d = Vector3.Distance(tc.transform.position,
-                                   taxi.transform.position);
-        if (d < best) best = d;
+  }
+  AudioSource AmbienceSource(AudioClip clip) {
+    var src = gameObject.AddComponent<AudioSource>();
+    src.clip = clip; src.loop = true; src.spatialBlend = 0f;
+    src.volume = 0f; src.Play();
+    return src;
+  }
+  void FadeTo(AudioSource src, float target) {
+    if (src) src.volume = Mathf.Lerp(src.volume, target,
+                                      1f - Mathf.Exp(-0.8f * Time.deltaTime));
+  }
+  void UpdateAmbience(float mph) {
+    Vector3 p = taxi.transform.position;
+    float dCity = DistToCities(p);
+    float city01 = Mathf.Clamp01(1f - (dCity - 500f) / 1400f);
+    Vector3 m = p + CityData.WorldOffset;
+    float lon = m.x / CityData.KX + CityData.CLON;
+    float lat = m.z / CityData.KZ + CityData.CLAT;
+    bool desert = lon < -104f && lat < 42f;
+    bool coast = lon > -76.5f || lon < -122f ||
+                 (lat < 30.5f && lon > -98f && lon < -80f);
+    float hour = clockMinutes / 60f;
+    float night01 = (hour < 5.5f || hour > 19.5f) ? 1f :
+                    (hour < 7f || hour > 18f) ? 0.4f : 0f;
+    float speed01 = Mathf.Clamp01(mph / 70f);
+    // city: traffic hum + murmur; highway adds hum with speed
+    FadeTo(citySrc, (city01 * 0.16f + speed01 * 0.05f) *
+                    (1f - night01 * 0.45f));
+    // countryside birds (not desert/city/night), soft at speed
+    FadeTo(natureSrc, (1f - city01) * (desert ? 0.25f : 1f) *
+                      (1f - night01) * 0.13f * (1f - speed01 * 0.6f));
+    FadeTo(coastSrc, coast && city01 < 0.7f ? 0.14f : 0f);
+    FadeTo(nightSrc, night01 * (1f - city01 * 0.55f) * 0.10f);
+    // distant city events: far horn or siren, never loud/static
+    ambEventT -= Time.deltaTime;
+    if (ambEventT <= 0f) {
+      ambEventT = Random.Range(16f, 42f);
+      if (city01 > 0.55f && started && !paused) {
+        if (Random.value < 0.55f)
+          PlaySfx(hornClip, 0.10f, Random.Range(0.82f, 1.05f));
+        else
+          PlaySfx(sirenClip, 0.07f, Random.Range(0.92f, 1.05f));
       }
-      passSrc.volume = best < 90f
-        ? Mathf.Clamp01(1f - best / 90f) * 0.13f : 0f;
-      passSrc.pitch = 1.15f;
     }
   }
 
   AudioClip MakeEngineClip() {
     int rate = 22050, len = rate; // 1s loop, 55 exact cycles
     var data = new float[len];
-    var rng = new System.Random(111403);
-    float lp = 0f;
     for (int i = 0; i < len; i++) {
       float t = (float)i / rate;
       float v = 0.46f * Mathf.Sin(2f * Mathf.PI * 55f * t)
@@ -2688,43 +2830,113 @@ public class GameBootstrap : MonoBehaviour {
               + 0.17f * Mathf.Sin(2f * Mathf.PI * 165f * t)
               + 0.09f * Mathf.Sin(2f * Mathf.PI * 220f * t)
               + 0.05f * Mathf.Sin(2f * Mathf.PI * 330f * t);
-      // exhaust roughness: amplitude wobble + filtered noise
       float wob = 0.86f + 0.14f * Mathf.Sin(2f * Mathf.PI * 27.5f * t);
-      lp += ((float)rng.NextDouble() * 2f - 1f - lp) * 0.08f;
-      data[i] = (v * wob + lp * 0.10f) * 0.72f;
+      data[i] = v * wob * 0.72f;
     }
     var clip = AudioClip.Create("Engine", len, 1, rate, false);
     clip.SetData(data, 0);
     return clip;
   }
 
-  AudioClip MakeNoiseClip(float smooth) {
-    int rate = 22050, len = rate * 2;
+  // --- ambience loops: pure sine synthesis, zero static/hiss ---
+  AudioClip MakeCityClip() { // traffic hum + crowd murmur formants
+    int rate = 22050, len = rate * 4;
     var data = new float[len];
-    var rng = new System.Random(4242);
-    float lp = 0f;
     for (int i = 0; i < len; i++) {
-      lp += ((float)rng.NextDouble() * 2f - 1f - lp) * smooth;
-      // loop crossfade ends
-      float fade = Mathf.Min(1f, Mathf.Min(i, len - i) / 2205f);
-      data[i] = lp * 1.7f * fade;
+      float t = (float)i / rate;
+      float hum = 0.20f * Mathf.Sin(2f*Mathf.PI*58f*t)
+                + 0.13f * Mathf.Sin(2f*Mathf.PI*87f*t + 1.3f)
+                + 0.08f * Mathf.Sin(2f*Mathf.PI*116f*t);
+      float murmur = 0f;
+      for (int k = 0; k < 5; k++) {
+        float f = 320f + k * 137f;
+        float am = 0.5f + 0.5f * Mathf.Sin(
+          2f*Mathf.PI*(0.7f + k*0.43f)*t + k*2.1f);
+        murmur += 0.045f * am * Mathf.Sin(2f*Mathf.PI*f*t + k);
+      }
+      float swell = 0.8f + 0.2f * Mathf.Sin(2f*Mathf.PI*0.25f*t);
+      data[i] = (hum + murmur) * swell * 0.8f;
     }
-    var clip = AudioClip.Create("Noise", len, 1, rate, false);
-    clip.SetData(data, 0);
-    return clip;
+    var clip = AudioClip.Create("CityAmb", len, 1, rate, false);
+    clip.SetData(data, 0); return clip;
+  }
+  AudioClip MakeNatureClip() { // birdsong chirps + soft tonal breeze
+    int rate = 22050, len = rate * 6;
+    var data = new float[len];
+    float[,] chirps = { {0.4f,2400f},{1.1f,3100f},{1.9f,2100f},
+      {2.7f,2800f},{3.4f,3400f},{4.2f,2300f},{5.0f,3000f},{5.6f,2600f} };
+    for (int i = 0; i < len; i++) {
+      float t = (float)i / rate;
+      float v = 0.05f * Mathf.Sin(2f*Mathf.PI*196f*t) *
+                (0.5f + 0.5f*Mathf.Sin(2f*Mathf.PI*0.17f*t));
+      for (int k = 0; k < chirps.GetLength(0); k++) {
+        float dt = t - chirps[k,0];
+        if (dt < 0f || dt > 0.34f) continue;
+        float env = Mathf.Sin(Mathf.PI * dt / 0.34f);
+        float f = chirps[k,1] * (1f + 0.22f*Mathf.Sin(2f*Mathf.PI*9f*dt));
+        v += 0.16f * env * env * Mathf.Sin(2f*Mathf.PI*f*dt);
+      }
+      data[i] = v;
+    }
+    var clip = AudioClip.Create("NatureAmb", len, 1, rate, false);
+    clip.SetData(data, 0); return clip;
+  }
+  AudioClip MakeCoastClip() { // wave swells: slow tonal surges
+    int rate = 22050, len = rate * 8;
+    var data = new float[len];
+    for (int i = 0; i < len; i++) {
+      float t = (float)i / rate;
+      float swell = Mathf.Pow(0.5f + 0.5f *
+        Mathf.Sin(2f*Mathf.PI*0.125f*t - 1.2f), 2.2f);
+      float v = (0.30f*Mathf.Sin(2f*Mathf.PI*73f*t)
+               + 0.18f*Mathf.Sin(2f*Mathf.PI*110f*t + 0.7f)
+               + 0.09f*Mathf.Sin(2f*Mathf.PI*220f*t)) * swell;
+      data[i] = v * 0.85f;
+    }
+    var clip = AudioClip.Create("CoastAmb", len, 1, rate, false);
+    clip.SetData(data, 0); return clip;
+  }
+  AudioClip MakeNightClip() { // crickets: pulsed high tones
+    int rate = 22050, len = rate * 4;
+    var data = new float[len];
+    for (int i = 0; i < len; i++) {
+      float t = (float)i / rate;
+      float v = 0f;
+      for (int k = 0; k < 3; k++) {
+        float pulse = Mathf.Pow(Mathf.Max(0f,
+          Mathf.Sin(2f*Mathf.PI*(13f+k*2.7f)*t + k*1.9f)), 6f);
+        float gate = 0.5f + 0.5f*Mathf.Sin(
+          2f*Mathf.PI*(0.31f+k*0.13f)*t + k);
+        v += 0.10f * pulse * gate *
+             Mathf.Sin(2f*Mathf.PI*(4200f+k*480f)*t);
+      }
+      data[i] = v;
+    }
+    var clip = AudioClip.Create("NightAmb", len, 1, rate, false);
+    clip.SetData(data, 0); return clip;
+  }
+  AudioClip MakeSirenClip() { // distant two-tone, soft
+    int rate = 22050, len = rate * 3;
+    var data = new float[len];
+    for (int i = 0; i < len; i++) {
+      float t = (float)i / rate;
+      float f = 720f + 260f * Mathf.Sin(2f*Mathf.PI*0.45f*t);
+      float env = Mathf.Sin(Mathf.PI * t / 3f);
+      data[i] = 0.30f * env * env * Mathf.Sin(2f*Mathf.PI*f*t);
+    }
+    var clip = AudioClip.Create("Siren", len, 1, rate, false);
+    clip.SetData(data, 0); return clip;
   }
 
   AudioClip MakeScreechClip() {
     int rate = 22050, len = rate;
     var data = new float[len];
-    var rng = new System.Random(777);
-    float lp = 0f;
     for (int i = 0; i < len; i++) {
       float t = (float)i / rate;
-      lp += ((float)rng.NextDouble() * 2f - 1f - lp) * 0.55f;
       float tone = Mathf.Sin(2f * Mathf.PI *
         (880f + 90f * Mathf.Sin(2f * Mathf.PI * 6f * t)) * t);
-      data[i] = (tone * 0.16f + lp * 0.30f) *
+      float harm = Mathf.Sin(2f * Mathf.PI * 1760f * t);
+      data[i] = (tone * 0.20f + harm * 0.05f) *
                 (0.8f + 0.2f * Mathf.Sin(2f * Mathf.PI * 3f * t));
     }
     var clip = AudioClip.Create("Tire", len, 1, rate, false);
@@ -2735,14 +2947,12 @@ public class GameBootstrap : MonoBehaviour {
   AudioClip MakeThudClip() {
     int rate = 22050, len = rate / 2;
     var data = new float[len];
-    var rng = new System.Random(99);
-    float lp = 0f;
     for (int i = 0; i < len; i++) {
       float t = (float)i / rate;
       float env = Mathf.Exp(-t * 16f);
-      lp += ((float)rng.NextDouble() * 2f - 1f - lp) * 0.22f;
       data[i] = env * (0.85f * Mathf.Sin(2f * Mathf.PI *
-                  (72f - 30f * t) * t) + lp * 0.9f);
+                  (72f - 30f * t) * t)
+                + 0.30f * Mathf.Sin(2f * Mathf.PI * 144f * t));
     }
     var clip = AudioClip.Create("Thud", len, 1, rate, false);
     clip.SetData(data, 0);

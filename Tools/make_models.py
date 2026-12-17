@@ -54,7 +54,7 @@ PALETTE = {
     "farm1": (0.46,0.64,0.30), "farm2": (0.76,0.70,0.36),
     "canada": (0.52,0.64,0.50), "mexico": (0.78,0.64,0.40),
     "sidewalk": (0.66,0.66,0.68), "shieldblue": (0.10,0.22,0.58),
-    "shieldred": (0.78,0.14,0.16), "cloud": (0.97,0.98,1.00),
+    "shieldred": (0.78,0.14,0.16), "cloud": (0.97,0.98,1.00), "cloudshade": (0.78,0.82,0.90),
     "cactus": (0.18,0.52,0.30), "pine": (0.14,0.42,0.24),
     "palm": (0.24,0.62,0.32), "barn": (0.66,0.22,0.18),
     "whitewall": (0.94,0.94,0.92), "dirt": (0.55,0.42,0.30),
@@ -804,9 +804,9 @@ def make_roadsign():
     board=m.part("board","signboard")
     board.bevel_box(0,5.3,0,4.6,2.0,0.16,0.12)
     stripe=m.part("stripe","white")
-    stripe.box(0,5.85,0.11,4.1,0.34,0.04)
-    stripe.box(0,5.15,0.11,3.2,0.30,0.04)
-    stripe.box(0,4.55,0.11,2.2,0.26,0.04)
+    stripe.box(0,6.18,0.11,4.3,0.14,0.04); stripe.box(0,4.42,0.11,4.3,0.14,0.04)
+    stripe.box(-2.16,5.3,0.11,0.14,1.8,0.04); stripe.box(2.16,5.3,0.11,0.14,1.8,0.04)
+    stripe.box(0,6.18,-0.11,4.3,0.14,0.04); stripe.box(0,4.42,-0.11,4.3,0.14,0.04)
     return m
 
 def make_mountain():
@@ -1213,22 +1213,69 @@ def make_taxi_checker():
     model so it stays crisp/visible from the chase camera."""
     m=Model("taxi_checker")
     blk=m.part("checker","checker"); wht=m.part("squares","white")
-    sq=0.34
+    sq=0.165  # thin NYC band, not a blanket
     for sx in (-1,1):
-        for i in range(14):
-            z=-2.38+i*sq
+        for i in range(28):
+            z=-2.31+i*sq
             for row in range(2):
                 part=blk if (i+row)%2==0 else wht
-                part.box(sx*1.215,0.80+row*sq,z,sq*0.16,sq,sq)
-    for sz,zz in ((-1,-2.865),(1,2.825)):
-        for i in range(7):
-            x=-1.02+i*sq
+                part.box(sx*1.212,0.80+row*sq,z,0.035,sq,sq)
+    for sz,zz in ((-1,-2.845),(1,2.815)):
+        for i in range(13):
+            x=-0.99+i*sq
             for row in range(2):
                 part=blk if (i+row)%2==0 else wht
-                part.box(x,0.80+row*sq,zz,sq,sq,sq*0.16)
+                part.box(x,0.80+row*sq,zz,sq,sq,0.035)
     # rear plate + bumper strip
-    wht.box(0,0.52,-2.87,0.72,0.30,0.06)
-    blk.box(0,0.34,-2.86,2.3,0.16,0.08)
+    wht.box(0,0.52,-2.85,0.72,0.30,0.05)
+    blk.box(0,0.34,-2.84,2.3,0.16,0.07)
+    # clean roof sign covering the baked one: white box, spaced
+    # black TAXI letters both faces
+    sign=m.part("roofsign","white"); sign.box(0,1.98,-0.1,1.24,0.40,0.30)
+    blk.box(0,1.76,-0.1,0.9,0.10,0.22)
+    def glyph(kind,cx,cz):
+        t=0.05
+        if kind=="T":
+            blk.box(cx,2.10,cz,0.20,t,0.03); blk.box(cx,1.97,cz,t,0.30,0.03)
+        elif kind=="A":
+            blk.box(cx-0.08,1.98,cz,t,0.30,0.03)
+            blk.box(cx+0.08,1.98,cz,t,0.30,0.03)
+            blk.box(cx,2.11,cz,0.20,t,0.03); blk.box(cx,1.97,cz,0.14,t,0.03)
+        elif kind=="X":
+            for sgn in (-1,1):
+                for i in range(5):
+                    blk.box(cx+sgn*(i-2)*0.04,1.98+(i-2)*0.065,cz,0.06,0.08,0.03)
+        else:
+            blk.box(cx,2.11,cz,0.16,t,0.03); blk.box(cx,1.98,cz,t,0.28,0.03)
+            blk.box(cx,1.85,cz,0.16,t,0.03)
+    for i,kind in enumerate("TAXI"):
+        glyph(kind,-0.42+i*0.28,-0.27)   # rear face
+        glyph(kind, 0.42-i*0.28, 0.07)   # front face
+    return m
+
+def make_car_detail():
+    """Real-car details overlay (mirrors/handles/plates/grille/
+    lights/exhaust/antenna) scaled per variant in code. Base size
+    = sedan 2.2w x 1.7h x 5.5l, front +Z."""
+    m=Model("car_detail")
+    blk=m.part("trim","black"); chr_=m.part("chrome","chrome")
+    wht=m.part("plate","white"); hl=m.part("headlights","headlight")
+    tl=m.part("taillights","taillight"); gl=m.part("glassband","glass")
+    for sx in (-1,1):
+        blk.box(sx*1.16,1.14,0.78,0.20,0.16,0.10)      # mirror housing
+        gl.box(sx*1.16,1.14,0.72,0.16,0.12,0.03)       # mirror glass
+        blk.box(sx*1.08,1.08,0.78,0.10,0.06,0.06)      # mirror stalk
+        for z in (0.35,-0.75):
+            chr_.box(sx*1.11,0.98,z,0.04,0.05,0.34)    # door handles
+        blk.box(sx*1.10,0.42,0,0.05,0.16,4.6)          # side skirt
+        hl.box(sx*0.72,0.82,2.76,0.62,0.20,0.06)       # headlights
+        tl.box(sx*0.72,0.88,-2.76,0.62,0.18,0.06)      # taillights
+    blk.box(0,0.72,2.77,0.95,0.30,0.06)                # grille
+    chr_.box(0,0.72,2.81,0.90,0.06,0.03)
+    wht.box(0,0.48,2.78,0.66,0.30,0.04)                # front plate
+    wht.box(0,0.58,-2.78,0.66,0.30,0.04)               # rear plate
+    chr_.cylinder(0.72,0.28,-2.82,0.09,0.09,0.22,seg=8,axis="z")  # exhaust
+    blk.cylinder(-0.55,1.78,-1.55,0.025,0.015,0.42,seg=6)         # antenna
     return m
 
 def make_sea():
@@ -1876,11 +1923,12 @@ def make_rock():
 
 def make_cloud():
     m = Model("cloud")
-    c = m.part("puffs", "cloud")
+    c = m.part("puffs", "cloud"); g = m.part("shade", "cloudshade")
     for x, y, z, r in [(0,0,0,7),(-7,-0.8,1,5),(7,-0.6,-1,5.5),
                        (-3.5,1.8,-1,4.5),(4,1.6,1.5,4.2),(11,-1.4,0,3.6),
                        (-11,-1.6,0,3.8)]:
-        c.sphere(x, y, z, r, seg=12, rings=8, sy=0.55)
+        c.sphere(x, y, z, r, seg=12, rings=8, sy=0.38)
+        g.sphere(x, y-r*0.22, z, r*0.92, seg=10, rings=6, sy=0.30)
     return m
 
 def make_bird():
@@ -2004,7 +2052,7 @@ def main():
             make_vegas(),make_highway(),make_ramp(),make_interchange(),
             make_bridge(),make_city_grid(),make_shield(),make_gantry(),
             make_overpass(),make_welcome_sign(),make_billboard(),make_flag(),
-            make_rest_stop(),make_empire(),make_chrysler(),make_one_wtc(),make_willis(),make_transamerica(),make_washington_monument(),make_capitol(),make_la_tower(),make_stratosphere(),make_boa_atlanta(),make_reunion(),make_hancock(),make_miami_tower(),make_denver_tower(),make_avenue(),make_taxi_checker(),make_sea(),
+            make_rest_stop(),make_empire(),make_chrysler(),make_one_wtc(),make_willis(),make_transamerica(),make_washington_monument(),make_capitol(),make_la_tower(),make_stratosphere(),make_boa_atlanta(),make_reunion(),make_hancock(),make_miami_tower(),make_denver_tower(),make_avenue(),make_taxi_checker(),make_car_detail(),make_sea(),
             make_rock(),make_cloud(),make_bird(),make_turbine(),
             make_turbine_rotor(),make_water_tower(),make_barn(),
             make_silo(),make_lighthouse(),make_sky_dome(),make_sun_disc()]

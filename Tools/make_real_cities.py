@@ -46,48 +46,50 @@ U_PER_M = 34.0 / 1609.34  # game units per real meter at map scale
 # building cap, landmark exclusions [(lat,lon,radius_units)], beacon (lat,lon)
 CITIES = [
  ("nyc", "New York City", (40.7580, -73.9855),
-  (40.698, -74.025, 40.805, -73.945), 4.6, 280,
+  (40.698, -74.025, 40.805, -73.945), 4.6, 680,
   [(40.7484, -73.9857, 30), (40.7516, -73.9755, 26), (40.7127, -74.0134, 34)],
   (40.7577, -73.9787)),
  ("chicago", "Chicago", (41.8781, -87.6298),
-  (41.845, -87.675, 41.915, -87.585), 4.4, 220,
+  (41.845, -87.675, 41.915, -87.585), 4.4, 430,
   [(41.8789, -87.6359, 32)], (41.8796, -87.6240)),
  ("losangeles", "Los Angeles", (34.0522, -118.2437),
-  (34.015, -118.295, 34.085, -118.195), 4.4, 220,
+  (34.015, -118.295, 34.085, -118.195), 4.4, 430,
   [(34.0537, -118.2423, 26), (34.0517, -118.2550, 26)], (34.0544, -118.2439)),
  ("sanfrancisco", "San Francisco", (37.7749, -122.4194),
-  (37.735, -122.465, 37.815, -122.385), 4.4, 220,
+  (37.735, -122.465, 37.815, -122.385), 4.4, 430,
   [(37.7952, -122.4028, 26)], (37.7849, -122.4094)),
  ("seattle", "Seattle", (47.6062, -122.3321),
-  (47.575, -122.375, 47.640, -122.290), 4.4, 220,
+  (47.575, -122.375, 47.640, -122.290), 4.4, 430,
   [(47.6205, -122.3493, 30)], (47.6097, -122.3331)),
  ("miami", "Miami", (25.7617, -80.1918),
-  (25.725, -80.235, 25.800, -80.145), 4.4, 220,
+  (25.725, -80.235, 25.800, -80.145), 4.4, 430,
   [(25.7753, -80.1860, 26)], (25.7743, -80.1937)),
  ("lasvegas", "Las Vegas", (36.1400, -115.1600),
-  (36.085, -115.195, 36.190, -115.115), 4.0, 200,
+  (36.085, -115.195, 36.190, -115.115), 4.0, 380,
   [(36.1475, -115.1565, 30)], (36.1147, -115.1728)),
  ("washington", "Washington", (38.8977, -77.0365),
-  (38.860, -77.085, 38.935, -76.990), 4.4, 220,
+  (38.860, -77.085, 38.935, -76.990), 4.4, 430,
   [(38.8895, -77.0353, 30), (38.8899, -77.0091, 40),
    (38.8977, -77.0365, 34)], (38.8977, -77.0365)),
  ("boston", "Boston", (42.3601, -71.0589),
-  (42.325, -71.105, 42.390, -71.015), 4.4, 220,
+  (42.325, -71.105, 42.390, -71.015), 4.4, 430,
   [(42.3467, -71.0972, 26)], (42.3601, -71.0589)),
  ("atlanta", "Atlanta", (33.7490, -84.3880),
-  (33.715, -84.435, 33.790, -84.345), 4.4, 220,
+  (33.715, -84.435, 33.790, -84.345), 4.4, 430,
   [(33.7589, -84.3878, 28)], (33.7490, -84.3880)),
  ("dallas", "Dallas", (32.7767, -96.7970),
-  (32.740, -96.845, 32.815, -96.750), 4.4, 220,
+  (32.740, -96.845, 32.815, -96.750), 4.4, 430,
   [(32.7763, -96.8088, 30)], (32.7767, -96.7970)),
  ("denver", "Denver", (39.7392, -104.9903),
-  (39.705, -105.035, 39.780, -104.945), 4.4, 220,
+  (39.705, -105.035, 39.780, -104.945), 4.4, 430,
   [], (39.7392, -104.9903)),
 ]
 
-STREET_W = {"motorway": 24, "trunk": 18, "primary": 12, "secondary": 10,
-            "tertiary": 8.5, "motorway_link": 9.5, "trunk_link": 9.5,
-            "primary_link": 9, "secondary_link": 9, "tertiary_link": 8.5}
+# widths playable but narrow enough that real blocks (Manhattan
+# cross-streets ~7.8u apart at F=4.6) still contain buildings
+STREET_W = {"motorway": 20, "trunk": 14, "primary": 9, "secondary": 7.5,
+            "tertiary": 6, "motorway_link": 7.5, "trunk_link": 7.5,
+            "primary_link": 7, "secondary_link": 7, "tertiary_link": 6}
 
 def _overpass(slug, label, q, attempts=8):
     endpoints = ["https://overpass-api.de/api/interpreter",
@@ -292,7 +294,8 @@ class Mesh:
                 "black": (.07,.07,.08), "taillight": (.90,.12,.12),
                 "gold": (1,.75,.20), "beacon": (.35,.85,.45),
                 "facade_a": (.85,.80,.72), "facade_b": (.72,.66,.60),
-                "facade_c": (.62,.68,.78), "facade_d": (.80,.70,.62)}
+                "facade_c": (.62,.68,.78), "facade_d": (.80,.70,.62),
+                "urbanground": (.23,.24,.27), "plaza": (.40,.40,.42)}
         mtl = [f"# materials for {name}"]
         for mat in order:
             r, g, b = cols.get(mat, (.7, .7, .7))
@@ -377,7 +380,7 @@ def build_city(spec, data):
                 lanes = int(m.group())
             width = STREET_W[cls]
             if lanes:
-                width = max(8.5, min(24.0, lanes * 3.3 + 2.5))
+                width = max(6.0, min(20.0, lanes * 2.6 + 1.8))
             cx_ = sum(p[0] for p in pts) / len(pts)
             cz_ = sum(p[1] for p in pts) / len(pts)
             r_ = math.hypot(cx_, cz_)
@@ -391,7 +394,7 @@ def build_city(spec, data):
                 num = int(mnum.group(1))
                 if num % 5 != 2 and num not in (14, 23, 34, 59, 72, 86, 96, 110, 125):
                     continue
-            step = {"primary": 16, "secondary": 20, "tertiary": 24}.get(cls, 14)
+            step = {"primary": 20, "secondary": 26, "tertiary": 34}.get(cls, 14)
             streets.append({"pts": simplify(pts, step), "cls": cls,
                             "name": tags.get("name", ""),
                             "ref": tags.get("ref", ""), "width": width,
@@ -427,10 +430,15 @@ def build_city(spec, data):
     corners = [proj(s, w), proj(s, e), proj(n, e), proj(n, w)]
     xs = [c[0] for c in corners]; zs = [c[1] for c in corners]
     x0, x1, z0, z1 = min(xs)-70, max(xs)+70, min(zs)-70, max(zs)+70
-    # no ground slab (it would pave the harbor/lake); sidewalk
-    # ribbons + flat graded terrain form the city ground
-    for poly, mat, y in [(p, "forest", .24) for p in parks] + \
-                        [(p, "water", .12) for p in waters]:
+    # dark urban ground (city blocks/pavement) under the REAL street
+    # network: streets/blocks/parks/water keep exact OSM positions;
+    # without this the pale terrain showed through as beige mosaic.
+    gx0, gx1 = max(x0, -760), min(x1, 760)
+    gz0, gz1 = max(z0, -760), min(z1, 760)
+    mesh.quad("urbanground", (gx0, .10, gz0), (gx1, .10, gz0),
+              (gx1, .10, gz1), (gx0, .10, gz1))
+    for poly, mat, y in [(p, "forest", .26) for p in parks] + \
+                        [(p, "water", .20) for p in waters]:
         cx = sum(p[0] for p in poly) / len(poly)
         cz = sum(p[1] for p in poly) / len(poly)
         for i in range(len(poly)):
@@ -472,7 +480,7 @@ def build_city(spec, data):
     for st in streets:
         y = 5.6 if st["bridge"] else 0.34
         if st["cls"] not in ("motorway", "motorway_link"):
-            ribbon(mesh, st["pts"], st["width"] + 5.5, y - 0.05, "sidewalk")
+            ribbon(mesh, st["pts"], st["width"] + 2.6, y - 0.07, "sidewalk")
         ribbon(mesh, st["pts"], st["width"], y,
                "asphalt" if st["cls"] in ("motorway", "trunk", "primary")
                else "asphalt2")
@@ -504,7 +512,7 @@ def build_city(spec, data):
                                   (px+dx+1, 0, pz+dz), (px+dx+1, y, pz+dz),
                                   (px+dx-1, y, pz+dz))
         # center dashes + oneway arrows (bigger roads only)
-        if st["cls"] in ("tertiary", "secondary_link", "tertiary_link"):
+        if st["cls"] in ("tertiary_link",):
             continue
         acc = 0.0
         for i in range(len(st["pts"]) - 1):
@@ -512,17 +520,17 @@ def build_city(spec, data):
             dx, dz = b[0]-a[0], b[1]-a[1]
             L = math.hypot(dx, dz) or 1
             ux, uz = dx / L, dz / L
-            d = 13.0 - (acc % 26.0)
+            d = 9.0 - (acc % 18.0)
             while d < L - 6:
                 cx, cz = a[0] + ux * d, a[1] + uz * d
                 nx, nz = -uz * 0.24, ux * 0.24
                 mesh.quad("lance" if st["cls"] in ("primary", "trunk")
                           else "lane",
-                          (cx-ux*5-nx, y+0.04, cz-uz*5-nz),
-                          (cx-ux*5+nx, y+0.04, cz-uz*5+nz),
-                          (cx+ux*5+nx, y+0.04, cz+uz*5+nz),
-                          (cx+ux*5-nx, y+0.04, cz+uz*5-nz))
-                d += 26.0
+                          (cx-ux*3.2-nx, y+0.04, cz-uz*3.2-nz),
+                          (cx-ux*3.2+nx, y+0.04, cz-uz*3.2+nz),
+                          (cx+ux*3.2+nx, y+0.04, cz+uz*3.2+nz),
+                          (cx+ux*3.2-nx, y+0.04, cz+uz*3.2-nz))
+                d += 18.0
             acc += L
             if st["oneway"] and st["cls"] in ("primary", "secondary") \
                and i % 3 == 0 and L > 30:
@@ -543,10 +551,36 @@ def build_city(spec, data):
         b["area"] = poly_area(b["poly"])
         b["score"] = b["h_m"] * math.sqrt(max(b["area"], 1))
     buildings = [b for b in buildings
-                 if b["h_m"] >= 15 or b["area"] > 900]
+                 if b["h_m"] >= 11 or b["area"] > 650]
     buildings.sort(key=lambda b: -b["score"])
     buildings = buildings[:2600]
     excl_pts = [(proj(la, lo), r) for la, lo, r in excl]
+    # guaranteed clear spawn lane: find spawn street segment first
+    # (same rule as export below), keep buildings out of the lane
+    # corridor ahead of spawn so the taxi never wedges between slabs
+    _cand = []
+    for st in streets:
+        if st["cls"] not in ("primary", "secondary") or st["bridge"]:
+            continue
+        if slug == "nyc" and "42" not in st["name"]:
+            continue
+        for i in range(len(st["pts"]) - 1):
+            a, b = st["pts"][i], st["pts"][i + 1]
+            if math.hypot(b[0]-a[0], b[1]-a[1]) < 24:
+                continue
+            _cand.append((math.hypot((a[0]+b[0])/2, (a[1]+b[1])/2), a, b))
+    spawn_corr = None
+    if _cand:
+        _cand.sort(key=lambda c: c[0])
+        _, _a, _b = _cand[0]
+        if slug == "nyc" and _b[0] < _a[0]:
+            _a, _b = _b, _a
+        _L = math.hypot(_b[0]-_a[0], _b[1]-_a[1]) or 1
+        _ux, _uz = (_b[0]-_a[0])/_L, (_b[1]-_a[1])/_L
+        _sx = (_a[0]+_b[0])/2 + _uz*4.2
+        _sz = (_a[1]+_b[1])/2 - _ux*4.2
+        spawn_corr = ((_sx-_ux*25, _sz-_uz*25),
+                      (_sx+_ux*230, _sz+_uz*230))
     solids, accepted = [], []
     stats = {"fetched_buildings": len(buildings), "placed": 0,
              "skipped_on_road": 0, "shrunk": 0, "skipped_overlap": 0,
@@ -571,10 +605,15 @@ def build_city(spec, data):
         if any(in_poly(cx, cz, p) for p in parks + waters):
             stats["skipped_landmark_park_water"] += 1
             continue
+        if spawn_corr and seg_dist(cx, cz, spawn_corr[0][0],
+                spawn_corr[0][1], spawn_corr[1][0],
+                spawn_corr[1][1]) < 30:
+            stats["skipped_on_road"] += 1
+            continue
         xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
         wdt, dep = max(xs)-min(xs), max(zs)-min(zs)
         # inflate small footprints to playable size (min dim ~9u)
-        target = 6.2
+        target = 5.4
         scale = 1.0
         if min(wdt, dep) < target:
             scale = min(3.2, target / max(1.5, min(wdt, dep)))
@@ -582,23 +621,28 @@ def build_city(spec, data):
             scale = 34 / max(wdt, dep)
         poly = [(cx + (x-cx)*scale, cz + (z-cz)*scale) for x, z in poly]
         tries = 0
-        while not clear_of_streets(poly, 1.0) and tries < 5:
-            poly = [(cx + (x-cx)*0.82, cz + (z-cz)*0.82) for x, z in poly]
+        while not clear_of_streets(poly, 0.9) and tries < 6:
+            poly = [(cx + (x-cx)*0.85, cz + (z-cz)*0.85) for x, z in poly]
             tries += 1
         if tries:
             stats["shrunk"] += 1
         xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
-        if min(max(xs)-min(xs), max(zs)-min(zs)) < 3.8 or \
-           not clear_of_streets(poly, 0.7):
+        if min(max(xs)-min(xs), max(zs)-min(zs)) < 3.6 or \
+           not clear_of_streets(poly, 0.8):
             stats["skipped_on_road"] += 1
             continue
         if any(abs(cx-ax) < (max(xs)-min(xs)+aw)/2 * 0.82 and
                abs(cz-az) < (max(zs)-min(zs)+ad)/2 * 0.82
-               for ax, az, aw, ad in accepted):
+               for ax, az, aw, ad in accepted):  # denser street walls
             stats["skipped_overlap"] += 1
             continue
         accepted.append((cx, cz, max(xs)-min(xs), max(zs)-min(zs)))
         h = max(5.0, min(104.0, b["h_m"] * 0.24))
+        # no brown-slab slivers: height capped by footprint width
+        # (real supertalls keep their height)
+        min_dim = min(max(xs)-min(xs), max(zs)-min(zs))
+        if b["h_m"] <= 250:
+            h = min(h, max(16.0, min_dim * 4.2))
         if b["h_m"] > 300:
             h = min(112.0, b["h_m"] * 0.24)
         hsh = int(hashlib.md5(f"{slug}{cx:.0f}{cz:.0f}".encode())
@@ -645,10 +689,22 @@ def build_city(spec, data):
                           (cx+ex, base_y+h+0.8, cz+ez),
                           (cx+ex, base_y+h+2.6, cz+ez),
                           (cx+sx, base_y+h+2.6, cz+sz))
-        # solid OBB: axis-aligned approx of footprint (conservative-ish,
-        # shrunk 8% so sidewalks stay drivable)
-        solids.append((cx, cz, (max(xs)-min(xs))/2*0.92,
-                       (max(zs)-min(zs))/2*0.92, 0.0))
+        # solid OBB aligned to the footprint's longest edge (the old
+        # axis-aligned box of a rotated Manhattan building jutted
+        # onto streets and wedged the taxi). Runtime convention:
+        # lx=dx*cos-dz*sin, lz=dx*sin+dz*cos -> rot=atan2(-uz,ux).
+        be, bl = (1.0, 0.0), -1
+        for i in range(n):
+            a2 = poly[i]; c2 = poly[(i + 1) % n]
+            el = math.hypot(c2[0]-a2[0], c2[1]-a2[1])
+            if el > bl:
+                bl = el
+                be = ((c2[0]-a2[0]) / (el or 1), (c2[1]-a2[1]) / (el or 1))
+        us = [((x-cx)*be[0] + (z-cz)*be[1]) for x, z in poly]
+        vs = [(-(x-cx)*be[1] + (z-cz)*be[0]) for x, z in poly]
+        solids.append((cx, cz, max(abs(min(us)), abs(max(us))) * 0.94,
+                       max(abs(min(vs)), abs(max(vs))) * 0.94,
+                       math.degrees(math.atan2(-be[1], be[0]))))
         stats["placed"] += 1
 
     # street trees + lights along primary/secondary (validated offset)
@@ -668,26 +724,38 @@ def build_city(spec, data):
                 off = st["width"]/2 + 4.2
                 px = a[0] + ux*d - uz*sgn*off
                 pz = a[1] + uz*d + ux*sgn*off
-                if tree_count < 95 and clear_of_streets(
+                if tree_count < 170 and clear_of_streets(
                         [(px-1.4, pz-1.4), (px+1.4, pz-1.4),
                          (px+1.4, pz+1.4), (px-1.4, pz+1.4)], 0.5):
-                    # trunk + 2 stacked cones (not a lollipop sphere)
+                    # trunk + two offset canopy spheres (real tree
+                    # silhouette, not cones/lollipops/pillars)
                     seg = 7
                     for k in range(seg):
                         a1 = 2*math.pi*k/seg; a2 = 2*math.pi*(k+1)/seg
-                        mesh.tri("trunk", (px+0.32*math.cos(a1), .2, pz+0.32*math.sin(a1)),
-                                 (px+0.32*math.cos(a2), .2, pz+0.32*math.sin(a2)),
-                                 (px+0.20*math.cos(a1), 3.4, pz+0.20*math.sin(a1)))
-                        for (r0, y0, r1, y1, mat) in (
-                                (2.5, 2.9, 1.15, 6.4, "leaves"),
-                                (1.7, 5.2, 0.45, 8.6, "leaves2")):
-                            mesh.quad(mat,
-                                (px+r0*math.cos(a1), y0, pz+r0*math.sin(a1)),
-                                (px+r0*math.cos(a2), y0, pz+r0*math.sin(a2)),
-                                (px+r1*math.cos(a2), y1, pz+r1*math.sin(a2)),
-                                (px+r1*math.cos(a1), y1, pz+r1*math.sin(a1)))
+                        mesh.quad("trunk",
+                            (px+0.34*math.cos(a1), .15, pz+0.34*math.sin(a1)),
+                            (px+0.34*math.cos(a2), .15, pz+0.34*math.sin(a2)),
+                            (px+0.20*math.cos(a2), 3.6, pz+0.20*math.sin(a2)),
+                            (px+0.20*math.cos(a1), 3.6, pz+0.20*math.sin(a1)))
+                    for (ox, oy, oz, rr, mat) in (
+                            (0, 6.1, 0, 2.9, "leaves"),
+                            (1.3, 7.6, 0.7, 2.0, "leaves2"),
+                            (-1.4, 7.3, -0.6, 1.8, "leaves")):
+                        rings = 4
+                        for ri in range(rings):
+                            p1 = math.pi * ri / rings
+                            p2 = math.pi * (ri + 1) / rings
+                            for k in range(seg):
+                                a1 = 2*math.pi*k/seg
+                                a2 = 2*math.pi*(k+1)/seg
+                                def _sp(p_, a_):
+                                    return (px+ox+rr*math.sin(p_)*math.cos(a_),
+                                            oy+rr*0.82*math.cos(p_),
+                                            pz+oz+rr*math.sin(p_)*math.sin(a_))
+                                mesh.quad(mat, _sp(p1, a1), _sp(p1, a2),
+                                          _sp(p2, a2), _sp(p2, a1))
                     tree_count += 1
-                if light_count < 60 and int(acc + d) % 124 < 62:
+                if light_count < 95 and int(acc + d) % 124 < 62:
                     lx = a[0] + ux*d + uz*sgn*(st["width"]/2 + 1.6)
                     lz = a[1] + uz*d - ux*sgn*(st["width"]/2 + 1.6)
                     mesh.quad("steel", (lx-.14, .2, lz), (lx+.14, .2, lz),
@@ -793,6 +861,8 @@ def build_city(spec, data):
             continue
         for i in range(len(st["pts"]) - 1):
             a, b = st["pts"][i], st["pts"][i + 1]
+            if math.hypot(b[0]-a[0], b[1]-a[1]) < 24:
+                continue
             mx, mz = (a[0]+b[0])/2, (a[1]+b[1])/2
             cand.append((math.hypot(mx, mz), a, b))
     if cand:
