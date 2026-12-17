@@ -3238,7 +3238,7 @@ public class GameBootstrap : MonoBehaviour {
 
   void HudButton(int idx) {
     if (idx == 0) { logPanel.SetActive(!logPanel.activeSelf); RefreshLog(); }
-    else if (idx == 1) garagePanel.SetActive(!garagePanel.activeSelf); ApplyUpgrades();
+    else if (idx == 1) { garagePanel.SetActive(!garagePanel.activeSelf); ApplyUpgrades(); }
     else if (idx == 2) Photo();
     else if (idx == 3) CycleRadio();
     else if (idx == 4) ToggleMap();
