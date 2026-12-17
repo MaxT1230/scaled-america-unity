@@ -22,6 +22,7 @@ public class TrafficCar : MonoBehaviour {
   float[] cum;
   float total, dist, dir = 1f, lane = 6.7f, speedNow, wheelSpin;
   float laneShift, blockedT, yieldT; // anti-deadlock (next15)
+  float baseShift; // next17: lane-side ease after shuttle U-turn
   bool placedOnce;
   Transform[] wheels;
 
@@ -33,7 +34,7 @@ public class TrafficCar : MonoBehaviour {
       total += Vector3.Distance(pts[i-1], pts[i]);
       cum[i] = total;
     }
-    speedNow = cruise; laneShift = 0f; blockedT = 0f; yieldT = 0f;
+    speedNow = cruise; laneShift = 0f; baseShift = 0f; blockedT = 0f; yieldT = 0f;
     placedOnce = false;
     Place(0f);
   }
@@ -67,16 +68,26 @@ public class TrafficCar : MonoBehaviour {
     for (int i = 0; i < 4; i++) wheels[i] = transform.Find(names[i]);
   }
 
-  Vector3 PosAt(float d, out Vector3 fwd) {
+  Vector3 RawAt(float d) {
     d = Mathf.Clamp(d, 0f, total);
     int i = 1;
     while (i < cum.Length - 1 && cum[i] < d) i++;
     float seg = cum[i] - cum[i-1];
     float t = seg > 0f ? (d - cum[i-1]) / seg : 0f;
-    Vector3 pos = Vector3.Lerp(pts[i-1], pts[i], t);
-    fwd = (pts[i] - pts[i-1]).normalized * dir;
+    return Vector3.Lerp(pts[i-1], pts[i], t);
+  }
+  Vector3 PosAt(float d, out Vector3 fwd) {
+    // next17 SMOOTH HEADING: average direction over +-14u so
+    // corners/vertices turn gradually -- instant 90/180deg fwd
+    // flips left cars sideways across lanes blocking the taxi.
+    Vector3 pos = RawAt(d);
+    Vector3 ahead = RawAt(d + dir * 14f), behind = RawAt(d - dir * 14f);
+    fwd = ahead - behind; fwd.y = 0f;
+    if (fwd.sqrMagnitude < 0.01f) fwd = transform.forward;
+    fwd.Normalize();
     Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
-    return pos + right * (lane + laneShift) + Vector3.up * cityY;
+    return pos + right * (lane + laneShift + baseShift) +
+           Vector3.up * cityY;
   }
 
   void Place(float dt) {
@@ -86,16 +97,17 @@ public class TrafficCar : MonoBehaviour {
     // turnarounds: the raw offset flips side instantly (6-8u
     // teleport onto the taxi = wedged/invisible wall, next14).
     // Chase the target at a capped rate so corners are rounded.
-    if (dt > 0f && placedOnce)
+    if (dt > 0f && placedOnce &&
+        Vector3.Distance(transform.position, target) < 7f)
       transform.position = Vector3.MoveTowards(
         transform.position, target,
-        (speedNow + 16f) * dt + 0.35f);
+        (speedNow + 34f) * dt + 0.35f);
     else transform.position = target;
     placedOnce = true;
     if (fwd.sqrMagnitude > 0.01f) {
       Quaternion want = Quaternion.LookRotation(fwd);
       transform.rotation = dt > 0f
-        ? Quaternion.Slerp(transform.rotation, want, 1f - Mathf.Exp(-4f * dt))
+        ? Quaternion.Slerp(transform.rotation, want, 1f - Mathf.Exp(-8f * dt))
         : want;
     }
   }
@@ -125,10 +137,11 @@ public class TrafficCar : MonoBehaviour {
       if (d < 150f) {
         float ahead = Vector3.Dot(toPlayer.normalized, fwd);
         float lateral = Mathf.Abs(Vector3.Dot(toPlayer, right));
-        if (ahead > 0.6f && lateral < 4.6f) {
-          want = d < 30f ? 0f
-            : cruise * Mathf.Clamp01((d - 30f) / 70f);
-          blockedByPlayer = d < 34f;
+        if (ahead > 0.30f && lateral < 6.0f) {
+          // yield to taxi ahead OR crossing in front (junction)
+          want = d < 26f ? 0f
+            : cruise * Mathf.Clamp01((d - 26f) / 64f);
+          blockedByPlayer = d < 30f && ahead > 0.6f;
         }
         // contact resolved by taxi OBB collision (no shove)
       }
@@ -140,13 +153,38 @@ public class TrafficCar : MonoBehaviour {
     if (blockedByPlayer && speedNow < 2.5f) {
       blockedT += Time.deltaTime;
       wantShift = 3.4f; // pull right, open a passing gap
-      if (blockedT > 2.2f) {
-        yieldT = 4f; blockedT = 0f;
-        want = Mathf.Max(want, cruise * 0.45f);
+      if (blockedT > 3.5f) {
+        // next17: NEVER creep into the taxi (that wedged it).
+        // Clear the junction entirely: jump well ahead on route.
+        blockedT = 0f; yieldT = 3f;
+        dist = Mathf.Clamp(dist + dir * 170f, 40f,
+                           Mathf.Max(41f, total - 40f));
+        placedOnce = false; speedNow = cruise * 0.6f;
       }
     } else blockedT = Mathf.Max(0f, blockedT - Time.deltaTime * 2f);
     laneShift = Mathf.MoveTowards(laneShift, wantShift,
                                   2.6f * Time.deltaTime);
+    baseShift = Mathf.MoveTowards(baseShift, 0f, 1.6f * Time.deltaTime);
+    // next17 JUNCTION YIELD: brake for cross traffic in front,
+    // not only same-lane cars -- crossing cars stopped sideways
+    // in the junction wedged the taxi at 0 MPH (Max screenshot).
+    foreach (var other in All) {
+      if (other == this || !other.gameObject.activeSelf) continue;
+      Vector3 to = other.transform.position - myPos; to.y = 0f;
+      float d = to.magnitude;
+      if (d < 30f && d > 0.1f &&
+          Vector3.Dot(to.normalized, fwd) > 0.35f &&
+          Mathf.Abs(Vector3.Dot(to, right)) < 5.6f)
+        want = Mathf.Min(want, d < 11f ? 0f
+          : cruise * Mathf.Clamp01((d - 11f) / 19f));
+    }
+    // turn speed cap: slow for sharp route bends (no sideways slide)
+    {
+      Vector3 f2; PosAt(dist + dir * 34f, out f2);
+      float bend = Vector3.Dot(fwd, f2);
+      if (bend < 0.92f)
+        want = Mathf.Min(want, cruise * Mathf.Clamp01((bend - 0.2f) / 0.72f) + 3f);
+    }
     // follow braking: don't rear-end the car ahead in my lane
     foreach (var other in All) {
       if (other == this || !other.gameObject.activeSelf) continue;
@@ -170,12 +208,30 @@ public class TrafficCar : MonoBehaviour {
             Mathf.Clamp01((ahead - 14f) / 28f));
       }
     }
+    if (shuttle) {
+      float remain0 = dir > 0 ? total - dist : dist;
+      if (remain0 < 42f)
+        want = Mathf.Min(want, cruise * Mathf.Clamp01((remain0 - 8f) / 34f));
+    }
     speedNow = Mathf.MoveTowards(speedNow, want,
       CityData.MphToUps(want < speedNow ? 30f : 9f) * Time.deltaTime);
     dist += dir * speedNow * Time.deltaTime;
     if (shuttle) {
-      if (dist > total - 30f) { dist = total - 30f; dir = -1f; }
-      if (dist < 30f) { dist = 30f; dir = 1f; }
+      // next17 U-TURN: slow to a stop at the end, flip, and ease
+      // across to the new right lane (baseShift) -- instant dir
+      // flip teleported the lane offset across the street while
+      // the body slerped 180deg = sideways wall of car.
+      float remain = dir > 0 ? total - dist : dist;
+      if (remain < 42f)
+        want = Mathf.Min(want, cruise * Mathf.Clamp01((remain - 8f) / 34f));
+      if (dist > total - 9f && dir > 0) {
+        dist = total - 9f; dir = -1f; baseShift = -2f * lane;
+        speedNow = Mathf.Min(speedNow, 2f);
+      }
+      if (dist < 9f && dir < 0) {
+        dist = 9f; dir = 1f; baseShift = -2f * lane;
+        speedNow = Mathf.Min(speedNow, 2f);
+      }
     } else if (loop && dist > total) dist -= total;
     Place(Time.deltaTime);
     // gentle body lean in turns / pitch under braking

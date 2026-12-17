@@ -599,8 +599,8 @@ def main():
     # drivable corridor spawn -> avenue -> interstate: barrier
     # exemption must cover the merge (connector proximity) and
     # city grid, per the constants in ResolveTaxiCollision
-    for token in ("DistToConnectors(pos) < 19f",
-                  "DistToCities(pos) < 448f"):
+    for token in ("DistToConnectors(pos) < 26f",
+                  "DistToCities(pos) < 560f"):
         if token not in gb:
             fails.append(f"corridor exemption missing {token}")
     print("corridor spawn->avenue->interstate: barrier-exempt "
@@ -654,6 +654,18 @@ def main():
     print("next16: roadside density avenues+highways, outer city "
           "blocks, natural grass, solids-on-spawn, water pad "
           "exempt, daylight spawn, label cull")
+    # --- next17: traffic / daylight spawn / barriers / gaps ---
+    for token in ("StripBarriers", "ChunkCrossesRoad",
+                  "ALWAYS daylight spawn", "never black void",
+                  "CULL GUARD", "barriers stripped where roads cross"):
+        if token not in gb:
+            fails.append(f"next17 missing {token}")
+    for token in ("SMOOTH HEADING", "JUNCTION YIELD", "U-TURN",
+                  "NEVER creep into the taxi", "baseShift"):
+        if token not in tc:
+            fails.append(f"next17 traffic missing {token}")
+    print("next17: smooth traffic headings, junction yield, "
+          "daylight spawn, barrier strip at crossings, sealed gaps")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:

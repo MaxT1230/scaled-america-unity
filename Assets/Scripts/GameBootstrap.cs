@@ -66,7 +66,8 @@ public class GameBootstrap : MonoBehaviour {
     // model spawns -- a queued model with a live solid is an
     // invisible wall (Max, next15/next16)
     public bool hasSolid; public float solidHalfX, solidHalfZ;
-    public float solidRot, solidHeight, solidRadius; }
+    public float solidRot, solidHeight, solidRadius;
+    public bool stripBarriers; } // next17: no rails across roads
   readonly List<PendingProp> pendingProps = new List<PendingProp>();
   readonly List<string> pendingCityLife = new List<string>();
   readonly List<int> pendingGenericLife = new List<int>();
@@ -201,6 +202,7 @@ public class GameBootstrap : MonoBehaviour {
 
   void Start() {
     Random.InitState(111403);
+    clockMinutes = 9f * 60f; // next17: ALWAYS daylight spawn
     cash = PlayerPrefs.GetInt("sart_cash", 100);
     engineLvl = PlayerPrefs.GetInt("sart_engine", 0);
     gripLvl = PlayerPrefs.GetInt("sart_grip", 0);
@@ -222,7 +224,7 @@ public class GameBootstrap : MonoBehaviour {
     sun.color = new Color(1f, 0.98f, 0.94f); // clean daylight
     sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
     sun.shadows = LightShadows.Soft;
-    sun.shadowStrength = 0.38f;
+    sun.shadowStrength = 0.22f;
     sun.shadowBias = 0.04f;
     sun.shadowNormalBias = 0.25f;
     // hemisphere ambient: blue sky bounce / warm ground bounce
@@ -230,10 +232,10 @@ public class GameBootstrap : MonoBehaviour {
     RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.92f);
     RenderSettings.ambientEquatorColor = new Color(0.62f, 0.72f, 0.62f);
     RenderSettings.ambientGroundColor = new Color(0.52f, 0.58f, 0.46f);
-    RenderSettings.ambientIntensity = 0.88f;
+    RenderSettings.ambientIntensity = 1.12f; // next17 daylight floor
     RenderSettings.fog = true;
     RenderSettings.fogMode = FogMode.Linear;
-    RenderSettings.fogStartDistance = 3800f;
+    RenderSettings.fogStartDistance = 5200f;
     RenderSettings.fogEndDistance = 12000f;
     RenderSettings.fogColor = new Color(0.62f, 0.80f, 0.99f);
     var cam = MakeFreshCamera();
@@ -291,15 +293,20 @@ public class GameBootstrap : MonoBehaviour {
     SafeBuild("BuildTraffic", () => BuildTraffic(world));
     // initial distance cull before first frame: 12 real downtowns
     // (~30k tris each) must not all render at spawn on a phone
+    // next17 CULL GUARD: spawn city + anything near spawn is
+    // ALWAYS visible (dark/black spawn, buildings missing).
     for (int i = 0; i < cityGroups.Count; i++) {
       float cullR = cityRadius[CityData.Cities[i].n] + 3300f;
-      cityGroups[i].SetActive(
+      cityGroups[i].SetActive(i == 0 ||
         (spawnPos - cityGroupPos[i]).sqrMagnitude < cullR * cullR);
     }
     for (int i = 0; i < cullGroups.Count; i++)
       if (cullGroups[i]) cullGroups[i].SetActive(
         (spawnPos - cullCenters[i]).sqrMagnitude <
-        cullRadii[i] * cullRadii[i]);
+        Mathf.Max(cullRadii[i], 1500f) *
+        Mathf.Max(cullRadii[i], 1500f));
+    ProcessPendingProps(spawnPos, 500); // decks/buildings at spawn now
+    chase.SnapBehind();
     BuildBeacon(world);
     BuildHud();
     NewFare();
@@ -566,22 +573,54 @@ public class GameBootstrap : MonoBehaviour {
   // Instantiate now if near spawn, else queue for lazy build near taxi.
   void QueueProp(Transform parent, string model, Vector3 pos,
                  Vector3 scale, float rotY, bool shadow = false,
-                 float pitch = 0f) {
+                 float pitch = 0f, bool stripBarriers = false) {
     QueuePropSolid(parent, model, pos, scale, rotY, shadow, pitch,
-                   0f, 0f, 0f, 0f, 0f, 6200f);
+                   0f, 0f, 0f, 0f, 0f, 6200f, stripBarriers);
+  }
+  // next17 BARRIERS ONLY AT ROAD EDGES: where a highway/avenue
+  // chunk crosses another road (city junction mess, Max
+  // screenshot: guardrails/barriers across the drivable road
+  // blocking the taxi at 0 MPH), hide the median/barrier/
+  // guardrail/posts parts of that chunk. Asphalt stays.
+  static void StripBarriers(GameObject go) {
+    if (!go) return;
+    foreach (var r in go.GetComponentsInChildren<Renderer>(true)) {
+      string n = r.gameObject.name.ToLowerInvariant();
+      if (n.Contains("guardrail") || n.Contains("barrier") ||
+          n.Contains("median") || n.Contains("posts") ||
+          n.Contains("reflectors"))
+        r.enabled = false;
+    }
+  }
+  bool ChunkCrossesRoad(Vector3 mid) {
+    // near a city = avenues/highways/grid all cross here
+    if (DistToCities(mid) < 560f) return true;
+    foreach (var line in roadLines) {
+      if (LineFar(line, mid, 70f)) continue;
+      for (int i = 0; i + 1 < line.Count; i++) {
+        Vector3 a = line[i], ab = line[i+1] - a; ab.y = 0f;
+        float seg2 = ab.sqrMagnitude; if (seg2 < 1f) continue;
+        float t = Mathf.Clamp01(Vector3.Dot(mid - a, ab) / seg2);
+        if (Vector3.Distance(mid, a + ab * t) < 46f) return true;
+      }
+    }
+    return false;
   }
   void QueuePropSolid(Transform parent, string model, Vector3 pos,
                  Vector3 scale, float rotY, bool shadow, float pitch,
                  float halfX, float halfZ, float solidRot,
-                 float height, float radius, float immediateR = 2600f) {
+                 float height, float radius, float immediateR = 2600f,
+                 bool stripBarriers = false) {
     var pp = new PendingProp { parent = parent, model = model,
       pos = pos, scale = scale, rotY = rotY, pitch = pitch,
       shadow = shadow, hasSolid = height > 0f,
       solidHalfX = halfX, solidHalfZ = halfZ, solidRot = solidRot,
-      solidHeight = height, solidRadius = radius };
+      solidHeight = height, solidRadius = radius,
+      stripBarriers = stripBarriers };
     if (Vector3.Distance(pos, spawnApproxPos) < immediateR) {
-      SpawnModelPitch(parent, model, pos, scale, rotY, pitch,
-                      Color.white, shadow);
+      var spawned = SpawnModelPitch(parent, model, pos, scale, rotY,
+                      pitch, Color.white, shadow);
+      if (stripBarriers) StripBarriers(spawned);
       AddPendingSolid(pp);
       return;
     }
@@ -622,8 +661,10 @@ public class GameBootstrap : MonoBehaviour {
     foreach (var pp in chosen) pendingProps.Remove(pp);
     foreach (var pp in chosen)
       if (pp.parent) {
-        SpawnModelPitch(pp.parent, pp.model, pp.pos, pp.scale,
-                        pp.rotY, pp.pitch, Color.white, pp.shadow);
+        var spawned2 = SpawnModelPitch(pp.parent, pp.model, pp.pos,
+                        pp.scale, pp.rotY, pp.pitch, Color.white,
+                        pp.shadow);
+        if (pp.stripBarriers) StripBarriers(spawned2);
         AddPendingSolid(pp); // solid only once model is visible
       }
   }
@@ -1271,7 +1312,7 @@ public class GameBootstrap : MonoBehaviour {
     // connector avenue crossing the interstate, or inside a city
     // street grid (grid streets cross the highway/avenue decks).
     bool barrierExempt = NearCrossing(pos, 46f) ||
-      DistToConnectors(pos) < 19f || DistToCities(pos) < 448f;
+      DistToConnectors(pos) < 26f || DistToCities(pos) < 560f;
     bool medianExempt = barrierExempt || NearCrossing(pos, 40f);
     for (int iter = 0; iter < 2; iter++) {
       for (int ci = -1; ci <= 1; ci += 2) {
@@ -2121,14 +2162,16 @@ public class GameBootstrap : MonoBehaviour {
           Mathf.Rad2Deg;
         QueueProp(chunk.transform, "highway_1000",
                   mid + Vector3.up * (i % 2) * 0.008f,
-                  new Vector3(1f, 1f, segLen / 1000f * 1.045f), ang,
-                  false, pitch); // overlap seals chunk joins
+                  new Vector3(1.06f, 1f, segLen / 1000f * 1.14f), ang,
+                  false, pitch, ChunkCrossesRoad(mid));
+                  // next17: 14% overlap + wider deck seals gaps;
+                  // barriers stripped where roads cross
         // joint pad at every vertex: fills the wedge gap that
         // opened on the outside of bends between straight chunks
         if (i > 0)
           QueueProp(chunk.transform, "road_joint",
                     p0 + Vector3.up * 0.012f,
-                    new Vector3(1.02f, 1f, 1.02f), ang, false, pitch);
+                    new Vector3(1.35f, 1f, 1.35f), ang, false, pitch);
         // bridge deck where the interstate crosses real water/sea
         {
           Vector3 mp2 = mid + CityData.WorldOffset;
@@ -2341,8 +2384,8 @@ public class GameBootstrap : MonoBehaviour {
                        : (k % 2) * 0.008f;
           QueueProp(chunk.transform, "avenue_100",
                     mid + Vector3.up * lift,
-                    new Vector3(1f, 1f, segLen / 100f * 1.05f), ang,
-                    false, pitch);
+                    new Vector3(1.06f, 1f, segLen / 100f * 1.16f), ang,
+                    false, pitch, ChunkCrossesRoad(mid));
           if (k > 0)
             QueueProp(chunk.transform, "road_joint",
                       p0 + Vector3.up * (lift + 0.01f),
@@ -2507,11 +2550,12 @@ public class GameBootstrap : MonoBehaviour {
                        : (k % 2) * 0.008f;
           QueueProp(chunk.transform, "avenue_100",
                     mid + Vector3.up * lift,
-                    new Vector3(1f,1f,segLen/100f*1.05f), ang, false, pitch);
+                    new Vector3(1.06f,1f,segLen/100f*1.16f), ang, false, pitch,
+                    ChunkCrossesRoad(mid));
           if (k > 0)
             QueueProp(chunk.transform, "road_joint",
                       p0 + Vector3.up * (lift + 0.01f),
-                      new Vector3(0.78f,1f,0.78f), ang, false, pitch);
+                      new Vector3(1.05f,1f,1.05f), ang, false, pitch);
           // bridge deck + rails where the avenue crosses water
           Vector3 mp2 = mid + CityData.WorldOffset;
           float mlon2 = mp2.x / CityData.KX + CityData.CLON;
@@ -4650,17 +4694,19 @@ public class GameBootstrap : MonoBehaviour {
     float sunA = (hour - 6f) * 15f; // 6 AM horizon, noon overhead, 6 PM set
     sun.transform.rotation = Quaternion.Euler(sunA, -30f, 0f);
     float daylight = Mathf.Clamp01(Mathf.Sin((hour - 6f) / 12f * Mathf.PI) * 1.6f + 0.22f);
+    daylight = Mathf.Max(daylight, 0.62f); // next17: never black void
     if (windowMat) windowMat.color = Color.Lerp(
       new Color(1f, 0.78f, 0.35f), new Color(0.16f, 0.30f, 0.48f), daylight);
-    sun.intensity = 0.22f + daylight * 1.38f;
+    sun.intensity = 0.85f + daylight * 0.95f;
     RenderSettings.ambientSkyColor = Color.Lerp(
-      new Color(0.18f, 0.24f, 0.42f), new Color(0.48f, 0.60f, 0.82f), daylight);
+      new Color(0.38f, 0.46f, 0.66f), new Color(0.58f, 0.70f, 0.92f), daylight);
+    RenderSettings.ambientIntensity = 1.12f;
     RenderSettings.ambientEquatorColor = Color.Lerp(
       new Color(0.14f, 0.16f, 0.26f), new Color(0.46f, 0.50f, 0.42f), daylight);
     RenderSettings.ambientGroundColor = Color.Lerp(
       new Color(0.10f, 0.10f, 0.14f), new Color(0.30f, 0.28f, 0.20f), daylight);
-    var sky = Color.Lerp(new Color(0.07f, 0.11f, 0.24f),
-                         new Color(0.62f, 0.78f, 0.94f), daylight); // horizon haze
+    var sky = Color.Lerp(new Color(0.35f, 0.48f, 0.72f),
+                         new Color(0.62f, 0.80f, 0.99f), daylight); // horizon haze
     Camera.main.backgroundColor = sky;
     RenderSettings.fogColor = sky;
     if (taxi.headlight) taxi.headlight.intensity = daylight < 0.45f ? 2.4f : 0f;
@@ -4673,7 +4719,8 @@ public class GameBootstrap : MonoBehaviour {
       Vector3 tp = taxi.transform.position;
       for (int i = 0; i < cityGroups.Count; i++) {
         float cullR = cityRadius[CityData.Cities[i].n] + 3300f;
-        bool show = (tp - cityGroupPos[i]).sqrMagnitude < cullR * cullR;
+        bool show = (tp - cityGroupPos[i]).sqrMagnitude <
+          Mathf.Max(cullR, 1500f) * Mathf.Max(cullR, 1500f);
         if (cityGroups[i].activeSelf != show) cityGroups[i].SetActive(show);
       }
       for (int i = 0; i < cullGroups.Count; i++) {
@@ -4683,7 +4730,7 @@ public class GameBootstrap : MonoBehaviour {
           cullGroups[i].SetActive(show);
       }
       splashCooldown = Mathf.Max(0f, splashCooldown - 0.6f);
-      ProcessPendingProps(tp, 300); // lazy decks first: road never vanishes
+      ProcessPendingProps(tp, 420); // lazy decks first: road never vanishes
       // lazy-build far cities as the player approaches (1 per tick)
       for (int i = pendingCities.Count - 1; i >= 0; i--) {
         int ci = pendingCities[i];
