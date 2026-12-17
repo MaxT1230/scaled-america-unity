@@ -41,6 +41,14 @@ public class GameBootstrap : MonoBehaviour {
   Camera gameCam; // fresh code-created camera (scene cam destroyed)
   RectTransform mapDot, mapTarget, bigMapDot, bigMapTarget, destArrow;
   RectTransform fuelFill, boostFill, dmgFill;
+  // Drive Forever-style HUD (Max video, 2026-12-16)
+  Text dirSignText, dialText; RectTransform dialNeedle;
+  GameObject bigMapPlate; float mapZoom = 1f;
+  UnityEngine.UI.InputField mapSearch;
+  RectTransform mapSearchDot;
+  readonly System.Collections.Generic.List<RectTransform> localLines =
+    new System.Collections.Generic.List<RectTransform>();
+  Transform localMapRoot; float localMapT;
   GameObject hudRoot, startRoot, morePanel, pauseLabel, offerPanel;
   GameObject logPanel, mapOverlay, garagePanel, pauseOverlay, photoFlash;
   bool offerPending;
@@ -1629,7 +1637,7 @@ public class GameBootstrap : MonoBehaviour {
           pedDist.Add(total * (k + 0.5f) / nPeds);
           pedDir.Add(k % 2 == 0 ? 1f : -1f);
         }
-        int nPark = kv.Key == "New York City" ? 8 : 4;
+        int nPark = kv.Key == "New York City" ? 14 : 7;
         for (int k = 0; k < nPark; k++) {
           float d0 = total * (k + 0.22f) / nPark;
           Vector3 pp = TrafficCar.PointAt(pts, d0);
@@ -2098,6 +2106,120 @@ public class GameBootstrap : MonoBehaviour {
     }
   }
 
+  void SetMapZoom(float z) {
+    mapZoom = Mathf.Clamp(z, 1f, 6f);
+    if (bigMapPlate) {
+      bigMapPlate.transform.localScale =
+        new Vector3(mapZoom, mapZoom, 1f);
+      // zoom toward the taxi so streets fill the map
+      Vector2 tp = MapXY(taxi ? taxi.transform.position
+                              : Vector3.zero, 460f, 225f);
+      bigMapPlate.GetComponent<RectTransform>().anchoredPosition =
+        new Vector2(-tp.x * (mapZoom - 1f),
+                    36f - tp.y * (mapZoom - 1f));
+    }
+  }
+  void SearchMapCity() {
+    if (!mapSearch) return;
+    string q = mapSearch.text.Trim().ToLowerInvariant();
+    if (q.Length == 0) return;
+    foreach (var c in CityData.Cities) {
+      if (c.n.ToLowerInvariant().Contains(q)) {
+        if (mapSearchDot) {
+          mapSearchDot.gameObject.SetActive(true);
+          mapSearchDot.anchoredPosition =
+            MapXY(CityData.Proj(c.lat, c.lon), 460f, 225f);
+        }
+        SetMapZoom(2.6f);
+        ShowToast(c.n + ", " + c.s, "found on the map");
+        return;
+      }
+    }
+    ShowToast("City not found", "try NYC, Chicago, Miami…");
+  }
+  // Nearest real named street (route polyline) to the taxi:
+  // name, distance in local units, direction arrow vs heading.
+  bool NearestNamedStreet(out string name, out float dist,
+                          out string arrow) {
+    name = null; dist = 1e9f; arrow = "↑";
+    Vector3 p = taxi.transform.position;
+    float heading = taxi.transform.eulerAngles.y;
+    foreach (var kv in RealCities.ByCity) {
+      var info = kv.Value;
+      if (Vector3.Distance(p, cityPos[kv.Key]) > info.radius + 500f)
+        continue;
+      for (int r = 0; r < info.routes.Length; r++) {
+        var route = info.routes[r];
+        for (int i = 0; i + 1 < route.GetLength(0); i++) {
+          Vector3 a = cityPos[kv.Key] +
+            new Vector3(route[i,0], 0f, route[i,1]);
+          Vector3 b = cityPos[kv.Key] +
+            new Vector3(route[i+1,0], 0f, route[i+1,1]);
+          Vector3 ab = b - a; ab.y = 0f;
+          float t = ab.sqrMagnitude > 0f ? Mathf.Clamp01(
+            Vector3.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+          Vector3 q = a + ab * t;
+          float d = Vector3.Distance(p, q);
+          if (d < dist) {
+            dist = d;
+            name = r < info.routeNames.Length
+              ? info.routeNames[r] : kv.Key;
+            float ang = Mathf.Atan2(q.x - p.x, q.z - p.z) *
+                        Mathf.Rad2Deg;
+            float rel = Mathf.DeltaAngle(heading, ang);
+            arrow = Mathf.Abs(rel) < 35f ? "↑" :
+                    rel > 0f ? "→" : "←";
+          }
+        }
+      }
+    }
+    return name != null;
+  }
+  void RefreshLocalMinimap() {
+    if (!localMapRoot || !taxi) return;
+    foreach (var rt in localLines) if (rt) Destroy(rt.gameObject);
+    localLines.Clear();
+    Vector3 p = taxi.transform.position;
+    float heading = taxi.transform.eulerAngles.y *
+                    Mathf.Deg2Rad;
+    float cos = Mathf.Cos(heading), sin = Mathf.Sin(heading);
+    foreach (var kv in RealCities.ByCity) {
+      var info = kv.Value;
+      if (Vector3.Distance(p, cityPos[kv.Key]) > info.radius + 300f)
+        continue;
+      int drawn = 0;
+      for (int i = 0; i < info.segs.GetLength(0) && drawn < 110;
+           i++) {
+        Vector3 a = cityPos[kv.Key] +
+          new Vector3(info.segs[i,0], 0f, info.segs[i,1]);
+        Vector3 b = cityPos[kv.Key] +
+          new Vector3(info.segs[i,2], 0f, info.segs[i,3]);
+        if (Vector3.Distance(p, (a + b) * 0.5f) > 240f) continue;
+        Vector2 A = LocalMapPt(a - p, cos, sin);
+        Vector2 B = LocalMapPt(b - p, cos, sin);
+        var g = new GameObject("LocalStreet");
+        g.transform.SetParent(localMapRoot, false);
+        var img = g.AddComponent<Image>();
+        img.color = new Color(1f, 1f, 1f, 0.75f);
+        img.raycastTarget = false;
+        var rt = g.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = (A + B) * 0.5f;
+        rt.sizeDelta = new Vector2(
+          Mathf.Max(2f, Vector2.Distance(A, B)), 2.2f);
+        rt.localRotation = Quaternion.Euler(0f, 0f,
+          Mathf.Atan2(B.y - A.y, B.x - A.x) * Mathf.Rad2Deg);
+        localLines.Add(rt); drawn++;
+      }
+    }
+  }
+  static Vector2 LocalMapPt(Vector3 d, float cos, float sin) {
+    // heading-up: forward = +y on the minimap, 0.30 px per unit
+    return new Vector2((d.x * cos - d.z * sin) * 0.30f,
+                       (d.x * sin + d.z * cos) * 0.30f);
+  }
+
   void BuildHud() {
     var canvasGo = new GameObject("HUD");
     var canvas = canvasGo.AddComponent<Canvas>();
@@ -2211,6 +2333,46 @@ public class GameBootstrap : MonoBehaviour {
     streetText = MakeText(street.transform, "New York, NY",
                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
                    new Vector2(188, 28), TextAnchor.MiddleCenter, 16, Color.white);
+    // local street lines inside the circular minimap (real segs)
+    var lm = new GameObject("LocalStreets");
+    lm.transform.SetParent(map.transform, false);
+    var lmRt = lm.AddComponent<RectTransform>();
+    lmRt.anchorMin = lmRt.anchorMax = new Vector2(0.5f, 0.5f);
+    lmRt.sizeDelta = new Vector2(158f, 158f);
+    localMapRoot = lm.transform;
+    // green overhead direction sign (real street + distance)
+    var dirSign = MakePanel(hudRoot.transform, new Vector2(0.5f, 1),
+      new Vector2(0.5f, 1), new Vector2(30, -96), new Vector2(560, 54),
+      new Color(0.03f, 0.38f, 0.20f, 0.94f));
+    var dirOl = dirSign.AddComponent<Outline>();
+    dirOl.effectColor = new Color(1f, 1f, 1f, 0.85f);
+    dirOl.effectDistance = new Vector2(2f, -2f);
+    dirSignText = MakeText(dirSign.transform, "—",
+      new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+      new Vector2(544, 46), TextAnchor.MiddleCenter, 27, Color.white);
+    // round speedometer dial, bottom-right above the pedals
+    Circle(hudRoot.transform, new Vector2(1, 0), new Vector2(1, 0),
+           new Vector2(-18, 246), 154f, new Color(1f,1f,1f,0.9f));
+    var dial = Circle(hudRoot.transform, new Vector2(1, 0),
+      new Vector2(1, 0), new Vector2(-21, 249), 148f,
+      new Color(0.02f, 0.04f, 0.08f, 0.94f));
+    for (int i = 0; i <= 10; i++) {
+      float a = Mathf.Lerp(120f, -120f, i / 10f) * Mathf.Deg2Rad;
+      var tick = MakeText(dial.transform, "" + (i * 10),
+        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+        new Vector2(-Mathf.Sin(a) * 56f, Mathf.Cos(a) * 56f),
+        new Vector2(34, 20), TextAnchor.MiddleCenter, 13, Color.white);
+      tick.raycastTarget = false;
+    }
+    var needle = MakePanel(dial.transform, new Vector2(0.5f, 0.5f),
+      new Vector2(0.5f, 0f), Vector2.zero, new Vector2(5, 58),
+      new Color(0.92f, 0.18f, 0.14f, 1f));
+    dialNeedle = needle.GetComponent<RectTransform>();
+    dialNeedle.localRotation = Quaternion.Euler(0f, 0f, 120f);
+    dialText = MakeText(dial.transform, "0 MPH",
+      new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+      new Vector2(0, -34), new Vector2(110, 28),
+      TextAnchor.MiddleCenter, 21, Color.white);
     // hud buttons (Sites #hud-buttons): LOG GARAGE PHOTO RADIO / MAP CAM SOUND | |
     string[] hb = { "LOG", "GARAGE", "PHOTO", "RADIO", "MAP", "CAM", "SOUND ON", "| |" };
     for (int i = 0; i < hb.Length; i++) {
@@ -2273,6 +2435,7 @@ public class GameBootstrap : MonoBehaviour {
                            new Color(0.02f, 0.05f, 0.1f, 0.94f));
     var big = Plate(mapOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                     new Vector2(0, 36), new Vector2(980, 520));
+    bigMapPlate = big;
     DrawMapLand(big.transform, 460f, 225f);
     MakeText(big.transform, "SCALED AMERICA — 122 REAL CITIES",
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -12),
@@ -2291,6 +2454,42 @@ public class GameBootstrap : MonoBehaviour {
     MakeClickButton(mapOverlay.transform, "CLOSE MAP", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
                     new Vector2(300, 28), new Vector2(220, 54), 20,
                     new Color(1f, 1f, 1f, 0.12f), () => mapOverlay.SetActive(false));
+    // Drive Forever-style map controls: search, zoom, recentre
+    var searchGo = new GameObject("MapSearch");
+    searchGo.transform.SetParent(mapOverlay.transform, false);
+    var searchImg = searchGo.AddComponent<Image>();
+    searchImg.color = new Color(1f, 1f, 1f, 0.96f);
+    var searchRt = searchGo.GetComponent<RectTransform>();
+    searchRt.anchorMin = searchRt.anchorMax = new Vector2(0.5f, 1f);
+    searchRt.pivot = new Vector2(0.5f, 1f);
+    searchRt.anchoredPosition = new Vector2(-170, -18);
+    searchRt.sizeDelta = new Vector2(520, 56);
+    mapSearch = searchGo.AddComponent<UnityEngine.UI.InputField>();
+    var searchText = MakeText(searchGo.transform, "",
+      new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0),
+      new Vector2(488, 44), TextAnchor.MiddleLeft, 24,
+      new Color(0.08f, 0.10f, 0.14f));
+    var searchPh = MakeText(searchGo.transform, "Search city…",
+      new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0),
+      new Vector2(488, 44), TextAnchor.MiddleLeft, 24,
+      new Color(0.45f, 0.48f, 0.52f));
+    mapSearch.textComponent = searchText;
+    mapSearch.placeholder = searchPh;
+    MakeClickButton(mapOverlay.transform, "GO", new Vector2(0.5f, 1),
+      new Vector2(0.5f, 1), new Vector2(160, -18), new Vector2(110, 56),
+      24, new Color(0.03f, 0.38f, 0.20f, 0.95f), SearchMapCity);
+    MakeClickButton(mapOverlay.transform, "+", new Vector2(1, 0.5f),
+      new Vector2(1, 0.5f), new Vector2(-24, 60), new Vector2(72, 72),
+      36, PlateCol, () => SetMapZoom(mapZoom * 1.45f));
+    MakeClickButton(mapOverlay.transform, "−", new Vector2(1, 0.5f),
+      new Vector2(1, 0.5f), new Vector2(-24, -30), new Vector2(72, 72),
+      36, PlateCol, () => SetMapZoom(mapZoom / 1.45f));
+    MakeClickButton(mapOverlay.transform, "RECENTRE",
+      new Vector2(0.5f, 0), new Vector2(0.5f, 0),
+      new Vector2(-40, 28), new Vector2(240, 54), 20,
+      new Color(1f, 1f, 1f, 0.12f), () => SetMapZoom(1f));
+    mapSearchDot = MakeDot(big.transform, new Color(0.92f,0.18f,0.14f), 19f);
+    mapSearchDot.gameObject.SetActive(false);
     mapOverlay.SetActive(false);
 
     // --- fare offer card (Sites #offer, bottom center) ---
@@ -2942,7 +3141,35 @@ public class GameBootstrap : MonoBehaviour {
         nearCity.lon < -104f && nearCity.lat < 40f ? "☀ DESERT SUN" :
         nearCity.lon > -82f ? "☀ CLEAR • COAST" : "☀ CLEAR";
       if (clockText) clockText.text = "🕐 " + ClockText() + "  (1 min = 1 hr)";
-      if (streetText) streetText.text = nearCity.n + ", " + nearCity.s;
+      string streetName; float streetDist; string streetArrow;
+      bool onNamed = NearestNamedStreet(out streetName,
+                                        out streetDist,
+                                        out streetArrow);
+      if (streetText) streetText.text = onNamed && streetDist < 14f
+        ? streetName : nearCity.n + ", " + nearCity.s;
+      if (dirSignText) {
+        if (onNamed) {
+          int feet = Mathf.Max(0, Mathf.RoundToInt(
+            streetDist * 33.8f / 50f) * 50);
+          dirSignText.text = streetName + "  " +
+            (feet < 1000 ? feet + " ft" :
+             (feet / 5280f).ToString("0.0") + " mi") +
+            "  " + streetArrow;
+        } else {
+          dirSignText.text = nearCity.n + ", " + nearCity.s +
+            "  ↑";
+        }
+      }
+      if (dialNeedle)
+        dialNeedle.localRotation = Quaternion.Euler(0f, 0f,
+          Mathf.Lerp(120f, -120f,
+                     Mathf.Clamp01(taxi.Mph / 100f)));
+      if (dialText)
+        dialText.text = Mathf.RoundToInt(taxi.Mph) + " MPH";
+      localMapT -= 0.12f;
+      if (localMapT <= 0f) {
+        localMapT = 1.0f; RefreshLocalMinimap();
+      }
       if (hud) hud.text = "🚕 " + trips + " trips • " + CareerRank();
       Vector3 to = beaconPos - taxi.transform.position;
       int target = hasPassenger ? fareTo : fareFrom;
