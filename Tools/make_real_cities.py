@@ -995,7 +995,9 @@ def write_csharp(infos):
             "{" + routes_cs + "}",
             "{" + ",".join(json.dumps(nm) for nm, _ in inf["routes"]) + "}",
             arr2(junc) if junc else "{{0f,0f}}",
-            "{" + ",".join(json.dumps(s) for s in jlabels) + "}"))
+            # placeholder junction needs a placeholder label or
+            # lengths mismatch (Atlanta hang 2026-12-16)
+            "{" + ",".join(json.dumps(s) for s in (jlabels or ["EXIT"])) + "}"))
     lines += ["  };", "}"]
     path = os.path.join(ROOT, "Assets", "Scripts", "RealCities.cs")
     open(path, "w").write("\n".join(lines) + "\n")

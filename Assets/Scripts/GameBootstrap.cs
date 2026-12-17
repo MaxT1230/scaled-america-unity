@@ -197,12 +197,15 @@ public class GameBootstrap : MonoBehaviour {
       cityRadius[c.n] = RealCities.ByCity.TryGetValue(c.n, out ri)
         ? ri.radius : 172f;
     }
-    BuildRoads(world);           // interstates + connector avenues first
-    BuildCities(world);          // real OSM downtowns / generic grids,
-                                 // placement validated vs the road net
-    BuildTerrain(world);
-    BuildScatter(world);
-    BuildLandmarks(world);
+    // Each world section is isolated: a runtime exception in one
+    // (e.g. a bad baked-data row for one city) must never abort
+    // Start() before the taxi/HUD exist -- that was the
+    // blue/black/blue no-start-screen hang. Log and continue.
+    SafeBuild("BuildRoads", () => BuildRoads(world));
+    SafeBuild("BuildCities", () => BuildCities(world));
+    SafeBuild("BuildTerrain", () => BuildTerrain(world));
+    SafeBuild("BuildScatter", () => BuildScatter(world));
+    SafeBuild("BuildLandmarks", () => BuildLandmarks(world));
 
     // --- player NYC taxi first, so traffic knows who to brake for ---
     // Spawn ON the east-west city street, facing the fare beacon.
@@ -224,7 +227,7 @@ public class GameBootstrap : MonoBehaviour {
     chase.groundFn = GroundHeightAt;
     chase.SnapBehind();
 
-    BuildTraffic(world);
+    SafeBuild("BuildTraffic", () => BuildTraffic(world));
     // initial distance cull before first frame: 12 real downtowns
     // (~30k tris each) must not all render at spawn on a phone
     for (int i = 0; i < cityGroups.Count; i++) {
@@ -240,6 +243,13 @@ public class GameBootstrap : MonoBehaviour {
     BuildHud();
     NewFare();
     UpdateBeacon();
+  }
+
+  void SafeBuild(string name, System.Action fn) {
+    try { fn(); }
+    catch (System.Exception e) {
+      Debug.LogError("SafeBuild " + name + " failed: " + e);
+    }
   }
 
   // ROUND 4: the scene is hand-written YAML and its camera drew
@@ -931,8 +941,15 @@ public class GameBootstrap : MonoBehaviour {
         // real exit signs at OSM motorway junctions (validated clear
         // of the carriageway before placement)
         for (int i = 0; i < info.junctions.GetLength(0); i++) {
+          // Atlanta bake has a {{0,0}} junction placeholder with an
+          // EMPTY label array -- indexing it threw in BuildCities
+          // and aborted Start() before taxi/HUD (black-slab hang,
+          // 2026-12-16). Guard length + null before any access.
+          if (info.junctionLabels == null ||
+              i >= info.junctionLabels.Length) continue;
           string lab = info.junctionLabels[i];
-          if (lab == "EXIT" || lab.EndsWith(" EXIT") == false) continue;
+          if (string.IsNullOrEmpty(lab) || lab == "EXIT" ||
+              !lab.EndsWith(" EXIT")) continue;
           Vector3 jp = p + new Vector3(info.junctions[i,0], 0f,
                                        info.junctions[i,1]);
           foreach (var off in new[] { new Vector3(17f,0f,17f),
