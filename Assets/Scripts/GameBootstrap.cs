@@ -1308,7 +1308,8 @@ public class GameBootstrap : MonoBehaviour {
   // ---- camera obstruction (black-slab screenshot fix) ----
   // True if point p is inside a solid taller than p (expanded by
   // pad) or below ground level. Solids are 2D OBBs + height.
-  bool CameraObstructed(Vector3 p, float pad = 3.4f) // next24 camera clipped building wall: wider clearance {
+  // next24 camera clipped building wall: wider clearance
+  bool CameraObstructed(Vector3 p, float pad = 3.4f) {
     if (p.y < GroundHeightAt(p) + 0.55f) return true;
     int gx = Mathf.FloorToInt(p.x / 400f);
     int gz = Mathf.FloorToInt(p.z / 400f);
