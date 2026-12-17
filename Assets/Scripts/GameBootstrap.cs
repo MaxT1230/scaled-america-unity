@@ -8,6 +8,9 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next37 TAXI FINAL: rear T authored x=-0.42 (chase screen-
+// right=+X=authored x after OBJ double negation); validator
+// now checks screen order, not file-x order. Front flipped too.
 // next36 ROAD COLOR/TAXI: asphalt early-return bypassed
 // the double-sided fix (culled deck showed blue water/green
 // terrain) and blue/green ambient tinted near-black asphalt;

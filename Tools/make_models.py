@@ -1272,11 +1272,16 @@ def make_taxi_checker():
             letters.box(cx,y-0.13,cz,0.16,t,d)
     for i,kind in enumerate("TAXI"):
         # Glyphs T/A/X/I are symmetric; only order can mirror.
-        # next36: live rear read IXAT with the order above, so
-        # swap BOTH faces; regenerated obj verified by validator
-        # (file-x rear order must be T,A,X,I left to right).
-        glyph(kind, 0.42-i*0.28,-0.44)  # rear reads TAXI
-        glyph(kind,-0.42+i*0.28, 0.14)  # front reads TAXI
+        # next37 TAXI FINAL: Model.write pre-mirrors file x=-authored
+        # and Unity's OBJ importer negates file x again, so Unity x
+        # = authored x. Front is +Z; chase cam behind (-Z) looking
+        # +Z has screen-right = +X, so rear T must be authored
+        # x=-0.42 (leftmost). next36 put rear T at +0.42 because
+        # the validator wrongly demanded file-x ascending TAXI;
+        # live chase cam read IXAT. Front viewer looks -Z, screen-
+        # right = -X, so front T is authored x=+0.42.
+        glyph(kind,-0.42+i*0.28,-0.44)  # rear reads TAXI (chase)
+        glyph(kind, 0.42-i*0.28, 0.14)  # front reads TAXI
     return m
 
 def make_car_detail():

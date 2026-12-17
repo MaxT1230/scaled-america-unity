@@ -809,8 +809,8 @@ def main():
     _tx = [v[0] for v in _rear_top]
     print(f"next28 TAXI rear top verts x {min(_tx):.2f}..{max(_tx):.2f}")
     _mm = open(os.path.join(ROOT, "Tools/make_models.py")).read()
-    if "glyph(kind, 0.42-i*0.28,-0.44)" not in _mm:
-        fails.append("next36 TAXI letter order missing")
+    if "glyph(kind,-0.42+i*0.28,-0.44)" not in _mm:
+        fails.append("next37 TAXI rear letter order missing")
     if "smooth vertex normals" not in _mm or "meadow" not in _mm:
         fails.append("next28 terrain normals/biomes missing")
     _terr = open(os.path.join(MODELS, "terrain_america.obj")).read()
@@ -1039,8 +1039,13 @@ def main():
             fails.append(f"next36 missing {token}")
     if 'Mat(new Color(0.09f,0.09f,0.10f))' in gb:
         fails.append("next36 blue-tinted asphalt still present")
-    # shipped taxi_checker rear letter order (file-x, vert counts
-    # T=72 A=180 X=144 I=108) must read TAXI left to right
+    # next37 shipped taxi_checker SCREEN letter order. File x is
+    # pre-mirrored (-authored); Unity importer negates it back, so
+    # Unity/authored x = -file x. Chase cam (behind, looking +Z)
+    # screen-right = +authored x: rear left-to-right = authored
+    # ascending = file-x DESCENDING. Front viewer (looking -Z)
+    # screen-right = -authored x: file-x ascending. Vert counts
+    # T=72 A=180 X=144 I=108 identify each glyph cluster.
     import collections as _col
     _parts = _col.defaultdict(list); _cur = None
     for _ln in open(os.path.join(MODELS, "taxi_checker.obj")):
@@ -1049,14 +1054,23 @@ def main():
         if _p[0] == "o": _cur = _p[1]
         elif _p[0] == "v": _parts[_cur].append(tuple(map(float, _p[1:4])))
     _names = {72: "T", 180: "A", 144: "X", 108: "I"}
-    _sel = [v for v in _parts["taxiletters_black"] if abs(v[2] + 0.44) < 0.1]
-    _order = "".join(_names.get(len([v for v in _sel
-                     if abs(v[0] - cx) < 0.14]), "?")
-                     for cx in (-0.42, -0.14, 0.14, 0.42))
-    print(f"next36 TAXI rear file-x order {_order}")
-    if _order != "TAXI":
-        fails.append(f"next36 TAXI rear order {_order}")
+    def _screen_order(zc, file_xs):
+        _sel = [v for v in _parts["taxiletters_black"]
+                if abs(v[2] - zc) < 0.1]
+        return "".join(_names.get(len([v for v in _sel
+                        if abs(v[0] - cx) < 0.14]), "?")
+                        for cx in file_xs)
+    _rear = _screen_order(-0.44, (0.42, 0.14, -0.14, -0.42))
+    _front = _screen_order(0.14, (-0.42, -0.14, 0.14, 0.42))
+    print(f"next37 TAXI screen order rear={_rear} front={_front} "
+          f"(file-x rear T at +0.42 = authored/Unity -0.42)")
+    if _rear != "TAXI" or _front != "TAXI":
+        fails.append(f"next37 TAXI screen order rear={_rear} "
+                     f"front={_front}")
+    if "next37 TAXI FINAL" not in gb:
+        fails.append("next37 TAXI FINAL token missing")
     print("next36: neutral double-sided asphalt, deck lift, TAXI rear")
+    print("next37: TAXI screen-order validator (OBJ double negation)")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
