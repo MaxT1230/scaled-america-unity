@@ -668,7 +668,7 @@ def main():
           "daylight spawn, barrier strip at crossings, sealed gaps")
     # --- next18: stability / spawn / traffic ---
     for token in ("unlitCache", "targetFrameRate = 30",
-                  "next18 STABILITY", "next27 Sites dark start", "next27 CONTINUITY",
+                  "next18 STABILITY", "START DRIVING", "next27 CONTINUITY",
                   "giant black wall", "cull cap"):
         if token not in gb:
             fails.append(f"next18 missing {token}")
@@ -792,9 +792,9 @@ def main():
     for token in ("next27 START OVER GOOGLE SITES VERSION BIGGER",
                   "next27 Sites HUD restored",
                   "next27 Sites destination plate restored",
-                  "next27 Sites dark start", "next27 CONTINUITY",
+                  "START DRIVING", "next27 CONTINUITY",
                   "LOG", "GARAGE", "PHOTO", "RADIO", "MORE+",
-                  "DELIVERIES", "visibleBarrierSegs"):
+                  "START DRIVING", "visibleBarrierSegs"):
         if token not in gb:
             fails.append(f"next27 missing {token}")
     if "left.SetActive(false)" in gb or "dest.SetActive(false)" in gb:
@@ -833,8 +833,8 @@ def main():
     _tx = [v[0] for v in _rear_top]
     print(f"next28 TAXI rear top verts x {min(_tx):.2f}..{max(_tx):.2f}")
     _mm = open(os.path.join(ROOT, "Tools/make_models.py")).read()
-    if "glyph(kind, 0.42-i*0.28,-0.44)" not in _mm:
-        fails.append("next28 TAXI letter flip missing")
+    if "glyph(kind,-0.42+i*0.28,-0.44)" not in _mm:
+        fails.append("next30 TAXI letter order missing")
     if "smooth vertex normals" not in _mm or "meadow" not in _mm:
         fails.append("next28 terrain normals/biomes missing")
     _terr = open(os.path.join(MODELS, "terrain_america.obj")).read()
@@ -861,6 +861,16 @@ def main():
     print("next29: Sites systems import (walk/portals/vehicles/"
           "style/seasons/weather/cargo/tour/R66/daily/empire/"
           "states/postcards/passport/tolls/rush/ghost)")
+    # --- next30: exact Sites port ---
+    for token in ("next30 EXACT SITES PORT", "START DRIVING",
+                  "WELCOME TO AMERICA", "14f + fareMiles * 0.16f",
+                  "pack3-bar", "pack4-bar", "Sites #20242c",
+                  "Gold dot = your destination"):
+        if token not in gb:
+            fails.append(f"next30 missing {token}")
+    if "TAXI FARES" in gb:
+        fails.append("next30 DF mode buttons still present")
+    print("next30: exact Sites start/HUD/pack bars/fare/sky/map")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +

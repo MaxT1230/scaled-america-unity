@@ -1271,11 +1271,10 @@ def make_taxi_checker():
             letters.box(cx,y,cz,t,0.32,d)
             letters.box(cx,y-0.13,cz,0.16,t,d)
     for i,kind in enumerate("TAXI"):
-        # next28: live next27 sign read MIRRORED from the chase
-        # cam, so letter order flips on both faces (glyphs are
-        # symmetric; only order matters)
-        glyph(kind, 0.42-i*0.28,-0.44)  # rear
-        glyph(kind,-0.42+i*0.28, 0.14)  # front
+        # next30: live next29 rear read IXAT, so order flips BACK
+        # (pre-mirrored X in write() reverses apparent order)
+        glyph(kind,-0.42+i*0.28,-0.44)  # rear reads TAXI
+        glyph(kind, 0.42-i*0.28, 0.14)  # front reads TAXI
     return m
 
 def make_car_detail():

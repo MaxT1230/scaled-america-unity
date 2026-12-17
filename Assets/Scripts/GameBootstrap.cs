@@ -8,6 +8,9 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next30 EXACT SITES PORT: start/HUD/layout/colors/texts/
+// fare formula/sky/map/garage ported from Sites source
+// (scaled-america-road-trip-sites.html), bigger Unity world.
 // next28 GREEN VOID + ALIVE + TERRAIN: route corridor asphalt
 // always (straight avenue lead-ins, guidance from 120u, deck
 // chunks named/cull-exempt, decks spawn ahead), TAXI sign
@@ -48,7 +51,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   Text hud, fareText, toastText, subToastText, cityBigText;
   // Sites-version UI parity fields (dark navy plates, gold trim)
   Text cityText, cashText, speedText, gearText, wxText, radioText, clockText;
-  Text streetText, destKind, destName, destTimer, offerRoute, offerMeta;
+  Text streetText, destKind, destName, destTimer, offerRoute, offerMeta, offerKindText;
   Text logStats, pauseStats, soundHudText;
   Camera gameCam; // fresh code-created camera (scene cam destroyed)
   RectTransform mapDot, mapTarget, bigMapDot, bigMapTarget, destArrow;
@@ -97,7 +100,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   int radioIdx;
   static readonly string[] RadioNames = {
     "♪ RADIO OFF", "♪ 101.1 CITY FM", "♪ HIGHWAY GOLD", "♪ ROUTE 66 RADIO", "♪ COAST TO COAST" };
-  static readonly Color PlateCol = new Color(0.020f, 0.055f, 0.110f, 0.88f);
+  static readonly Color PlateCol = new Color(0.031f, 0.071f, 0.133f, 0.78f); // Sites .plate rgba(8,18,34,.78)
   static readonly Color GoldCol = new Color(1f, 0.776f, 0.102f, 1f);
   static readonly Color GoldText = new Color(1f, 0.851f, 0.302f, 1f);
   static readonly Color MutedText = new Color(0.624f, 0.706f, 0.784f, 1f);
@@ -230,7 +233,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   void Start() {
     Random.InitState(111403);
     clockMinutes = 9f * 60f; // next17: ALWAYS daylight spawn
-    cash = PlayerPrefs.GetInt("sart_cash", 100);
+    cash = PlayerPrefs.GetInt("sart_cash", 50); // Sites start $50
     engineLvl = PlayerPrefs.GetInt("sart_engine", 0);
     gripLvl = PlayerPrefs.GetInt("sart_grip", 0);
     turboLvl = PlayerPrefs.GetInt("sart_turbo", 0);
@@ -273,7 +276,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     RenderSettings.fogMode = FogMode.Linear;
     RenderSettings.fogStartDistance = 3000f;
     RenderSettings.fogEndDistance = 6600f;
-    RenderSettings.fogColor = new Color(0.62f, 0.80f, 0.99f);
+    RenderSettings.fogColor = new Color(0.612f, 0.769f, 0.886f); // Sites fog #9cc4e2
     var cam = MakeFreshCamera();
 
     muted = PlayerPrefs.GetInt("sart_muted", 0) == 1;
@@ -344,7 +347,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       bool road0 = cullGroups[i] &&
         (cullGroups[i].name.Contains("Highway") ||
          cullGroups[i].name.Contains("Avenue"));
-      float cr0 = road0 ? 9000f
+      float cr0 = road0 ? 1000000f
         : Mathf.Clamp(cullRadii[i], 1500f, 4200f); // next28
       if (cullGroups[i]) cullGroups[i].SetActive(
         (spawnPos - cullCenters[i]).sqrMagnitude < cr0 * cr0);
@@ -389,7 +392,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     go.tag = "MainCamera";
     var cam = go.AddComponent<Camera>();
     go.AddComponent<AudioListener>();
-    cam.backgroundColor = new Color(0.20f, 0.55f, 0.98f);
+    cam.backgroundColor = new Color(0.561f, 0.765f, 0.910f); // Sites #8fc3e8
     cam.clearFlags = CameraClearFlags.SolidColor;
     cam.nearClipPlane = 0.3f;
     cam.farClipPlane = 7000f; // next18: was 12500 (draw/memory)
@@ -738,7 +741,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   void ProcessPendingProps(Vector3 tp, int budget) {
     ppCand.Clear(); ppCandD.Clear(); ppOrder.Clear();
     ppChosen.Clear(); ppChosenIdx.Clear();
-    float r2 = 5200f * 5200f; // next28 decks spawn ahead, no culling gaps
+    float r2 = 9000f * 9000f; // next30 decks spawn far ahead, no green void
     for (int i = 0; i < pendingProps.Count; i++) {
       float d2 = (pendingProps[i].pos - tp).sqrMagnitude;
       if (d2 <= r2) { ppCand.Add(i); ppCandD.Add(d2); }
@@ -3719,7 +3722,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                    Vector2 pos, Vector2 size) {
     var g = MakePanel(parent, anchor, pivot, pos, size, PlateCol);
     var ol = g.AddComponent<Outline>();
-    ol.effectColor = new Color(0f, 0f, 0f, 0.25f);
+    ol.effectColor = new Color(1f, 0.776f, 0.102f, 0.30f); // Sites plate gold border
     ol.effectDistance = new Vector2(1.6f, -1.6f);
     return g;
   }
@@ -4301,15 +4304,15 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     hud = MakeText(left.transform, "", new Vector2(0, 1), new Vector2(0, 1),
                    new Vector2(14, -322), new Vector2(224, 20), TextAnchor.UpperLeft, 13, MutedText);
     // clock chip under the plate (Sites #p3-clock)
-    var clockChip = Plate(hudRoot.transform, new Vector2(1, 0), new Vector2(1, 0),
-                          new Vector2(-196, 258), new Vector2(150, 36));
-    clockText = MakeText(clockChip.transform, "🕐 9:00 AM  (1 min = 1 hr)",
+    var clockChip = Plate(hudRoot.transform, new Vector2(0, 0.56f), new Vector2(0, 0.5f),
+                          new Vector2(12, -258), new Vector2(150, 36)); // Sites p3-clock left
+    clockText = MakeText(clockChip.transform, "🕐 9:00 AM",
                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
                    new Vector2(244, 30), TextAnchor.MiddleCenter, 17, Color.white);
 
     // --- top-center destination plate (Sites #dest-plate) ---
     var dest = Plate(hudRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                     new Vector2(30, -12), new Vector2(560, 72));
+                     new Vector2(0, -12), new Vector2(560, 72)); // Sites dest centered
     dest.SetActive(true); // next27 Sites destination plate restored
     var arrowGo = MakeText(dest.transform, "▲", new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f),
                    new Vector2(30, 0), new Vector2(40, 40), TextAnchor.MiddleCenter, 30, GoldCol);
@@ -4333,9 +4336,9 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
 
     // --- top-right: circular minimap + street plate + buttons ---
     Circle(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
-           new Vector2(-12, -12), 300f, new Color(1f, 1f, 1f, 0.85f));
+           new Vector2(-12, -12), 228f, new Color(1f, 1f, 1f, 0.85f));
     var map = Circle(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
-           new Vector2(-15, -15), 294f, new Color(0.08f, 0.09f, 0.11f, 0.97f));
+           new Vector2(-15, -15), 222f, new Color(0.125f, 0.141f, 0.173f, 1f)); // Sites #20242c 148px
     // local-street minimap (reference): dark disc + street lines
     // drawn by RefreshLocalMinimap; whole-USA land only on big map.
 
@@ -4352,7 +4355,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     map.GetComponent<Image>().raycastTarget = true;
     mapBtn.onClick.AddListener(() => ToggleMap());
     var street = Plate(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
-                       new Vector2(-12, -322), new Vector2(240, 40));
+                       new Vector2(-12, -246), new Vector2(240, 40));
     streetText = MakeText(street.transform, "New York, NY",
                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
                    new Vector2(188, 28), TextAnchor.MiddleCenter, 16, Color.white);
@@ -4365,11 +4368,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     lmMask.showMaskGraphic = false; // streets clip to the disc
     var lmRt = lm.GetComponent<RectTransform>();
     lmRt.anchorMin = lmRt.anchorMax = new Vector2(0.5f, 0.5f);
-    lmRt.sizeDelta = new Vector2(294f, 294f);
+    lmRt.sizeDelta = new Vector2(222f, 222f);
     localMapRoot = lm.transform;
     var northTx = MakeText(map.transform, "N",
       new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-      new Vector2(0, 126), new Vector2(26, 26),
+      new Vector2(0, 92), new Vector2(26, 26),
       TextAnchor.MiddleCenter, 18, Color.white);
     northTx.fontStyle = FontStyle.Bold;
     mapNorth = northTx.rectTransform;
@@ -4442,14 +4445,26 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     for (int i = 0; i < hb.Length; i++) {
       int idx = i;
       var b = MakeClickButton(hudRoot.transform, hb[i], new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(-12 - (3 - (i % 4)) * 118, -372 - (i / 4) * 62),
+                    new Vector2(-12 - (3 - (i % 4)) * 118, -296 - (i / 4) * 62),
                     new Vector2(112, 56), 17, PlateCol, () => HudButton(idx)); // next27 below minimap
       if (i == 6) soundHudText = b.GetComponentInChildren<Text>();
     }
     // ★ MORE+ gold button under the hud buttons (Sites pack bar)
-    MakeClickButtonC(hudRoot.transform, "★ MORE+", new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(-12, -496), new Vector2(226, 60), 25, PlateCol, GoldText, // next27 MORE+ below buttons
+    // Sites pack4-bar: ★ MORE+ LEFT edge at top calc(44% - 52px)
+    MakeClickButtonC(hudRoot.transform, "★ MORE+", new Vector2(0, 0.56f), new Vector2(0, 0.5f),
+                    new Vector2(12, 78), new Vector2(128, 57), 17, PlateCol, GoldText,
                     () => morePanel.SetActive(!morePanel.activeSelf));
+    // Sites pack3-bar: SEASON/STYLE/TOUR/CARGO left column top 44%
+    string[] pack3 = { "SEASON", "STYLE", "TOUR", "CARGO" };
+    for (int i = 0; i < pack3.Length; i++) {
+      int idx = i;
+      MakeClickButton(hudRoot.transform, pack3[i], new Vector2(0, 0.56f), new Vector2(0, 0.5f),
+                    new Vector2(12, 12 - i * 66), new Vector2(128, 57), 16, PlateCol,
+                    () => { if (idx == 0) CycleSeason();
+                            else if (idx == 1) CyclePaint();
+                            else if (idx == 2) NextTourStop();
+                            else StartCargo(); });
+    }
 
     // next27 Sites: LOG/GARAGE/PHOTO/RADIO/MAP/CAM/SOUND/pause + MORE+ visible
     // big white city name top-left (video), no plate
@@ -4467,7 +4482,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     morePanel = Plate(hudRoot.transform, new Vector2(0.5f, 0.5f),
                       new Vector2(0.5f, 0.5f), Vector2.zero,
                       new Vector2(620, 660));
-    MakeText(morePanel.transform, "★ ROAD TRIP MORE+", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+    MakeText(morePanel.transform, "ROAD TRIP MORE+", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
              new Vector2(0, -10), new Vector2(560, 34), TextAnchor.MiddleCenter, 27, GoldText);
     string[] mb = { "🚶 WALK", "📦 CARGO", "🗽 TOUR", "🛣 ROUTE 66",
       "✈ PORTALS", "🌦 RADAR", "🌸 SEASON", "🚗 VEHICLE",
@@ -4505,7 +4520,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     MakeText(garagePanel.transform, "THE GARAGE", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
              new Vector2(0, -16), new Vector2(520, 40), TextAnchor.MiddleCenter, 32, Color.white);
     MakeText(garagePanel.transform,
-             "🚕 NYC YELLOW CAB — DRIVING IT",
+             "Buy new rides with fare earnings. Each one drives differently.\nNYC Yellow Cab $0 • Police Cruiser $400 • Stretch Limo $650\nRV Camper $550 • Sports Car $900 • Monster Truck $1200",
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -80),
              new Vector2(520, 190), TextAnchor.MiddleCenter, 22,
              new Color(0.725f, 0.796f, 0.867f, 1f));
@@ -4532,12 +4547,12 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     // --- full map overlay (Sites #map-overlay) ---
     mapOverlay = MakePanel(hudRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                            Vector2.zero, new Vector2(1280, 720),
-                           new Color(0.03f, 0.07f, 0.05f, 0.96f));
+                           new Color(0.055f, 0.165f, 0.278f, 1f)); // Sites #bigmap #0e2a47
     var big = Plate(mapOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                     new Vector2(0, 36), new Vector2(980, 520));
     bigMapPlate = big;
     DrawMapLand(big.transform, 460f, 225f);
-    MakeText(big.transform, "SCALED AMERICA — 122 REAL CITIES",
+    MakeText(big.transform, "SCALED AMERICA",
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -12),
              new Vector2(700, 32), TextAnchor.MiddleCenter, 24, GoldText);
     foreach (var c in CityData.Cities) {
@@ -4547,11 +4562,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     bigMapTarget = MakeDot(big.transform, GoldCol, 17f);
     bigMapDot = MakeDot(big.transform, Color.white, 15f);
     MakeText(mapOverlay.transform,
-             "Gold = destination • Drag / pinch to explore",
+             "Gold dot = your destination • White arrow = you • Numbers = real interstates",
              new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-400, 38),
              new Vector2(400, 30), TextAnchor.MiddleCenter, 18,
              new Color(0.725f, 0.796f, 0.867f, 1f));
-    MakeClickButton(mapOverlay.transform, "✕ Close map", new Vector2(1, 1), new Vector2(1, 1),
+    MakeClickButton(mapOverlay.transform, "CLOSE MAP", new Vector2(1, 1), new Vector2(1, 1),
                     new Vector2(-24, -18), new Vector2(250, 64), 24,
                     new Color(0f, 0f, 0f, 0.45f), () => mapOverlay.SetActive(false));
     // Drive Forever-style map controls: search, zoom, recentre
@@ -4563,7 +4578,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     searchRt.anchorMin = searchRt.anchorMax = new Vector2(0.5f, 1f);
     searchRt.pivot = new Vector2(0.5f, 1f);
     searchRt.anchoredPosition = new Vector2(-170, -18);
-    searchRt.sizeDelta = new Vector2(520, 56);
+    searchRt.sizeDelta = new Vector2(520, 56); searchGo.SetActive(false); // Sites map: no search
     mapSearch = searchGo.AddComponent<UnityEngine.UI.InputField>();
     var searchText = MakeText(searchGo.transform, "",
       new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0),
@@ -4588,6 +4603,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       new Vector2(0.5f, 0), new Vector2(0.5f, 0),
       new Vector2(40, 22), new Vector2(280, 64), 22,
       new Color(1f, 1f, 1f, 0.12f), () => RecentreMap());
+    // Sites full map: legend + CLOSE MAP only (no search/zoom UI)
+    foreach (Transform ch in mapOverlay.transform)
+      if (ch.name.StartsWith("Btn:GO") || ch.name.StartsWith("Btn:+") ||
+          ch.name.StartsWith("Btn:−") || ch.name.StartsWith("Btn:RECENTRE"))
+        ch.gameObject.SetActive(false);
     mapSearchDot = MakeDot(big.transform, new Color(0.92f,0.18f,0.14f), 19f);
     mapSearchDot.gameObject.SetActive(false);
     mapOverlay.SetActive(false);
@@ -4595,7 +4615,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     // --- fare offer card (Sites #offer, bottom center) ---
     offerPanel = Plate(hudRoot.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
                        new Vector2(0, 158), new Vector2(560, 168));
-    MakeText(offerPanel.transform, "N E W   F A R E", new Vector2(0, 1), new Vector2(0, 1),
+    offerKindText = MakeText(offerPanel.transform, "NEW FARE", new Vector2(0, 1), new Vector2(0, 1),
              new Vector2(18, -12), new Vector2(300, 22), TextAnchor.UpperLeft, 16, GoldText);
     offerRoute = MakeText(offerPanel.transform, "—", new Vector2(0, 1), new Vector2(0, 1),
              new Vector2(18, -38), new Vector2(524, 34), TextAnchor.UpperLeft, 25, Color.white);
@@ -4615,8 +4635,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     photoFlash.SetActive(false);
 
     // --- touch controls (Sites #touch-ui): steer left, pedals right ---
-    var steerCol = new Color(0.15f, 0.17f, 0.20f, 0.35f);
-    var pedalCol = new Color(0.72f, 0.73f, 0.75f, 0.88f);
+    // Sites .tbtn navy; gas green tint, brake red tint
+    var steerCol = new Color(0.031f, 0.071f, 0.133f, 0.66f);
+    var pedalCol = new Color(0.031f, 0.071f, 0.133f, 0.66f);
+    var gasCol = new Color(0.078f, 0.275f, 0.118f, 0.60f);
+    var brakeCol = new Color(0.314f, 0.086f, 0.071f, 0.60f);
     MakeHoldButton(hudRoot.transform, "<", false, new Vector2(14, 14),
                    new Vector2(172, 172), steerCol, v => taxi.leftHeld = v);
     MakeHoldButton(hudRoot.transform, ">", false, new Vector2(198, 14),
@@ -4627,10 +4650,10 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                    new Vector2(142, 142), pedalCol,
                    v => taxi.turboHeld = v);
     MakeHoldButton(hudRoot.transform, "BRAKE", true, new Vector2(-240, 14),
-                   new Vector2(150, 176), pedalCol,
+                   new Vector2(150, 176), brakeCol,
                    v => taxi.brakeHeld = v);
     MakeHoldButton(hudRoot.transform, "GAS", true, new Vector2(-14, 14),
-                   new Vector2(176, 216), pedalCol,
+                   new Vector2(176, 216), gasCol,
                    v => taxi.gasHeld = v);
     hudRoot.SetActive(false);
 
@@ -4640,62 +4663,53 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     var sRt = startRoot.AddComponent<RectTransform>();
     sRt.anchorMin = Vector2.zero; sRt.anchorMax = Vector2.one;
     sRt.sizeDelta = Vector2.zero; sRt.anchoredPosition = Vector2.zero;
+    // Sites #start-overlay exact: opaque #050c18, kicker, title,
+    // tagline, 4 howto boxes, ONE gold START DRIVING button, credit.
     MakePanel(startRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-              Vector2.zero, new Vector2(1280, 720), new Color(0.015f, 0.04f, 0.085f, 0.88f)); // next27 Sites dark start
-    MakePanel(startRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-              new Vector2(0, -218), new Vector2(560, 3), GoldCol);
-    MakePanel(startRoot.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
-              new Vector2(0, 188), new Vector2(560, 3), GoldCol);
+              Vector2.zero, new Vector2(2560, 1440), new Color(0.020f, 0.047f, 0.094f, 1f));
     MakeText(startRoot.transform, "M A X ' S", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
              new Vector2(0, -36), new Vector2(600, 26), TextAnchor.MiddleCenter, 19, GoldText);
     MakeText(startRoot.transform, "SCALED AMERICA", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-             new Vector2(0, -66), new Vector2(1000, 76), TextAnchor.MiddleCenter, 68, Color.white);
+             new Vector2(0, -66), new Vector2(1100, 76), TextAnchor.MiddleCenter, 72, Color.white);
     MakeText(startRoot.transform, "ROAD TRIP", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-             new Vector2(0, -140), new Vector2(1000, 76), TextAnchor.MiddleCenter, 68, GoldCol);
+             new Vector2(0, -142), new Vector2(1100, 76), TextAnchor.MiddleCenter, 72, GoldCol);
     MakeText(startRoot.transform,
-             "One modeled NYC yellow cab. All of America — 122 real cities, real interstates,\nCanada & Mexico. Pick up fares and drive coast to coast.\n⏰ UNITY VERSION: bigger map — 1 minute = 1 game hour, NYC→LA ≈ 43 min at cruise.",
-             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -226),
-             new Vector2(1040, 92), TextAnchor.MiddleCenter, 23,
+             "One modeled NYC yellow cab. All of America — 100+ real cities and towns, Route 66, national parks, real interstates. Pick up fares, collect states, and drive coast to coast.",
+             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -232),
+             new Vector2(980, 64), TextAnchor.MiddleCenter, 24,
              new Color(0.812f, 0.878f, 0.937f, 1f));
+    MakeText(startRoot.transform,
+             "ONE SCALE: the cab, lanes, trees, signs, buildings and landmarks are ALL true-size next to each other — only the distances between cities are compressed so the drive fits in minutes. Bigger Unity map: 1 minute = 1 game hour.",
+             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -300),
+             new Vector2(980, 52), TextAnchor.MiddleCenter, 19,
+             new Color(0.624f, 0.706f, 0.784f, 1f));
     string[,] how = {
-      { "DRIVE", "WASD / arrows or touch\npedals. Space = drift,\nShift = turbo boost." },
-      { "EARN", "Accept fares, follow the\nbeacon, beat the timer\nfor a speed tip." },
-      { "SURVIVE THE TRIP", "Watch fuel + damage.\nStop in any city to\nrefuel and repair." },
-      { "COLLECT AMERICA", "122 cities, landmarks,\n★ MORE+ extras and a\ncoast-to-coast legend run." } };
+      { "DRIVE", "WASD / arrows or touch pedals. Space = drift, Shift = turbo boost." },
+      { "EARN & UPGRADE", "Fares pay for garage cars — cruiser, limo, sports car, RV, monster truck." },
+      { "SURVIVE THE TRIP", "Fuel, crash damage, weather and flat tires. Gas stations fix everything." },
+      { "COLLECT AMERICA", "Welcome signs + a checklist for every state, postcards at landmarks, career ranks to Coast-to-Coast Legend." } };
     for (int i = 0; i < 4; i++) {
       var box = Plate(startRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                      new Vector2(-438 + i * 292, -332), new Vector2(276, 108));
+                      new Vector2(-438 + i * 292, -372), new Vector2(276, 118));
       MakeText(box.transform, how[i, 0], new Vector2(0, 1), new Vector2(0, 1),
                new Vector2(14, -8), new Vector2(250, 24), TextAnchor.UpperLeft, 17, Color.white);
       MakeText(box.transform, how[i, 1], new Vector2(0, 1), new Vector2(0, 1),
-               new Vector2(14, -36), new Vector2(250, 68), TextAnchor.UpperLeft, 16,
+               new Vector2(14, -36), new Vector2(250, 78), TextAnchor.UpperLeft, 16,
                new Color(0.725f, 0.796f, 0.867f, 1f));
     }
-    // MODES (structure inspired by the reference game Max showed;
-    // Max's own modes/branding): free roam / taxi fares / coast run
-    MakeClickButtonC(startRoot.transform, "🚕 TAXI FARES",
-                    new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-320, 96),
-                    new Vector2(300, 78), 28, GoldCol, InkText,
+    MakeClickButtonC(startRoot.transform, "START DRIVING",
+                    new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 120),
+                    new Vector2(420, 84), 30, GoldCol, InkText,
                     () => StartDrivingMode(0));
-    MakeClickButton(startRoot.transform, "🛣 FREE ROAM",
-                    new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 96),
-                    new Vector2(300, 78), 28,
-                    new Color(0.10f, 0.35f, 0.55f, 0.95f),
-                    () => StartDrivingMode(1));
-    MakeClickButton(startRoot.transform, "🌎 COAST TO COAST",
-                    new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(320, 96),
-                    new Vector2(300, 78), 26,
-                    new Color(0.12f, 0.45f, 0.28f, 0.95f),
-                    () => StartDrivingMode(2));
-    MakeClickButton(startRoot.transform, "📦 DELIVERIES (pay x1.5)",
-                    new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 186),
-                    new Vector2(380, 62), 24,
-                    new Color(0.45f, 0.25f, 0.55f, 0.95f),
-                    () => StartDrivingMode(3));
     MakeText(startRoot.transform,
-             "A modeled-cab road trip by Max Tempelman • @max_111403 • Start: Times Square, NYC\nReal streets, cities + interstates (c) OpenStreetMap contributors (ODbL) • Elevation: Terrarium DEM\nH = horn • C = camera • M = map",
-             new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 48),
-             new Vector2(1000, 30), TextAnchor.MiddleCenter, 18,
+             "A modeled-cab road trip by Max Tempelman • @max_111403 • Start: New York City",
+             new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 72),
+             new Vector2(1100, 30), TextAnchor.MiddleCenter, 18,
+             new Color(0.561f, 0.651f, 0.741f, 1f));
+    MakeText(startRoot.transform,
+             "Real streets, cities + interstates © OpenStreetMap contributors (ODbL) • Elevation: Terrarium DEM • Models/sounds CC0",
+             new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 40),
+             new Vector2(1100, 28), TextAnchor.MiddleCenter, 16,
              new Color(0.561f, 0.651f, 0.741f, 1f));
 
     // ============ pause overlay (Sites #pause-overlay: PIT STOP) ============
@@ -4886,7 +4900,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                 Mathf.RoundToInt(fareMiles) + " mi — beat the clock");
     } else {
       if (offerPending && offerPanel) offerPanel.SetActive(true);
-      ShowToast("New fare in " + CityData.Cities[fareFrom].n + "!");
+      ShowToast("WELCOME TO AMERICA", "Your first fare is waiting — accept it below"); // Sites exact
     }
   }
 
@@ -4902,8 +4916,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     paused = !paused;
     Time.timeScale = paused ? 0f : 1f;
     if (engineSrc) { if (paused) engineSrc.Pause(); else engineSrc.UnPause(); }
-    if (pauseStats) pauseStats.text = "$" + cash + "  •  " + trips +
-      " trips  •  " + CareerRank() + "  •  " + ClockText();
+    if (pauseStats) pauseStats.text = "Cash $" + cash + " • " + trips +
+      " fares • " + CareerRank(); // Sites pause-stats
     if (pauseOverlay) pauseOverlay.SetActive(paused);
   }
 
@@ -4985,7 +4999,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     }
     if (fareTo == fareFrom) fareTo = (fareFrom + 1) % CityData.Cities.Length;
     fareMiles = CityData.MilesBetween(cityGroupPos[fareFrom], cityGroupPos[fareTo]);
-    farePay = Mathf.RoundToInt((25f + fareMiles * 2.2f) * (gameMode == 3 ? 1.5f : 1f) * (RushHour() ? 1.5f : 1f)); // next29 rush surge x1.5, deliveries x1.5
+    farePay = Mathf.RoundToInt((14f + fareMiles * 0.16f) * (gameMode == 3 ? 1.5f : 1f) * (RushHour() ? 1.5f : 1f)); // Sites fare=14+miles*0.16
     // par time at a 55 MPH average, in real seconds (55 game-miles
     // per game-hour = 55 miles per real minute)
     farePar = fareMiles / 55f * 60f + 20f;
@@ -4995,9 +5009,12 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     if (offerRoute) {
       offerRoute.text = CityData.Cities[fareFrom].n + ", " + CityData.Cities[fareFrom].s +
         "  →  " + CityData.Cities[fareTo].n + ", " + CityData.Cities[fareTo].s;
-      int etaMin = Mathf.RoundToInt(fareMiles);
-      offerMeta.text = Mathf.RoundToInt(fareMiles) + " mi  •  ETA " +
-        (etaMin / 60) + "h " + (etaMin % 60).ToString("00") + "m  •  pays $" + farePay;
+      string[] paxNames = { "Maria G.","Jake P.","Priya S.","Tom W.","Aisha K.","Diego R.","Emily C.","Marcus B.","Sofia L.","Kenji T.","Grace H.","Omar F.","Lily Z.","Noah D.","Ruby M.","Sam O.","Ines V.","Cole B.","Nina A.","Hugo P." }; // Sites NAMES
+      if (offerKindText) offerKindText.text = "NEW FARE — " +
+        paxNames[Random.Range(0, paxNames.Length)].ToUpper();
+      offerMeta.text = "Fare $" + farePay + " + tip for a fast run • " +
+        Mathf.RoundToInt(fareMiles) + " real miles • passenger waits in " +
+        CityData.Cities[fareFrom].n; // Sites offer-meta exact
     }
     if (started && offerPanel) offerPanel.SetActive(true);
   }
@@ -5154,10 +5171,14 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       new Color(0.14f, 0.16f, 0.26f), new Color(0.46f, 0.50f, 0.42f), daylight);
     RenderSettings.ambientGroundColor = Color.Lerp(
       new Color(0.10f, 0.10f, 0.14f), new Color(0.30f, 0.28f, 0.20f), daylight);
-    var sky = Color.Lerp(new Color(0.35f, 0.48f, 0.72f),
-                         new Color(0.62f, 0.80f, 0.99f), daylight); // horizon haze
+    // Sites exact sky: day #8fc3e8 night #0a1226 dusk #e8935c,
+    // fog day #9cc4e2 (updateSky lerp)
+    var sky = Color.Lerp(new Color(0.039f, 0.071f, 0.149f),
+                         new Color(0.561f, 0.765f, 0.910f), daylight);
     if (gameCam) gameCam.backgroundColor = sky;
-    RenderSettings.fogColor = sky;
+    RenderSettings.fogColor = Color.Lerp(
+      new Color(0.039f, 0.071f, 0.149f),
+      new Color(0.612f, 0.769f, 0.886f), daylight);
     if (taxi.headlight) taxi.headlight.intensity = daylight < 0.45f ? 2.4f : 0f;
 
     // distance-cull city/highway/prop detail for WebGL perf; fog
@@ -5177,7 +5198,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         bool roadChunk = cullGroups[i] &&
           (cullGroups[i].name.Contains("Highway") ||
            cullGroups[i].name.Contains("Avenue")); // next28
-        float cr = roadChunk ? 9000f
+        float cr = roadChunk ? 1000000f // next30 roads never culled (green void)
           : Mathf.Min(cullRadii[i], 4200f); // next18 cull cap
         bool show = (tp - cullCenters[i]).sqrMagnitude < cr * cr;
         if (cullGroups[i] && cullGroups[i].activeSelf != show)
