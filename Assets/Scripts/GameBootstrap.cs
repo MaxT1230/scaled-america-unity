@@ -8,6 +8,13 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next39 CONTROLS/CARS/SIGNS/GLITCH: bigger multi-touch
+// pedals (pointer-id tracked, slide on/off, no stuck gas),
+// smoother throttle/steer/brake, detailed car_detail+wheel
+// models, signs ONLY roadside/gantry (SignClear >=34u from
+// every deck centerline; near-city lights were at 19u IN
+// the deck), polygon-offset markings, hysteresis culling,
+// dt clamp (no frame-spike jumps/flicker/pop-in).
 // kept tokens: next24 floating signs
 // next23 denser interstate
 // deck clear of terrain/water
@@ -576,6 +583,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                                       : new Color(0.11f,0.11f,0.11f));
       if (am36.HasProperty("_Cull")) am36.SetFloat("_Cull", 0f);
       if (am36.HasProperty("_Glossiness")) am36.SetFloat("_Glossiness", 0f);
+      am36.SetFloat("_OffsetFactor", 1f); // next39 anti z-fight
+      am36.SetFloat("_OffsetUnits", 1f);
       return am36;
     }
     if (key == "sidewalk") return Mat(new Color(0.72f,0.71f,0.67f));
@@ -612,8 +621,14 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     if (key == "rock") return Mat(new Color(0.46f,0.42f,0.40f));
     if (key == "dirt") return Mat(new Color(0.48f,0.34f,0.20f));
     if (key == "snow") return Mat(new Color(0.95f,0.97f,1.0f));
-    if (key == "lane") return Mat(new Color(0.94f,0.94f,0.92f), true);
-    if (key == "lance") return Mat(new Color(0.95f,0.76f,0.22f), true);
+    if (key == "lane" || key == "lance") {
+      var lm39 = Mat(key == "lane"
+        ? new Color(0.94f,0.94f,0.92f)
+        : new Color(0.95f,0.76f,0.22f), true);
+      lm39.SetFloat("_OffsetFactor", -2f); // next39 markings win depth
+      lm39.SetFloat("_OffsetUnits", -2f);
+      return lm39;
+    }
     if (key == "paint") return Mat(paint, false, 1);      // glossy car paint
     if (key == "wall") return Mat(paint);
     if (key == "window") return windowMat;
@@ -933,6 +948,20 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
              DistToLinesExcept(roadLines, p, own) > 62f;
     return DistToLinesExcept(roadLines, p, null) > 62f &&
            DistToLinesExcept(connectorLines, p, own) > 48f;
+  }
+  // next39 SIGNS NEVER IN ROAD: a sign/light pole must sit at
+  // least 34u from EVERY highway centerline (deck half-width
+  // 28.5 + guardrail 29.5 + margin), clear of grid streets and
+  // connectors. Gantry boards overhead are the only exception
+  // (their poles pass this check at +-35u).
+  bool SignClear(Vector3 p, List<Vector3> own = null) {
+    if (DistToLinesExcept(roadLines, p, own) < 34f) return false;
+    if (own != null && DistToLinesExcept(
+        new List<List<Vector3>> { own }, p, null) < 34f)
+      return false;
+    if (DistToConnectors(p) < 20f) return false;
+    if (!ClearOfGridStreets(p, 15f)) return false;
+    return true;
   }
   // Distance to the nearest REAL street ribbon edge in a real city
   // (negative = on the street). Used for placement validation:
@@ -2151,23 +2180,29 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     foreach (int ix in new[] { -60, 0, 60 })
       foreach (int iz in new[] { -60, 0, 60 }) {
         Vector3 lp = p + new Vector3(ix + 13.8f, 0.41f, iz + 13.8f);
-        SpawnModel(cityT, "streetlight", lp, Vector3.one * 1.15f,
-                   -90f, Color.white, false);
-        AddSolidCircle(lp, 0.24f, 8f);
+        if (DistToRoads(lp) > 36f) { // next39 not in diagonal highway
+          SpawnModel(cityT, "streetlight", lp, Vector3.one * 1.15f,
+                     -90f, Color.white, false);
+          AddSolidCircle(lp, 0.24f, 8f);
+        }
         if (big || mid) {
           Vector3 tp = p + new Vector3(ix - 13.8f, 0.26f, iz - 13.8f);
-          SpawnModel(cityT, "traffic_light", tp,
-                     Vector3.one * 0.92f, 0f, Color.white, false);
-          AddSolidCircle(tp, 0.30f, 8f);
+          if (DistToRoads(tp) > 36f) { // next39 sign never in road
+            SpawnModel(cityT, "traffic_light", tp,
+                       Vector3.one * 0.92f, 0f, Color.white, false);
+            AddSolidCircle(tp, 0.30f, 8f);
+          }
         }
       }
     if (big || mid) {
-      var nameBlade = SpawnModel(cityT, "street_name_sign",
-        p + new Vector3(13.8f, 0.26f, -13.8f), Vector3.one * 0.9f,
-        0f, Color.white, false);
+      if (DistToRoads(p + new Vector3(13.8f, 0f, -13.8f)) > 36f)
+        SpawnModel(cityT, "street_name_sign", // next39 roadside only
+          p + new Vector3(13.8f, 0.26f, -13.8f), Vector3.one * 0.9f,
+          0f, Color.white, false);
       Vector3 fp = p + new Vector3(-16.2f, 0.26f, 16.2f); // lot gap
-      SpawnModel(cityT, "flag", fp, Vector3.one * 1.25f, 30f,
-                 Color.white, false);
+      if (DistToRoads(fp) > 36f)
+        SpawnModel(cityT, "flag", fp, Vector3.one * 1.25f, 30f,
+                   Color.white, false);
     }
     BuildWelcomeSign(cityT, c, p);
     if (big || mid) {
@@ -2189,11 +2224,10 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
             AddSolidCircle(tp, 0.30f, 8f);
           }
         }
-      var nameBlade = SpawnModel(cityT, "street_name_sign",
-        p + new Vector3(13.5f, 0.26f, 13.5f), Vector3.one * 0.9f,
-        0f, Color.white, false);
-      if (nameBlade && ClearOfRoads(p + new Vector3(13.5f, 0f, 13.5f), 1.5f)) {
-      }
+      if (ClearOfRoads(p + new Vector3(13.5f, 0f, 13.5f), 1.5f))
+        SpawnModel(cityT, "street_name_sign", // next39 check BEFORE spawn
+          p + new Vector3(13.5f, 0.26f, 13.5f), Vector3.one * 0.9f,
+          0f, Color.white, false);
       Vector3 fp = p + new Vector3(-16.2f, 0.26f, 16.2f); // lot gap
       if (ClearOfRoads(fp, 3f))
         SpawnModel(cityT, "flag", fp,
@@ -2376,8 +2410,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (!InsideDowntown(mid, 60f) &&
             (drawn <= 2 || i >= chunks - 2 || i % 2 == 0)) { // next21 highways better: shields every ~480u
           foreach (int sgn in new[] { 1, -1 }) {
-            Vector3 sp = mid + side * sgn * 34f; // next26 sp.y = mid.y;
-            if (DistToLinesExcept(roadLines, sp, line) < 36f) continue; // next35 not in other deck
+            Vector3 sp = mid + side * sgn * 36.5f; // next39 roadside only
+            if (!SignClear(sp, line)) continue; // next39 never in road
             var shield = SpawnModel(chunk.transform, "shield", sp,
               Vector3.one * 2.7f, ang + (sgn > 0 ? 180f : 0f),
               Color.white, false);
@@ -2392,10 +2426,10 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
           // was 0.72 scale = poles at 13.7 in the shoulder with
           // solids at 14.5 = invisible wall in the lane edge)
           var gantry = SpawnModel(chunk.transform, "sign_gantry", mid,
-            new Vector3(1.65f, 0.85f, 0.85f), ang + 180f, // next26 big gantry
+            new Vector3(1.85f, 0.85f, 0.85f), ang + 180f, // next39 poles +-35.15 roadside
             Color.white, false);
           if (gantry) foreach (int sgn in new[] { 1, -1 })
-            AddSolidCircle(mid + side * sgn * 31.35f, 0.5f, 9f); // next26 gantry pole visual
+            AddSolidCircle(mid + side * sgn * 35.15f, 0.5f, 9f); // next39 gantry pole visual
           if (gantry) {
             float miB = Vector3.Distance(mid, b) / 34f;
             SignTextBoth(gantry.transform, r.hw.Split('·')[0] + "  " +
@@ -2413,8 +2447,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         // limit signs on both shoulders, readable, poles solid
         if (!InsideDowntown(mid, 80f) && i % 4 == 0) {
           foreach (int sgn in new[] { 1, -1 }) {
-            Vector3 ep = mid + side * sgn * 33.5f; // next26 ep.y = mid.y;
-            if (DistToLinesExcept(roadLines, ep, line) < 36f) continue; // next35
+            Vector3 ep = mid + side * sgn * 36f; // next39 roadside only
+            if (!SignClear(ep, line)) continue; // next39 never in road
             var es = SpawnModel(chunk.transform, "roadsign", ep,
               Vector3.one * 1.7f, ang + (sgn > 0 ? 180f : 0f),
               Color.white, false);
@@ -2429,8 +2463,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         }
         if (!InsideDowntown(mid, 80f) && i % 4 == 1) {
           foreach (int sgn in new[] { 1, -1 }) {
-            Vector3 sp2 = mid + side * sgn * 32.5f; // next26 sp2.y = mid.y;
-            if (DistToLinesExcept(roadLines, sp2, line) < 36f) continue; // next35
+            Vector3 sp2 = mid + side * sgn * 35.5f; // next39 roadside only
+            if (!SignClear(sp2, line)) continue; // next39 never in road
             var ss = SpawnModel(chunk.transform, "roadsign", sp2,
               Vector3.one * 1.15f, ang + (sgn > 0 ? 180f : 0f),
               Color.white, false);
@@ -2445,8 +2479,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         // outside downtown (was only near cities)
         if (!InsideDowntown(mid, 40f) && i % 2 == 0) {
           foreach (int sgn in new[] { 1, -1 }) {
-            Vector3 lp35 = mid + side * sgn * 31.5f;
-            if (DistToLinesExcept(roadLines, lp35, line) < 36f) continue; // next35
+            Vector3 lp35 = mid + side * sgn * 34.5f; // next39 roadside
+            if (!SignClear(lp35, line)) continue; // next39 never in road
             SpawnModel(chunk.transform, "streetlight",
               lp35, Vector3.one * 1.6f, // next26
               ang + (sgn > 0 ? -90f : 90f), Color.white, false);
@@ -2501,13 +2535,10 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
               Random.Range(0f, 360f), Color.white, false);
           }
         }
-        if (!InsideDowntown(mid, 40f) &&
-            (drawn <= 3 || i >= chunks - 2)) {  // streetlights near cities
-          foreach (int sgn in new[] { 1, -1 })
-            SpawnModel(chunk.transform, "streetlight",
-              mid + side * sgn * 19f, Vector3.one * 1.3f,
-              ang + (sgn > 0 ? -90f : 90f), Color.white, false);
-        }
+        // next39 REMOVED near-city streetlights at side*19f:
+        // 19u is INSIDE the 28.5u deck -- random poles/signs in
+        // the middle of the road (Max). Edge lights at 34.5u
+        // above cover this stretch, SignClear-validated.
         RegisterCull(chunk, mid, 8400f);
       }
       // next32 JUST SITES CODE: connector avenues deleted.
@@ -2667,7 +2698,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
             AddSolidCircle(center + fwd * tz * lenScale +
                            side * sgn * 9.0f, 1.7f, 46f);
       // name sign at the Manhattan-side approach, both faces
-      Vector3 signPos = center - fwd * (halfLen + 14f) + side * 13f;
+      Vector3 signPos = center - fwd * (halfLen + 14f) + side * 36f; // next39 roadside
       var sign = SpawnModel(world, "roadsign", signPos,
                             Vector3.one * 1.7f, yaw + 180f,
                             Color.white, false);
@@ -3284,34 +3315,46 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     // once, two fingers on one pedal), slide-on steering via
     // PointerEnter while a touch is down, press visual feedback,
     // and every exit/up path clears -- no stuck buttons.
-    int pointers = 0;
+    // next39: track pointer IDs, not a count -- sliding one
+    // finger off GAS no longer kills the other finger, sliding
+    // onto a pedal presses it, no stuck/cancelled multi-touch.
+    var pointerIds = new System.Collections.Generic.HashSet<int>();
     Color baseCol = bg;
     System.Action refresh = () => {
-      onHold(pointers > 0);
-      img.color = pointers > 0
-        ? new Color(baseCol.r + 0.25f, baseCol.g + 0.25f,
-                    baseCol.b + 0.25f, 0.92f) : baseCol;
+      onHold(pointerIds.Count > 0);
+      img.color = pointerIds.Count > 0
+        ? new Color(baseCol.r + 0.30f, baseCol.g + 0.30f,
+                    baseCol.b + 0.30f, 0.95f) : baseCol;
+      rt.localScale = pointerIds.Count > 0
+        ? new Vector3(1.04f, 1.04f, 1f) : Vector3.one;
     };
     var trigger = g.AddComponent<EventTrigger>();
     var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-    down.callback.AddListener(_ => { pointers++; refresh(); });
+    down.callback.AddListener(e => {
+      var pe = (UnityEngine.EventSystems.PointerEventData)e;
+      pointerIds.Add(pe.pointerId); refresh();
+    });
     trigger.triggers.Add(down);
     var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
     enter.callback.AddListener(e => {
       var pe = (UnityEngine.EventSystems.PointerEventData)e;
       if (pe.pointerId < 0 && Input.touchCount == 0) return;
       if (Input.touchCount > 0 || Input.GetMouseButton(0)) {
-        pointers = Mathf.Max(pointers, 1); refresh();
+        pointerIds.Add(pe.pointerId); refresh();
       }
     });
     trigger.triggers.Add(enter);
     var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
-    up.callback.AddListener(_ => {
-      pointers = Mathf.Max(0, pointers - 1); refresh();
+    up.callback.AddListener(e => {
+      var pe = (UnityEngine.EventSystems.PointerEventData)e;
+      pointerIds.Remove(pe.pointerId); refresh();
     });
     trigger.triggers.Add(up);
     var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-    exit.callback.AddListener(_ => { pointers = 0; refresh(); });
+    exit.callback.AddListener(e => {
+      var pe = (UnityEngine.EventSystems.PointerEventData)e;
+      pointerIds.Remove(pe.pointerId); refresh();
+    });
     trigger.triggers.Add(exit);
   }
 
@@ -4034,20 +4077,21 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     var pedalCol = new Color(0.031f, 0.071f, 0.133f, 0.66f);
     var gasCol = new Color(0.078f, 0.275f, 0.118f, 0.60f);
     var brakeCol = new Color(0.314f, 0.086f, 0.071f, 0.60f);
-    MakeHoldButton(hudRoot.transform, "<", false, new Vector2(14, 14),
-                   new Vector2(172, 172), steerCol, v => taxi.leftHeld = v);
-    MakeHoldButton(hudRoot.transform, ">", false, new Vector2(198, 14),
-                   new Vector2(172, 172), steerCol, v => taxi.rightHeld = v);
-    MakeHoldButton(hudRoot.transform, "DRIFT", true, new Vector2(-552, 14),
-                   new Vector2(142, 142), pedalCol, v => taxi.driftHeld = v);
-    MakeHoldButton(hudRoot.transform, "TURBO", true, new Vector2(-396, 14),
-                   new Vector2(142, 142), pedalCol,
+    // next39 BIGGER tap targets (was 172 steer / 176x216 gas)
+    MakeHoldButton(hudRoot.transform, "<", false, new Vector2(12, 12),
+                   new Vector2(188, 188), steerCol, v => taxi.leftHeld = v);
+    MakeHoldButton(hudRoot.transform, ">", false, new Vector2(212, 12),
+                   new Vector2(188, 188), steerCol, v => taxi.rightHeld = v);
+    MakeHoldButton(hudRoot.transform, "DRIFT", true, new Vector2(-562, 12),
+                   new Vector2(154, 154), pedalCol, v => taxi.driftHeld = v);
+    MakeHoldButton(hudRoot.transform, "TURBO", true, new Vector2(-394, 12),
+                   new Vector2(154, 154), pedalCol,
                    v => taxi.turboHeld = v);
-    MakeHoldButton(hudRoot.transform, "BRAKE", true, new Vector2(-240, 14),
-                   new Vector2(150, 176), brakeCol,
+    MakeHoldButton(hudRoot.transform, "BRAKE", true, new Vector2(-216, 12),
+                   new Vector2(164, 192), brakeCol,
                    v => taxi.brakeHeld = v);
-    MakeHoldButton(hudRoot.transform, "GAS", true, new Vector2(-14, 14),
-                   new Vector2(176, 216), gasCol,
+    MakeHoldButton(hudRoot.transform, "GAS", true, new Vector2(-12, 12),
+                   new Vector2(190, 232), gasCol,
                    v => taxi.gasHeld = v);
     hudRoot.SetActive(false);
 
@@ -4649,7 +4693,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
            cullGroups[i].name.Contains("Avenue")); // next28
         float cr = roadChunk ? 1000000f // next30 roads never culled (green void)
           : Mathf.Min(cullRadii[i], 4200f); // next18 cull cap
-        bool show = (tp - cullCenters[i]).sqrMagnitude < cr * cr;
+        // next39 hysteresis: hide 12% farther than show, so
+        // groups at the boundary never flicker/pop in-out
+        float crH = cullGroups[i] && cullGroups[i].activeSelf
+          ? cr * 1.12f : cr;
+        bool show = (tp - cullCenters[i]).sqrMagnitude < crH * crH;
         if (cullGroups[i] && cullGroups[i].activeSelf != show)
           cullGroups[i].SetActive(show);
       }
@@ -4661,13 +4709,15 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
           PlaceAvenueTraffic(ac);
       foreach (var pc in parkedCars) {
         if (!pc) continue;
+        float pcR = pc.activeSelf ? 3000f : 2700f; // next39 hysteresis
         bool showPc = (pc.transform.position - tp).sqrMagnitude <
-                      2700f * 2700f;
+                      pcR * pcR;
         if (pc.activeSelf != showPc) pc.SetActive(showPc);
       }
       foreach (var pd in peds) {
         if (!pd) continue;
-        bool showPd = (pd.position - tp).sqrMagnitude < 1600f * 1600f;
+        float pdR = pd.gameObject.activeSelf ? 1800f : 1600f;
+        bool showPd = (pd.position - tp).sqrMagnitude < pdR * pdR;
         if (pd.gameObject.activeSelf != showPd)
           pd.gameObject.SetActive(showPd);
       }

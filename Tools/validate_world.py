@@ -589,7 +589,7 @@ def main():
     for token in ("road_joint", "next32 JUST SITES CODE",
                   "next32 JUST SITES CODE",
                   "road decks FIRST", "next26 ZERO INVISIBLE WALLS",
-                  "slide along the wall", "31.35f"):
+                  "slide along the wall", "35.15f"):
         if token not in gb:
             fails.append(f"next15 missing {token}")
     for token in ("ANTI-DEADLOCK", "laneShift", "yieldT",
@@ -1080,6 +1080,29 @@ def main():
         if bad in gb:
             fails.append(f"next38 clutter still present {bad}")
     print("next38: clean signs/HUD/colors/setbacks/density/overlap")
+    # --- next39: controls/cars/signs/glitch ---
+    _tc = open(os.path.join(ROOT, "Assets", "Scripts",
+                            "TaxiController.cs")).read()
+    for token in ("next39 CONTROLS/CARS/SIGNS/GLITCH", "SignClear",
+                  "36.5f", "35.15f", "pointerIds",
+                  "new Vector2(188, 188)", "new Vector2(190, 232)",
+                  "_OffsetFactor", "cr * 1.12f",
+                  "DistToRoads(lp) > 36f"):
+        if token not in gb:
+            fails.append(f"next39 missing {token}")
+    for bad in ("side * sgn * 19f", "side * sgn * 31.5f",
+                "side * sgn * 32.5f", "pointers = 0; refresh"):
+        if bad in gb:
+            fails.append(f"next39 sign/control bug still present {bad}")
+    for token in ("next39 dt clamp", "9.5f : 11f", "MphToUps(38f)"):
+        if token not in _tc:
+            fails.append(f"next39 taxi missing {token}")
+    _mm = open(os.path.join(ROOT, "Tools", "make_models.py")).read()
+    for token in ("next39 better cars", "brakedisc", "DRL strip"):
+        if token not in _mm:
+            fails.append(f"next39 model missing {token}")
+    print("next39: big multi-touch controls, detailed cars, "
+          "signs roadside-only SignClear, anti-glitch")
     print("next36: neutral double-sided asphalt, deck lift, TAXI rear")
     print("next37: TAXI screen-order validator (OBJ double negation)")
     print(f"next24: deferred far build, mesh compression on "

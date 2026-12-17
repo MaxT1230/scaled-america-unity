@@ -69,7 +69,7 @@ public class TaxiController : MonoBehaviour {
   }
 
   void Update() {
-    float dt = Time.deltaTime;
+    float dt = Mathf.Min(Time.deltaTime, 0.05f); // next39 dt clamp: no frame-spike jump
     if (bumpCooldown > 0f) bumpCooldown -= dt;
     float gas = 0f, steerIn = 0f;
     bool handbrake = false;
@@ -95,10 +95,10 @@ public class TaxiController : MonoBehaviour {
     }
     // smooth throttle: ramp in/out instead of digital steps
     throttle = Mathf.MoveTowards(throttle, gas,
-      (gas != 0f ? 5.5f : 7f) * dt);
+      (gas != 0f ? 7f : 9f) * dt); // next39 responsive pedals
     gas = throttle;
     // steering rack: quick to apply, self-centers when released
-    float steerRate = steerIn != 0f ? 7.5f : 9.5f;
+    float steerRate = steerIn != 0f ? 9.5f : 11f; // next39 quick rack
     steerVis = Mathf.MoveTowards(steerVis, steerIn, steerRate * dt);
     float steer = steerVis;
     bool turbo = canDrive && boostOn;
@@ -120,7 +120,7 @@ public class TaxiController : MonoBehaviour {
 
     if (handbrake) {
       // handbrake: shed forward speed, keep sliding (drift)
-      float shed = CityData.MphToUps(16f) * dt;
+      float shed = CityData.MphToUps(19f) * dt; // next39 drift bite
       vel -= fwd * Mathf.Clamp(speed, -shed, shed);
     } else if (gas > 0f) {
       // acceleration curve: strong launch, tapers near top speed.
@@ -137,7 +137,7 @@ public class TaxiController : MonoBehaviour {
     } else if (gas < 0f) {
       // brake hard while rolling forward, then reverse slowly (max 14 MPH)
       if (speed > CityData.MphToUps(1f))
-        vel -= fwd * CityData.MphToUps(34f) * dt; // firm brakes
+        vel -= fwd * CityData.MphToUps(38f) * dt; // next39 firm brakes
       else if (speed > -CityData.MphToUps(14f))
         vel -= fwd * CityData.MphToUps(9f) * dt;
     } else {
@@ -154,7 +154,7 @@ public class TaxiController : MonoBehaviour {
     speed = Vector3.Dot(vel, fwd);
     float mphAbs = Mathf.Abs(CityData.UpsToMph(speed));
     if (mphAbs > 0.5f && steer != 0f) {
-      float turnRate = Mathf.Lerp(82f, 30f, Mathf.Clamp01(mphAbs / 75f));
+      float turnRate = Mathf.Lerp(88f, 34f, Mathf.Clamp01(mphAbs / 75f)); // next39
       if (handbrake) turnRate *= 1.75f;
       // low-speed steering authority: a wedged taxi must be able
       // to turn out (was gripIn=0 at 0 MPH = stuck forever)
@@ -178,7 +178,7 @@ public class TaxiController : MonoBehaviour {
     // grip: kill sideways velocity. Normal grip is high (planted),
     // handbrake grip is low (drift), offroad is loose.
     Vector3 lateral = vel - fwd * Vector3.Dot(vel, fwd);
-    float grip = (handbrake ? 1.1f : (offroad ? 3.2f : 7.5f)) * gripMul;
+    float grip = (handbrake ? 1.1f : (offroad ? 3.2f : 8.5f)) * gripMul; // next39 planted
     vel -= lateral * (1f - Mathf.Exp(-grip * dt));
 
     // hard caps (forward cap keeps turbo/offroad honest; total cap

@@ -474,16 +474,23 @@ def make_wheel():
     tire=m.part("tire","tire")
     # diameter 1.06, width 0.58: reads as a round tire from the
     # rear chase view, not a pillar. Code sets center height 0.53.
+    # next39 better cars: finer tire, brake disc, twin-5 spokes
     tire.lathe_x([(-0.20,0.26),(-0.25,0.40),(-0.22,0.50),(-0.10,0.53),
-                  (0.10,0.53),(0.22,0.50),(0.25,0.40),(0.20,0.26)],seg=28)
+                  (0.10,0.53),(0.22,0.50),(0.25,0.40),(0.20,0.26)],seg=36)
+    disc=m.part("brakedisc","steel")
+    disc.lathe_x([(-0.10,0.05),(-0.10,0.24),(0.10,0.24),(0.10,0.05)],seg=24)
     hub=m.part("hub","hub")
     hub.lathe_x([(-0.27,0.03),(-0.27,0.25),(-0.16,0.30),(0.16,0.30),
-                 (0.27,0.25),(0.27,0.03)],seg=20)
+                 (0.27,0.25),(0.27,0.03)],seg=24)
     for sx in (-1,1):
         for i in range(5):
             a=2*math.pi*i/5
-            hub.tube((sx*0.27,0,0),
-                     (sx*0.27,0.25*math.cos(a),0.25*math.sin(a)),0.05,seg=8)
+            for da in (-0.16,0.16):  # twin spokes
+                hub.tube((sx*0.27,0.05*math.cos(a+da),0.05*math.sin(a+da)),
+                         (sx*0.27,0.26*math.cos(a+da*0.4),
+                          0.26*math.sin(a+da*0.4)),0.035,seg=6)
+            hub.cylinder(sx*0.28,0.09*math.cos(a),0.09*math.sin(a),
+                         0.028,0.028,0.05,seg=6,axis="x")  # lug nut
     wall=m.part("whitewall","whitewall")
     wall.lathe_x([(-0.265,0.32),(-0.265,0.42),(-0.24,0.455),
                   (0.24,0.455),(0.265,0.42),(0.265,0.32)],seg=28)
@@ -1307,6 +1314,24 @@ def make_car_detail():
     wht.box(0,0.58,-2.78,0.66,0.30,0.04)               # rear plate
     chr_.cylinder(0.72,0.28,-2.82,0.09,0.09,0.22,seg=8,axis="z")  # exhaust
     blk.cylinder(-0.55,1.78,-1.55,0.025,0.015,0.42,seg=6)         # antenna
+    # next39 better cars: DRL strips, fog lights, chrome window
+    # line, character crease, rear diffuser + spoiler lip, arch trim
+    for sx in (-1,1):
+        hl.box(sx*0.72,0.94,2.77,0.66,0.05,0.05)       # DRL strip
+        hl.cylinder(sx*0.82,0.45,2.78,0.09,0.09,0.05,seg=10,axis="z")
+        tl.box(sx*0.72,0.78,-2.77,0.66,0.05,0.05)      # tail light bar
+        chr_.box(sx*1.11,1.22,0,0.03,0.04,3.4)         # window chrome
+        chr_.box(sx*1.12,0.78,0,0.03,0.035,4.2)        # character line
+        for z in (1.65,-1.65):                          # wheel arch trim
+            for k in range(7):
+                a=math.pi*k/6
+                blk.box(sx*1.10,0.45+0.62*math.sin(a),
+                        z+0.62*math.cos(a),0.07,0.09,0.16)
+    blk.box(0,0.30,-2.78,1.7,0.22,0.08)                # rear diffuser
+    for i in range(5):
+        blk.box(-0.6+i*0.3,0.24,-2.84,0.06,0.18,0.10)  # diffuser fins
+    blk.box(0,1.06,-2.72,1.85,0.07,0.34)               # spoiler lip
+    chr_.box(0,0.98,2.80,0.5,0.05,0.04)                # grille badge bar
     return m
 
 def make_sea():
@@ -2443,7 +2468,8 @@ def main():
         "df_parking": make_df_parking, "df_tree": make_df_tree,
         "road_joint": make_road_joint, "ramp_wedge": make_ramp_wedge,
         **{n: (lambda n=n,w=w_,a=a,b=b,c=c,d=d: make_df_block(n,w,a,b,c,d)) for n,w_,a,b,c,d in DF_BLOCKS},
-        "roadsign": make_roadsign,
+        "roadsign": make_roadsign, "car_detail": make_car_detail,
+        "wheel": make_wheel,
     }
     if only:
         total = 0

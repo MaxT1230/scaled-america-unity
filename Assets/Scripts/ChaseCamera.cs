@@ -57,7 +57,8 @@ public class ChaseCamera : MonoBehaviour {
       want = Safe(want);
       look = Quaternion.LookRotation(target.position + target.forward * 15f + Vector3.up * 1.4f - want);
     }
-    float k = 1f - Mathf.Exp(-5.5f * Time.deltaTime);
+    float dt39 = Mathf.Min(Time.deltaTime, 0.05f); // next39 no spike
+    float k = 1f - Mathf.Exp(-5.5f * dt39);
     Vector3 next = Vector3.Lerp(transform.position, want, k);
     // never lerp THROUGH a building on the way to a clear spot:
     // resolve the in-between position against the solids too
@@ -71,12 +72,12 @@ public class ChaseCamera : MonoBehaviour {
       if (shakeT <= 0f) shakeAmt = 0f;
       transform.position = Safe(transform.position);
     }
-    transform.rotation = Quaternion.Slerp(transform.rotation, look, 1f - Mathf.Exp(-7f * Time.deltaTime));
+    transform.rotation = Quaternion.Slerp(transform.rotation, look, 1f - Mathf.Exp(-7f * dt39));
     if (cam) {
       if (!taxiCache) taxiCache = target.GetComponent<TaxiController>();
       var taxi = taxiCache; // next18: cached, no per-frame GetComponent
       float targetFov = 60f + (taxi ? Mathf.Clamp01(taxi.Mph / 98f) * 10f : 0f); // Sites fov 60
-      cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, Time.deltaTime * 2f);
+      cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, dt39 * 2f);
       cam.nearClipPlane = 0.15f; // next24 camera clipped building wall
     }
   }
