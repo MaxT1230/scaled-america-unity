@@ -8,6 +8,10 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next33 MEDIAN/WEDGED/TAXI: median collision matches visual
+// (exempt only inside stripped grid), avenue cars actually
+// routed on highways (were unrouted at origin = van wedge),
+// traffic anti-wedge, TAXI letters flipped both faces.
 // next31 REMOVE EVERYTHING non-Sites + exact Sites map/world bigger.
 // next30 EXACT SITES PORT: start/HUD/layout/colors/texts/
 // fare formula/sky/map/garage ported from Sites source
@@ -1452,9 +1456,15 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     // exemptions were too tight -- shallow merges are not in
     // mergeCrossings (parallel segments skipped) and the taxi
     // hit a barrier wall where avenue meets interstate.
-    bool barrierExempt = NearCrossing(pos, 95f) ||
-      DistToConnectors(pos) < 42f || DistToCities(pos) < 760f;
-    bool medianExempt = barrierExempt || NearCrossing(pos, 80f);
+    // next33 MEDIAN NOT DRIVABLE: barrier visuals are stripped
+    // only inside the city grid (InsideDowntown pad 30, radius
+    // ~202) and at crossings, but collision was exempt within
+    // 760u of any city -- the taxi could ride the grass median
+    // for hundreds of units where the barrier clearly renders.
+    // Exempt only where the visual is actually stripped.
+    bool barrierExempt = NearCrossing(pos, 70f) ||
+      DistToCities(pos) < 215f;
+    bool medianExempt = barrierExempt;
     for (int iter = 0; iter < 2; iter++) {
       for (int ci = -1; ci <= 1; ci += 2) {
         Vector3 center = pos + fwd * (ci * 1.65f);
@@ -2693,8 +2703,14 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       var car = BuildCar(cols[(i * 5 + 2) % cols.Length], false, i % 5);
       car.transform.SetParent(world);
       var tc = car.GetComponent<TrafficCar>();
-      tc.cruise = CityData.MphToUps(Random.Range(26f, 38f));
-      tc.loop = true; tc.shuttle = true; tc.cityY = 0.52f;
+      // next33 WEDGE ROOT CAUSE: these were loop/shuttle, but
+      // PlaceTraffic returns early for loop cars and there are
+      // no connector avenues (next32 Sites) -- all 18 sat
+      // unrouted at the world origin (NYC center) as a stopped
+      // wall of cars the taxi wedged behind at 0 MPH. They are
+      // plain highway traffic now: routed, respawned, moving.
+      tc.cruise = CityData.MphToUps(Random.Range(48f, 62f));
+      tc.loop = false; tc.shuttle = false; tc.cityY = 0.46f;
       tc.signalPhase = i * 1.3f;
       trafficPool.Add(tc); avenueCars.Add(tc);
       PlaceAvenueTraffic(tc);
@@ -4895,8 +4911,16 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                   if (d < fbD) { fbD = d; fbPt = q; }
                 }
               }
-            if (fbD < 1e17f && fbD > 24f)
+            if (fbD < 1e17f && fbD > 24f) {
+              // next33: aim at the right-hand lane, never the
+              // median centerline point
+              Vector3 toB = beaconPos - fbPt; toB.y = 0f;
+              if (toB.sqrMagnitude > 1f) {
+                toB.Normalize();
+                fbPt += new Vector3(toB.z, 0f, -toB.x) * 14.5f;
+              }
               aim = fbPt - taxi.transform.position;
+            }
             else if (fbD < 1e17f) {
               // next28: on asphalt already -- aim along the road
               // toward the beacon side, never straight off-road

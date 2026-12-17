@@ -176,9 +176,10 @@ public class TrafficCar : MonoBehaviour {
         placedOnce = false; speedNow = cruise * 0.6f;
       }
     } else blockedT = Mathf.Max(0f, blockedT - Time.deltaTime * 2f);
-    // next18 TAXI STUCK: pull toward curb when taxi is behind me,
-    // and if I am stopped near the taxi for >4s (signal/follow
-    // deadlock) clear ahead instead of wedging it at 0 MPH.
+    // next33 ANTI-WEDGE: taxi behind me = pull right AND keep
+    // rolling (never signal-stop with the taxi trapped behind);
+    // stopped near the taxi >2.2s clears ahead. Was 4s + signal
+    // stops wedged the taxi at 0 MPH behind a van (next32).
     if (player) {
       Vector3 tp2 = player.position - myPos; tp2.y = 0f;
       float pd = tp2.magnitude;
@@ -186,9 +187,9 @@ public class TrafficCar : MonoBehaviour {
           Vector3.Dot(tp2.normalized, fwd) < -0.55f &&
           Mathf.Abs(Vector3.Dot(tp2, right)) < 5.5f)
         wantShift = 3.6f;
-      if (speedNow < 1.5f && pd < 45f) {
+      if (speedNow < 1.5f && pd < 45f && yieldT <= 0f) {
         stuckT += Time.deltaTime;
-        if (stuckT > 4f) {
+        if (stuckT > 2.2f) {
           stuckT = 0f; yieldT = 3f;
           dist = Mathf.Clamp(dist + dir * 170f, 40f,
                              Mathf.Max(41f, total - 40f));
@@ -197,7 +198,8 @@ public class TrafficCar : MonoBehaviour {
       } else stuckT = 0f;
     }
     laneShift = Mathf.MoveTowards(laneShift, wantShift,
-                                  3.4f * Time.deltaTime);
+                                  (wantShift > 0f ? 5.5f : 3.4f) *
+                                  Time.deltaTime); // next33 pull right fast
     baseShift = Mathf.MoveTowards(baseShift, 0f, 1.6f * Time.deltaTime);
     // next17 JUNCTION YIELD: brake for cross traffic in front,
     // not only same-lane cars -- crossing cars stopped sideways
@@ -226,7 +228,16 @@ public class TrafficCar : MonoBehaviour {
         want = Mathf.Min(want, cruise * Mathf.Clamp01((bend - 0.2f) / 0.72f) + 3f);
     }
     // city signals: stop at the next junction on red (14s cycle)
-    if (loop && !shuttle || shuttle) {
+    // next33: never signal-stop with the taxi right behind me
+    bool taxiBehind = false;
+    if (player) {
+      Vector3 tb = player.position - myPos; tb.y = 0f;
+      taxiBehind = tb.magnitude < 30f && tb.magnitude > 0.1f &&
+        Vector3.Dot(tb.normalized, fwd) < -0.55f &&
+        Mathf.Abs(Vector3.Dot(tb, right)) < 6f;
+      if (taxiBehind) want = Mathf.Max(want, cruise * 0.55f);
+    }
+    if ((loop && !shuttle || shuttle) && !taxiBehind) {
       float cyc = (Time.time + signalPhase) % 14f;
       if (cyc > 9.5f && yieldT <= 0f) {
         // distance to next route vertex (junction) ahead: stop

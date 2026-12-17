@@ -537,7 +537,7 @@ def main():
     if "LOAD HANG FIX" not in gb:
         fails.append("line-bounds load fix missing")
     # --- next14: no invisible walls / connect-all / minimap ---
-    for token in ("BuildCrossings", "NearCrossing(pos, 95f)",
+    for token in ("BuildCrossings", "NearCrossing(pos, 70f)",
                   "barrierExempt", "TRUE circle",
                   "post solids only",
                   "PoolLocalLine", "routeAimPos", "mapNorth",
@@ -575,8 +575,8 @@ def main():
     # drivable corridor spawn -> avenue -> interstate: barrier
     # exemption must cover the merge (connector proximity) and
     # city grid, per the constants in ResolveTaxiCollision
-    for token in ("DistToConnectors(pos) < 42f",
-                  "DistToCities(pos) < 760f"):
+    for token in ("NearCrossing(pos, 70f)",
+                  "DistToCities(pos) < 215f"):
         if token not in gb:
             fails.append(f"corridor exemption missing {token}")
     print("corridor spawn->avenue->interstate: barrier-exempt "
@@ -701,7 +701,7 @@ def main():
                   "next32 JUST SITES CODE",
                   "next32 JUST SITES CODE",
                   "next22 invisible wall around highway junction",
-                  "NearCrossing(pos, 95f)"):
+                  "NearCrossing(pos, 70f)"):
         if token not in gb:
             fails.append(f"next22 missing {token}")
     if "0.16f,0.62f,0.16f" in gb:
@@ -809,8 +809,8 @@ def main():
     _tx = [v[0] for v in _rear_top]
     print(f"next28 TAXI rear top verts x {min(_tx):.2f}..{max(_tx):.2f}")
     _mm = open(os.path.join(ROOT, "Tools/make_models.py")).read()
-    if "glyph(kind,-0.42+i*0.28,-0.44)" not in _mm:
-        fails.append("next30 TAXI letter order missing")
+    if "glyph(kind, 0.42-i*0.28,-0.44)" not in _mm:
+        fails.append("next33 TAXI letter order missing")
     if "smooth vertex normals" not in _mm or "meadow" not in _mm:
         fails.append("next28 terrain normals/biomes missing")
     _terr = open(os.path.join(MODELS, "terrain_america.obj")).read()
@@ -867,6 +867,20 @@ def main():
         if bad in gb:
             fails.append(f"next32 non-Sites still present {bad}")
     print("next32: straight Sites highways, avenues/OSM deleted")
+    # --- next33: median/wedged/TAXI ---
+    for token in ("next33 MEDIAN NOT DRIVABLE",
+                  "next33 WEDGE ROOT CAUSE",
+                  "DistToCities(pos) < 215f"):
+        if token not in gb:
+            fails.append(f"next33 missing {token}")
+    if "DistToCities(pos) < 760f" in gb:
+        fails.append("next33 median exempt 760 still present")
+    _tc = open(os.path.join(ROOT, "Assets/Scripts/TrafficCar.cs")).read()
+    for token in ("next33 ANTI-WEDGE", "taxiBehind", "stuckT > 2.2f"):
+        if token not in _tc:
+            fails.append(f"next33 TrafficCar missing {token}")
+    print("next33: median collision=visual, avenue cars routed, "
+          "anti-wedge, TAXI flipped both faces")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
