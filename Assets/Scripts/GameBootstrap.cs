@@ -407,7 +407,7 @@ public class GameBootstrap : MonoBehaviour {
       {"asphalt", new Color(0.10f,0.10f,0.12f)}, {"asphalt2", new Color(0.16f,0.16f,0.18f)},
       {"median", new Color(0.19f,0.40f,0.20f)}, {"guardrail", new Color(0.70f,0.72f,0.76f)},
       {"lane", new Color(0.97f,0.97f,0.95f)}, {"lance", new Color(0.99f,0.81f,0.18f)},
-      {"water", new Color(0.07f,0.32f,0.62f)}, {"forest", new Color(0.14f,0.35f,0.18f)}, {"forest2", new Color(0.20f,0.43f,0.21f)},
+      {"water", new Color(0.05f,0.42f,0.85f)} // next21 real better water bright blue glossy, {"forest", new Color(0.14f,0.35f,0.18f)}, {"forest2", new Color(0.20f,0.43f,0.21f)},
       {"plains", new Color(0.48f,0.54f,0.28f)}, {"desert", new Color(0.76f,0.59f,0.37f)},
       {"farm1", new Color(0.32f,0.50f,0.24f)}, {"farm2", new Color(0.63f,0.58f,0.31f)},
       {"canada", new Color(0.52f,0.66f,0.50f)}, {"mexico", new Color(0.80f,0.66f,0.40f)},
@@ -859,6 +859,7 @@ public class GameBootstrap : MonoBehaviour {
     return cityRadius[city];
   }
   // ---- REAL elevation (Terrarium DEM, ElevationData.cs) ----
+  // next21 elevations + real better water: stronger DEM, graded roads, rivers/lakes/coasts blocked
   float ElevMeters(float lat, float lon) {
     float x = Mathf.Clamp((lon + 126f) / 0.5f, 0f, 121.999f);
     float z = Mathf.Clamp((lat - 16.8f) / 0.5f, 0f, 75.999f);
@@ -876,7 +877,7 @@ public class GameBootstrap : MonoBehaviour {
   // compressed vertical). Rockies ~46u, Appalachians ~26u, plains
   // ~20u, coastal plain ~1u. Deck = 55% (graded passes).
   static float ElevHeight(float meters) {
-    return 17f * Mathf.Log(1f + Mathf.Max(0f, meters) / 220f);
+    return 20f * Mathf.Log(1f + Mathf.Max(0f, meters) / 220f); // next21 elevations stronger DEM
   }
   static float Smooth01(float a, float b, float x) {
     float t = Mathf.Clamp01((x - a) / (b - a));
@@ -887,7 +888,7 @@ public class GameBootstrap : MonoBehaviour {
     float lon = m.x / CityData.KX + CityData.CLON;
     float lat = m.z / CityData.KZ + CityData.CLAT;
     float h = ElevHeight(ElevMeters(lat, lon));
-    float deck = h * 0.55f;
+    float deck = h * 0.60f; // next21 graded deck
     float yRoad = -0.08f + deck +
       (h - deck) * Smooth01(200f, 1500f, DistToRoads(p));
     return yRoad * Smooth01(260f, 1300f, DistToCities(p));
@@ -2141,7 +2142,7 @@ public class GameBootstrap : MonoBehaviour {
                                Vector3.Distance(line[i], b));
         float blend = Smooth01(420f, 1900f, dEnd);
         line[i] = new Vector3(line[i].x,
-          ElevHeight(ElevMeters(lat, lon)) * 0.55f * blend, line[i].z);
+          ElevHeight(ElevMeters(lat, lon)) * 0.60f * blend, line[i].z);
       }
       for (int pass = 0; pass < 3; pass++)
         for (int i = 1; i + 1 < line.Count; i++)
@@ -2420,7 +2421,7 @@ public class GameBootstrap : MonoBehaviour {
           Vector3 mp = pt + CityData.WorldOffset;
           float mlon = mp.x / CityData.KX + CityData.CLON;
           float mlat = mp.z / CityData.KZ + CityData.CLAT;
-          pt.y = ElevHeight(ElevMeters(mlat, mlon)) * 0.55f *
+          pt.y = ElevHeight(ElevMeters(mlat, mlon)) * 0.60f *
                  Smooth01(0.25f, 0.95f, t);
           conn.Add(pt);
         }
@@ -2595,7 +2596,7 @@ public class GameBootstrap : MonoBehaviour {
           Vector3 mp = pt + CityData.WorldOffset;
           float mlon = mp.x / CityData.KX + CityData.CLON;
           float mlat = mp.z / CityData.KZ + CityData.CLAT;
-          pt.y = ElevHeight(ElevMeters(mlat, mlon)) * 0.55f *
+          pt.y = ElevHeight(ElevMeters(mlat, mlon)) * 0.60f *
                  Smooth01(0.2f, 0.95f, t);
           conn.Add(pt);
         }

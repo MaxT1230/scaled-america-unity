@@ -49,7 +49,7 @@ PALETTE = {
     "asphalt": (0.13,0.13,0.15), "asphalt2": (0.20,0.20,0.22),
     "median": (0.30,0.52,0.28), "guardrail": (0.68,0.70,0.74),
     "lane": (0.96,0.96,0.94), "lance": (0.98,0.80,0.18),
-    "water": (0.10,0.38,0.68), "forest": (0.20,0.48,0.26),
+    "water": (0.05,0.42,0.85), "forest": (0.20,0.48,0.26),
     "plains": (0.62,0.66,0.34), "desert": (0.84,0.68,0.42),
     "farm1": (0.46,0.64,0.30), "farm2": (0.76,0.70,0.36),
     "canada": (0.52,0.64,0.50), "mexico": (0.78,0.64,0.40),
@@ -1469,12 +1469,12 @@ def elev_height(m):
     # gives ~46u. Rockies ~46u, Appalachians ~26u, plains ~20u,
     # coastal plain ~1u -- real relative order/locations, compressed
     # vertical so roads stay drivable. Mirrored in GameBootstrap.)
-    return 17.0*math.log1p(max(0.0,m)/220.0)
+    return 20.0*math.log1p(max(0.0,m)/220.0)  # next21 elevations stronger
 def deck_height(m):
     # graded road deck: follows the DEM at 55% of terrain height so
     # passes climb (I-70 Eisenhower, Sierra/Cascade crossings) with
     # capped grades in code, never a wall through the road.
-    return elev_height(m)*0.55
+    return elev_height(m)*0.60
 def write_elevation_cs():
     """Downsampled DEM (0.5 deg) for runtime prop grounding."""
     d=_elev_grid()
@@ -1614,7 +1614,7 @@ def make_rivers():
         # realistic widths (old 104u water = 3mi wide, flooded
         # roads/cities); single-sided quads (the reversed duplicate
         # z-fought/flickered); bank below water, both above terrain
-        for wid, y, mat in [(64, 0.16, "sand"), (46, 0.30, "water")]:
+        for wid, y, mat in [(70, 0.16, "sand"), (52, 0.32, "water")]:  # next21 water
             part = m.part(mat, mat)
             for k in range(len(pp)-1):
                 ax, az = pp[k]; bx, bz = pp[k+1]

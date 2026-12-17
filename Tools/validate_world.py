@@ -711,7 +711,8 @@ def main():
     # --- next21: highways better ---
     for token in ("next21 highways better", "advance exit signs",
                   "SPEED 65", "highway lights along both edges",
-                  "denser highway roadside"):
+                  "denser highway roadside",
+                  "next21 elevations + real better water"):
         if token not in gb:
             fails.append(f"next21 missing {token}")
     print("next21: shields/gantries frequent, exit+speed signs, lights, trees, roadside")
