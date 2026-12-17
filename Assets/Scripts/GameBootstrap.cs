@@ -88,7 +88,7 @@ public class GameBootstrap : MonoBehaviour {
   readonly List<TrafficCar> trafficPool = new List<TrafficCar>();
   GameObject skyDome, sunDisc;
   float trafficT; float bumpSfxCooldown;
-  struct SolidBox { public Vector3 c; public Vector2 half; public float cos, sin; }
+  struct SolidBox { public Vector3 c; public Vector2 half; public float cos, sin, height; }
   readonly Dictionary<long, List<SolidBox>> solidGrid =
     new Dictionary<long, List<SolidBox>>();
   static Material windowMat;
@@ -220,6 +220,8 @@ public class GameBootstrap : MonoBehaviour {
     TrafficCar.player = taxiGo.transform;
     chase = cam.gameObject.AddComponent<ChaseCamera>();
     chase.target = taxiGo.transform;
+    chase.resolveFn = ResolveCameraPos;
+    chase.groundFn = GroundHeightAt;
     chase.SnapBehind();
 
     BuildTraffic(world);
@@ -546,6 +548,17 @@ public class GameBootstrap : MonoBehaviour {
       pos = cityPos[c.n] + new Vector3(-34f, 0.34f, -4.2f);
       yaw = 90f;
     }
+    // guaranteed open street view: if taxi/camera/ahead corridor
+    // is obstructed, step along the street until it is clear
+    if (!SpawnCorridorClear(pos, yaw)) {
+      float r = yaw * Mathf.Deg2Rad;
+      Vector3 fwd = new Vector3(Mathf.Sin(r), 0f, Mathf.Cos(r));
+      foreach (float off in new[] { 18f, -18f, 36f, -36f, 60f,
+                                    -60f, 90f, -90f, 130f }) {
+        Vector3 cand = pos + fwd * off;
+        if (SpawnCorridorClear(cand, yaw)) { pos = cand; break; }
+      }
+    }
   }
   // Real lat/lon -> world point through a real city's local
   // exaggerated transform (landmarks at their real spots).
@@ -580,10 +593,12 @@ public class GameBootstrap : MonoBehaviour {
 
 
   // ---------------- solid world (no driving through objects) ----
-  void AddSolid(Vector3 center, float halfX, float halfZ, float rotYDeg) {
+  void AddSolid(Vector3 center, float halfX, float halfZ, float rotYDeg,
+                float height = 40f) {
     float r = rotYDeg * Mathf.Deg2Rad;
     var b = new SolidBox { c = center, half = new Vector2(halfX, halfZ),
-                           cos = Mathf.Cos(r), sin = Mathf.Sin(r) };
+                           cos = Mathf.Cos(r), sin = Mathf.Sin(r),
+                           height = height };
     long key = ((long)Mathf.FloorToInt(center.x / 400f) << 32) |
                (uint)Mathf.FloorToInt(center.z / 400f);
     List<SolidBox> list;
@@ -592,8 +607,80 @@ public class GameBootstrap : MonoBehaviour {
     }
     list.Add(b);
   }
-  void AddSolidCircle(Vector3 center, float radius) {
-    AddSolid(center, radius * 0.82f, radius * 0.82f, 45f);
+  void AddSolidCircle(Vector3 center, float radius, float height = 14f) {
+    AddSolid(center, radius * 0.82f, radius * 0.82f, 45f, height);
+  }
+  // ---- camera obstruction (black-slab screenshot fix) ----
+  // True if point p is inside a solid taller than p (expanded by
+  // pad) or below ground level. Solids are 2D OBBs + height.
+  bool CameraObstructed(Vector3 p, float pad = 0.9f) {
+    if (p.y < GroundHeightAt(p) + 0.55f) return true;
+    int gx = Mathf.FloorToInt(p.x / 400f);
+    int gz = Mathf.FloorToInt(p.z / 400f);
+    for (int dx = -1; dx <= 1; dx++)
+    for (int dz = -1; dz <= 1; dz++) {
+      long key = ((long)(gx + dx) << 32) | (uint)(gz + dz);
+      List<SolidBox> list;
+      if (!solidGrid.TryGetValue(key, out list)) continue;
+      foreach (var b in list) {
+        if (p.y >= b.height) continue;
+        Vector3 d = p - b.c; d.y = 0f;
+        if (d.sqrMagnitude > 3600f) continue;
+        float lx = d.x * b.cos - d.z * b.sin;
+        float lz = d.x * b.sin + d.z * b.cos;
+        if (Mathf.Abs(lx) <= b.half.x + pad &&
+            Mathf.Abs(lz) <= b.half.y + pad) return true;
+      }
+    }
+    return false;
+  }
+  // Furthest clear point on segment head->desired (sampled), so
+  // the chase camera pulls in instead of entering a building.
+  // Raised variants are tried when the straight pull-in would
+  // end up too close to the taxi to see it.
+  Vector3 ResolveCameraPos(Vector3 head, Vector3 desired) {
+    Vector3 best = head + Vector3.up * 2.2f;
+    float bestDist = -1f;
+    foreach (float lift in new[] { 0f, 5f, 11f, 18f }) {
+      Vector3 cand = desired + Vector3.up * lift;
+      float clearT = 0f;
+      const int steps = 40;
+      for (int i = 1; i <= steps; i++) {
+        float t = (float)i / steps;
+        // ignore the first stretch: the taxi itself / its roof
+        if (t > 0.18f && CameraObstructed(Vector3.Lerp(head, cand, t)))
+          break;
+        clearT = t;
+      }
+      Vector3 p = Vector3.Lerp(head, cand, clearT);
+      float dist = Vector3.Distance(p, head);
+      // prefer a full-length clear shot; otherwise the longest
+      // clear pull-in (raised shots win only if much longer)
+      float score = clearT >= 1f ? 1000f - lift : dist - lift * 0.35f;
+      if (score > bestDist) { bestDist = score; best = p; }
+      if (clearT >= 1f && lift == 0f) break;
+    }
+    // final safety: never return an obstructed point -- shrink
+    // toward the taxi head and lift until clear (worst case the
+    // camera sits just above/behind the cab, still seeing it)
+    for (int i = 0; i < 24 && CameraObstructed(best); i++) {
+      best = Vector3.Lerp(best, head + Vector3.up * 2.6f, 0.28f);
+      best.y += 0.7f;
+    }
+    return best;
+  }
+  // Spawn corridor must be open: taxi, camera spot behind it and
+  // the street ahead clear of solids (guaranteed open street view).
+  bool SpawnCorridorClear(Vector3 pos, float yawDeg) {
+    float r = yawDeg * Mathf.Deg2Rad;
+    Vector3 fwd = new Vector3(Mathf.Sin(r), 0f, Mathf.Cos(r));
+    if (CameraObstructed(pos + Vector3.up * 1.6f, 1.6f)) return false;
+    Vector3 cam = pos - fwd * 12.2f + Vector3.up * 4.4f;
+    if (CameraObstructed(cam, 0.9f)) return false;
+    for (float d = 8f; d <= 64f; d += 8f)
+      if (CameraObstructed(pos + fwd * d + Vector3.up * 1.6f, 0.4f))
+        return false;
+    return true;
   }
   Vector3 ResolveTaxiCollision(Vector3 pos, Vector3 vel,
                                out Vector3 newVel, out float impact) {
@@ -1015,7 +1102,7 @@ public class GameBootstrap : MonoBehaviour {
     var welcome = SpawnModel(parent, "welcome_sign", signPos,
                              Vector3.one * 1.5f, signRot,
                              Color.white, false);
-    AddSolid(signPos, 0.6f, 7.2f, signRot);
+    AddSolid(signPos, 0.6f, 7.2f, signRot, 9f);
     if (welcome) {
       SignText(welcome.transform, "WELCOME TO", new Vector3(0, 6.55f, 0.24f),
                0.30f, Color.white, 180f);
@@ -1321,7 +1408,7 @@ public class GameBootstrap : MonoBehaviour {
                    float scale, float rotY, float halfFoot) {
       Vector3 lp = RealLocal(city, lat, lon);
       SpawnModel(world, model, lp, Vector3.one * scale, rotY, Color.white);
-      AddSolid(lp, halfFoot * scale, halfFoot * scale, rotY);
+      AddSolid(lp, halfFoot * scale, halfFoot * scale, rotY, 90f);
       Vector3 fp = lp + new Vector3(halfFoot * scale + 14f, 0f, 10f);
       if (ClearOfRoads(fp, 3f, city))
         SpawnModel(world, "flag", fp, Vector3.one * 1.6f, rotY,
@@ -1354,8 +1441,8 @@ public class GameBootstrap : MonoBehaviour {
     if (ClearOfRoads(arch, 46f)) {
       SpawnModel(world, "landmark_arch", arch, Vector3.one * 1.05f, 90f,
                  Color.white);
-      AddSolid(arch + new Vector3(0f, 0f, -46f), 8f, 8f, 0f);
-      AddSolid(arch + new Vector3(0f, 0f, 46f), 8f, 8f, 0f);
+      AddSolid(arch + new Vector3(0f, 0f, -46f), 8f, 8f, 0f, 60f);
+      AddSolid(arch + new Vector3(0f, 0f, 46f), 8f, 8f, 0f, 60f);
     }
   }
 
@@ -1440,7 +1527,7 @@ public class GameBootstrap : MonoBehaviour {
           parked.transform.rotation = Quaternion.Euler(0f,
             Mathf.Atan2(dirv.x, dirv.z) * Mathf.Rad2Deg, 0f);
           AddSolid(curb, 1.25f, 2.9f,
-                   Mathf.Atan2(-dirv.z, dirv.x) * Mathf.Rad2Deg);
+                   Mathf.Atan2(-dirv.z, dirv.x) * Mathf.Rad2Deg, 2.6f);
         }
       }
     }
@@ -1821,6 +1908,7 @@ public class GameBootstrap : MonoBehaviour {
     var canvasGo = new GameObject("HUD");
     var canvas = canvasGo.AddComponent<Canvas>();
     canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+    canvas.sortingOrder = 100; // HUD/start always above the 3D view
     var scaler = canvasGo.AddComponent<CanvasScaler>();
     scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
     scaler.referenceResolution = new Vector2(1920f, 1080f); // phone: HUD ~2/3 size, still tappable
@@ -2185,8 +2273,9 @@ public class GameBootstrap : MonoBehaviour {
 
   void RestartTrip() {
     if (paused) TogglePause();
-    Vector3 nyc = cityGroupPos[0];
-    taxi.ResetTo(nyc + new Vector3(-34f, 0.18f, 0f), 90f);
+    Vector3 pos; float yaw;
+    CitySpawn(0, out pos, out yaw);
+    taxi.ResetTo(pos, yaw);
     chase.SnapBehind();
     fuel = 100f; damage = 0f; boost = 100f;
     NewFare(); UpdateBeacon();
@@ -2379,6 +2468,11 @@ public class GameBootstrap : MonoBehaviour {
 
   void Update() {
     if (!taxi) return;
+    // HUD/start visibility safety: exactly one must always show
+    if (!started && startRoot && !startRoot.activeSelf)
+      startRoot.SetActive(true);
+    if (started && hudRoot && !hudRoot.activeSelf)
+      hudRoot.SetActive(true);
     if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Escape)) TogglePause();
     if (started && Input.GetKeyDown(KeyCode.R)) ResetTaxi();
     if (started && Input.GetKeyDown(KeyCode.C)) chase.ToggleMode();

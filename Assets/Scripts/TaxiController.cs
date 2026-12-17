@@ -161,6 +161,9 @@ public class TaxiController : MonoBehaviour {
     // suspension: follow deck/terrain height with spring smoothing;
     // offroad bumps scale with speed
     float targetGround = groundFn != null ? groundFn(p) : 0.34f;
+    if (float.IsNaN(targetGround) || float.IsInfinity(targetGround))
+      targetGround = 0.34f;
+    targetGround = Mathf.Max(targetGround, -1.5f); // never under the world
     groundY = Mathf.Lerp(groundY, targetGround,
                          1f - Mathf.Exp(-7f * dt));
     float bump = offroad
@@ -168,7 +171,8 @@ public class TaxiController : MonoBehaviour {
         Mathf.Clamp01(Mathf.Abs(CityData.UpsToMph(speed)) / 30f)
       : 0f;
     suspY = Mathf.Lerp(suspY, bump, 1f - Mathf.Exp(-10f * dt));
-    p.y = groundY + suspY;
+    if (float.IsNaN(groundY)) groundY = 0.34f;
+    p.y = Mathf.Max(groundY + suspY, -1.5f);
     p.x = Mathf.Clamp(p.x, -56000f - CityData.WorldOffset.x, 56000f - CityData.WorldOffset.x);
     p.z = Mathf.Clamp(p.z, -38000f - CityData.WorldOffset.z, 30000f - CityData.WorldOffset.z);
     transform.position = p;
