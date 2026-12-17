@@ -8,7 +8,7 @@ using UnityEngine;
 // The camera must never clip inside a building or under terrain.
 public class ChaseCamera : MonoBehaviour {
   public Transform target;
-  public int mode; // 0 chase, 1 top (C key / MORE+ button)
+  public int mode; // 0 chase, 1 top (C key)
   // GameBootstrap resolves a desired camera position against
   // building/prop solids: returns the furthest clear point on the
   // segment head->desired (raised variants tried there too).

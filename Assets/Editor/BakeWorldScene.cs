@@ -1,10 +1,9 @@
 using UnityEditor;
 using UnityEngine;
 
-// Scaled America editor tools (next40 from-scratch structure).
-// World built at runtime from Assets/Resources/Models (exact
-// Google Sites game, bigger: 34 units = 1 real mile,
-// 1 real minute = 1 game hour). Menus:
+// MAX ROAD TRIP USA editor tools (next41 fresh game).
+// World built at runtime from Assets/Resources/Models
+// (34 units = 1 real mile, 1 real minute = 1 game hour). Menus:
 //   Scaled America > Bake World Into Scene
 //     Terrain/rivers/city grids/taxi under "EditorPreview" so
 //     you can SEE and move things without Play. GameBootstrap
@@ -14,7 +13,7 @@ using UnityEngine;
 //     Real .prefab assets in Assets/Prefabs from hero models.
 //   Scaled America > Clear Editor Preview
 public static class BakeWorldScene {
-  [MenuItem("Scaled America/Bake World Into Scene")]
+  [MenuItem("MAX ROAD TRIP/Bake World Into Scene")]
   public static void Bake() {
     var old = GameObject.Find("EditorPreview");
     if (old) Object.DestroyImmediate(old);
@@ -38,7 +37,7 @@ public static class BakeWorldScene {
     Debug.Log("EditorPreview baked. Destroyed automatically on Play.");
   }
 
-  [MenuItem("Scaled America/Create Prefabs From Models")]
+  [MenuItem("MAX ROAD TRIP/Create Prefabs From Models")]
   public static void CreatePrefabs() {
     if (!AssetDatabase.IsValidFolder("Assets/Prefabs"))
       AssetDatabase.CreateFolder("Assets", "Prefabs");
@@ -57,7 +56,7 @@ public static class BakeWorldScene {
     Debug.Log("Prefabs created in Assets/Prefabs.");
   }
 
-  [MenuItem("Scaled America/Clear Editor Preview")]
+  [MenuItem("MAX ROAD TRIP/Clear Editor Preview")]
   public static void Clear() {
     var old = GameObject.Find("EditorPreview");
     if (old) Object.DestroyImmediate(old);

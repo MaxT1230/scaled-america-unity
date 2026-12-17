@@ -1,11 +1,13 @@
-# Scaled America Road Trip — Unity
+# MAX ROAD TRIP USA — Unity
 
-Exact Google Sites game, bigger. 34 units = 1 real mile,
-1 real minute = 1 game hour. BIG 4-lane highways, alive
-traffic/peds, clean Sites HUD, real recorded sounds.
+Completely fresh game (next41, 2026-12-17). The old game was
+deleted. This is a sunset postcard stamp tour: drive city to
+city across a bigger America, collect a stamp at every tour
+stop, earn stars for clean fast legs.
 
-Play: https://maxt1230.itch.io/scaled-america-road-trip
-Sites original: https://sites.google.com/view/scaled-america-road-trip
+Scale: 34 units = 1 real mile, 1 real minute = 1 game hour.
+BIG divided highways, alive traffic and pedestrians, clean
+cream/teal/coral UI, real recorded sounds.
 
 ## Edit it yourself in Unity
 
@@ -13,32 +15,31 @@ Sites original: https://sites.google.com/view/scaled-america-road-trip
 2. Open this project folder. Open `Assets/Scenes/Main.unity`.
 3. Menu **Scaled America > Bake World Into Scene** — terrain,
    rivers, city grids and the taxi appear under `EditorPreview`
-   so you can see/move things. It is destroyed automatically
+   so you can see and move things. It is destroyed automatically
    when you press Play, so it never duplicates in the game.
 4. Menu **Scaled America > Create Prefabs From Models** —
    creates editable prefabs in `Assets/Prefabs`.
 5. Press **Play**. You spawn on I-95 in New York City.
+   First stamp: Philadelphia.
 
 Your computer is slow: pushing to GitHub cloud-builds the game
 with your Unity license in about 5 minutes (Build WebGL
 workflow). You do not need to build locally.
 
-## Clean project structure
+## Structure
 
 ```
 Assets/
   Scenes/Main.unity        camera + GameBootstrap + EditorPreview
   Scripts/
-    Core/                  GameBootstrap.cs, SitesImport.cs
-    Data/                  CityData, SitesMapData, ElevationData, RealCities
+    Core/GameBootstrap.cs  the whole fresh game
+    Data/                  CityData, ElevationData
     Driving/               TaxiController, TrafficCar, ChaseCamera
   Prefabs/                 created by the editor menu above
-  Materials/               notes (templates live in Resources)
   Resources/
     Models/                every visual: taxi, cars, highways,
                            buildings, trees, signs, terrain, rivers
     Audio/                 real recorded CC0 sounds
-    Textures/              CC0 textures
     LitTemplate.mat        shader template (do not move/delete)
     UnlitTemplate.mat      shader template (do not move/delete)
   Editor/                  BakeWorldScene.cs, BuildWebGL.cs
@@ -50,10 +51,10 @@ Tools/                     model generators + validate_world.py
 
 - Everything visual is a model file in `Assets/Resources/Models`.
   Edit models in Blender, export OBJ with the same name.
-- Code only places models + runs gameplay/HUD/driving/traffic.
-- Signs only roadside/gantry, never in the road.
+- Code only places models and runs gameplay, HUD, driving, traffic.
+- Signs only roadside or overhead gantry, never in the road.
 - No invisible walls: collision only where something renders.
-- No cockpit view, crash cam, MAX+, near-miss, ding, static.
+- No ding, static, near-miss, cockpit view or crash cam.
 - `PlayerSettings.stripEngineCode = false` stays (blue screen).
 - Never re-upload `scaled-america-unity.zip` to GitHub.
 
@@ -64,14 +65,11 @@ python3 Tools/validate_world.py   # must print ALL CHECKS PASS
 ```
 
 Push to `main` → GitHub Actions **Build WebGL (itch.io)** →
-download artifact → zip contents with `index.html` at zip
-root → replace file on itch.io (Public, $0 or donate,
-1280x720, fullscreen, mobile friendly).
+download artifact → zip contents with `index.html` at zip root.
 
 ## Credits
 
-Real interstate/city geometry © OpenStreetMap contributors
-(ODbL). Elevation: Terrarium DEM. Models/textures: Kenney,
-Quaternius, Poly Haven, 3DAssets.dev (CC0). Sounds: Freesound
-CC0 recordings credited in-game. Sites game by Max Tempelman
-(@max_111403).
+City and interstate data, elevation: Terrarium DEM.
+Models and textures: Kenney, Quaternius, Poly Haven,
+3DAssets.dev (CC0). Sounds: Freesound CC0 recordings.
+Game by Max Tempelman (@max_111403).
