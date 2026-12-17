@@ -11,7 +11,6 @@ public class TrafficCar : MonoBehaviour {
   public float cityY = 0.46f; // deck height: city street 0.34, highway 0.46
   public static Transform player;
   static TaxiController playerTaxi;
-  public bool nearMissFlag; float nearMissCooldown;
   List<Vector3> pts;
   float[] cum;
   float total, dist, dir = 1f, lane = 6.7f, speedNow, wheelSpin;
@@ -89,11 +88,6 @@ public class TrafficCar : MonoBehaviour {
     if (player) {
       Vector3 toPlayer = player.position - myPos; toPlayer.y = 0f;
       float d = toPlayer.magnitude;
-      nearMissCooldown -= Time.deltaTime;
-      if (d > 5.2f && d < 11f && playerTaxi && playerTaxi.Mph > 35f &&
-          nearMissCooldown <= 0f) {
-        nearMissFlag = true; nearMissCooldown = 4f;
-      }
       if (d < 150f) {
         float ahead = Vector3.Dot(toPlayer.normalized, fwd);
         float lateral = Mathf.Abs(Vector3.Dot(toPlayer, right));

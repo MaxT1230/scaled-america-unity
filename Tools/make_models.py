@@ -39,7 +39,7 @@ PALETTE = {
     "orange": (0.85, 0.30, 0.12), "red": (0.78, 0.16, 0.14),
     "blue": (0.16, 0.34, 0.72), "cream": (0.94, 0.88, 0.74),
     "teal": (0.10, 0.55, 0.55), "green": (0.20, 0.55, 0.28),
-    "leaves": (0.22, 0.52, 0.26), "trunk": (0.40, 0.28, 0.18),
+    "leaves": (0.16, 0.42, 0.20), "leaves2": (0.28, 0.55, 0.24), "trunk": (0.40, 0.28, 0.18),
     "rock": (0.50, 0.48, 0.50), "snow": (0.97, 0.97, 0.99),
     "skin": (0.96, 0.76, 0.60), "shirt": (0.20, 0.45, 0.95),
     "pants": (0.18, 0.20, 0.32), "hair": (0.16, 0.10, 0.06),
@@ -367,7 +367,7 @@ def add_wheel_arches(m, zf, zr, hw):
     arch=m.part("arches","black")
     for sx in (-1,1):
         for z in (zf,zr):
-            arch.cylinder(sx*(hw-0.02),0.48,z,0.56,0.56,0.12,seg=18,axis="x")
+            arch.cylinder(sx*(hw-0.02),0.53,z,0.62,0.62,0.12,seg=18,axis="x")
 
 def add_car_details(m, hw, zf, zr, front_y=0.72, taxi=False):
     bump=m.part("bumpers","chrome")
@@ -382,6 +382,13 @@ def add_car_details(m, hw, zf, zr, front_y=0.72, taxi=False):
     gr.box(0,0.62,zf+0.82,0.78,0.30,0.06)
     for i in range(5):
         gr.box(0,0.52+i*0.055,zf+0.86,0.70,0.022,0.02)
+    skirt=m.part("skirt","black")
+    for sx in (-1,1):
+        skirt.box(sx*(hw+0.01),0.30,0,0.06,0.22,3.1)      # side skirt
+        for dz in (-0.55,0.55):                            # door seams
+            skirt.box(sx*(hw+0.015),0.72,dz,0.03,0.62,0.035)
+        for dz in (-0.85,0.25):                            # door handles
+            bump.box(sx*(hw+0.03),0.92,dz,0.05,0.06,0.34)
     mir=m.part("mirrors","black")
     for sx in (-1,1):
         mir.tube((sx*hw,1.18,0.72),(sx*(hw+0.16),1.26,0.72),0.035,seg=8)
@@ -392,11 +399,39 @@ def add_car_details(m, hw, zf, zr, front_y=0.72, taxi=False):
         for sx in (-1,1):
             for i in range(10):
                 z=-1.85+i*0.41
-                (chk if i%2==0 else wht).box(sx*(hw+0.035),0.68,z,0.07,0.34,0.40)
+                (chk if i%2==0 else wht).box(sx*(hw+0.05),0.66,z,0.10,0.44,0.40)
+        for i in range(6):  # rear checker strip, clear from chase cam
+            x=-0.75+i*0.30
+            (chk if i%2==0 else wht).box(x,0.66,-2.34,0.29,0.42,0.08)
         sign=m.part("roofsign","sign")
         sign.bevel_box(0,2.04,-0.20,1.20,0.46,0.58,0.08)
         base=m.part("signbase","black")
         base.box(0,1.80,-0.20,0.70,0.10,0.40)
+        # TAXI letters as model geometry on both sign faces (no
+        # TextMesh: it rendered huge/mirrored/duplicated). Letters
+        # are symmetric glyphs; only order matters. Rear face
+        # (z=-0.52, chase-cam view, screen-right = local +X):
+        # T at -X. Front face (z=+0.12): T at +X.
+        letters=m.part("taxiletters","black")
+        def glyph(kind,cx,cz):
+            y=2.04; t=0.055; d=0.05
+            if kind=="T":
+                letters.box(cx,y+0.13,cz,0.20,t,d)
+                letters.box(cx,y-0.02,cz,t,0.34,d)
+            elif kind=="A":
+                letters.tube((cx-0.09,y-0.16,cz),(cx,y+0.16,cz),0.032,seg=6)
+                letters.tube((cx+0.09,y-0.16,cz),(cx,y+0.16,cz),0.032,seg=6)
+                letters.box(cx,y-0.03,cz,0.13,t,d)
+            elif kind=="X":
+                letters.tube((cx-0.09,y-0.16,cz),(cx+0.09,y+0.16,cz),0.032,seg=6)
+                letters.tube((cx-0.09,y+0.16,cz),(cx+0.09,y-0.16,cz),0.032,seg=6)
+            else:  # I
+                letters.box(cx,y+0.13,cz,0.16,t,d)
+                letters.box(cx,y,cz,t,0.32,d)
+                letters.box(cx,y-0.13,cz,0.16,t,d)
+        for i,kind in enumerate("TAXI"):
+            glyph(kind,-0.42+i*0.28,-0.52)   # rear, reads TAXI
+            glyph(kind, 0.42-i*0.28, 0.12)   # front, reads TAXI
 
 def make_taxi():
     m=Model("taxi_body")
@@ -425,21 +460,23 @@ def make_taxi():
 def make_wheel():
     m=Model("wheel")
     tire=m.part("tire","tire")
-    tire.lathe_x([(-0.16,0.24),(-0.19,0.36),(-0.16,0.44),(-0.07,0.475),
-                  (0.07,0.475),(0.16,0.44),(0.19,0.36),(0.16,0.24)],seg=24)
+    # diameter 1.06, width 0.58: reads as a round tire from the
+    # rear chase view, not a pillar. Code sets center height 0.53.
+    tire.lathe_x([(-0.20,0.26),(-0.25,0.40),(-0.22,0.50),(-0.10,0.53),
+                  (0.10,0.53),(0.22,0.50),(0.25,0.40),(0.20,0.26)],seg=28)
     hub=m.part("hub","hub")
-    hub.lathe_x([(-0.20,0.03),(-0.20,0.24),(-0.12,0.28),(0.12,0.28),
-                 (0.20,0.24),(0.20,0.03)],seg=20)
+    hub.lathe_x([(-0.27,0.03),(-0.27,0.25),(-0.16,0.30),(0.16,0.30),
+                 (0.27,0.25),(0.27,0.03)],seg=20)
     for sx in (-1,1):
         for i in range(5):
             a=2*math.pi*i/5
-            hub.tube((sx*0.20,0,0),
-                     (sx*0.20,0.24*math.cos(a),0.24*math.sin(a)),0.045,seg=8)
+            hub.tube((sx*0.27,0,0),
+                     (sx*0.27,0.25*math.cos(a),0.25*math.sin(a)),0.05,seg=8)
     wall=m.part("whitewall","whitewall")
-    wall.lathe_x([(-0.205,0.30),(-0.205,0.375),(-0.19,0.40),
-                  (0.19,0.40),(0.205,0.375),(0.205,0.30)],seg=24)
+    wall.lathe_x([(-0.265,0.32),(-0.265,0.42),(-0.24,0.455),
+                  (0.24,0.455),(0.265,0.42),(0.265,0.32)],seg=28)
     cap=m.part("cap","chrome")
-    cap.cylinder(0,0,0,0.08,0.08,0.44,seg=12,axis="x")
+    cap.cylinder(0,0,0,0.09,0.09,0.58,seg=12,axis="x")
     return m
 
 def make_sedan():
@@ -572,6 +609,12 @@ def make_tower():
     door=m.part("entrance","door")
     door.box(0,2.2,5.06,3.2,4.4,0.18)
     trim.box(0,4.9,5.7,4.6,0.35,1.6)
+    awn=m.part("awning","teal")
+    awn.box(0,5.6,5.55,9.2,0.28,1.7)          # storefront awning
+    band=m.part("signband","gold")
+    band.box(0,6.6,5.12,9.2,0.9,0.16)         # lit sign band
+    ac=m.part("roofac","steel")
+    ac.box(-1.6,59.6,-1.2,2.2,1.4,2.2); ac.box(1.8,59.4,1.4,1.7,1.1,1.7)
     return m
 
 def make_brick():
@@ -588,6 +631,13 @@ def make_brick():
     door.box(0,2.0,5.08,2.0,4.0,0.2)
     trim.box(0,0.5,6.1,3.4,1.0,2.2)          # stoop
     trim.box(0,4.6,5.35,3.0,0.4,0.9)
+    awn=m.part("awning","red")
+    awn.box(0,4.9,5.5,9.4,0.26,1.6)
+    band=m.part("signband","cream")
+    band.box(0,5.8,5.1,9.4,0.8,0.15)
+    wt=m.part("watertower","trunk")
+    wt.cylinder(2.6,27.6,-2.2,1.7,1.9,3.6,seg=12)   # NYC rooftop tank
+    wt.cylinder(2.6,29.9,-2.2,0.2,1.9,1.2,seg=12)
     fire=m.part("fireescape","black")
     for lvl in range(3):
         y=7.5+lvl*6
@@ -609,6 +659,12 @@ def make_glass():
     roof.bevel_box(0,50.2,0,6.4,3.0,6.4,0.3)
     door=m.part("entrance","door")
     door.box(0,2.4,5.1,4.2,4.8,0.2)
+    awn=m.part("awning","blue")
+    awn.box(0,5.4,5.6,9.4,0.28,1.8)
+    band=m.part("signband","sign")
+    band.box(0,6.4,5.12,9.4,0.9,0.16)
+    ac=m.part("roofac","steel")
+    ac.box(0,52.6,0,3.4,1.6,3.4)
     return m
 
 def make_house():
@@ -712,9 +768,11 @@ def make_tree():
     trunk.tube((0,2.6,0),(1.1,4.0,0.3),0.13,seg=8)
     trunk.tube((0,2.9,0),(-1.0,4.3,-0.3),0.12,seg=8)
     leaf=m.part("canopy","leaves")
+    leaf2=m.part("canopy2","leaves2")
     leaf.sphere(0,5.4,0,2.3,seg=14,rings=10,sy=1.12)
-    leaf.sphere(1.5,4.5,0.4,1.5,seg=12,rings=9)
-    leaf.sphere(-1.4,4.8,-0.4,1.6,seg=12,rings=9)
+    leaf2.sphere(1.5,4.5,0.4,1.5,seg=12,rings=9)
+    leaf2.sphere(-1.4,4.8,-0.4,1.6,seg=12,rings=9)
+    leaf.sphere(0.4,6.6,-0.5,1.3,seg=12,rings=9)
     return m
 
 def make_streetlight():
@@ -1077,7 +1135,10 @@ def make_terrain():
             if lon < -104 and lat < 42: return "desert"
             if -104 < lon < -94 and 34 < lat < 49:
                 return "farm1" if (int(lon*2)+int(lat*2)) % 2 else "farm2"
-            if lon > -82: return "forest"
+            if lon > -82:
+                # patchwork east: forest / farmland / meadow cells
+                h = (int(lon*2.3)+int(lat*1.9)*7) % 5
+                return ("forest" if h < 2 else "forest2") if h < 3 else ("farm1" if h == 3 else "plains")
             if lat < 33 and lon > -100: return "forest"
             return "plains"
         if _in_poly(lon, lat, MX_POLY): return "mexico"
@@ -1089,8 +1150,10 @@ def make_terrain():
             lon = lon0+(i+0.5)*step; lat = lat0+(j+0.5)*step
             y = (heights[a]+heights[b]+heights[c]+heights[d])/4
             mat = biome(lon, lat, y)
-            if mat != "water" and y < 0.9 and (lon < -122 or lon > -76
-               or lat < 30): mat = "sand"
+            # sand only on real beaches/desert fringe, never as a
+            # pale blanket around NYC or the East Coast interior
+            if mat != "water" and y < 0.55 and (lon < -123.2 or
+               (lon > -75.6 and lat < 36.5) or lat < 28.5): mat = "sand"
             faces.setdefault(mat, []).append((a, c, b))
             faces.setdefault(mat, []).append((b, c, d))
     return write_indexed("terrain_america", verts, faces)
@@ -1127,10 +1190,23 @@ def make_highway():
     rail = m.part("guardrail", "guardrail"); post = m.part("posts", "steel")
     refl = m.part("reflectors", "lamp")
     L = 1000.0
+    apron = m.part("embankment", "dirt"); grass_ap = m.part("apron", "median")
+    for sx in (-1, 1):
+        # sloped embankment aprons blend road into terrain, no float
+        grass_ap.quad((sx*17.4, 0.30, -500), (sx*26.0, -1.6, -500),
+                      (sx*26.0, -1.6, 500), (sx*17.4, 0.30, 500))
+        grass_ap.quad((sx*26.0, -1.6, -500), (sx*17.4, 0.30, -500),
+                      (sx*17.4, 0.30, 500), (sx*26.0, -1.6, 500))
+        apron.box(sx*18.6, 0.05, 0, 2.6, 0.30, L)           # gravel edge
     for sx in (-1, 1):
         cx = sx*8.6
-        asp.box(cx, 0.23, 0, 12.4, 0.46, L)                 # carriageway
+        # asphalt in alternating tone patches (texture-like variation)
+        for k in range(8):
+            (asp if k % 2 == 0 else asp2).box(
+                cx, 0.23, -437.5 + k*125, 12.4, 0.46, 125.5)
         asp2.box(sx*15.6, 0.16, 0, 2.4, 0.32, L)           # outer shoulder
+        for z in range(-492, 500, 24):                      # rumble strip
+            lane.box(sx*14.55, 0.36, z, 0.55, 0.07, 9)
         lane.box(cx-sx*5.55, 0.49, 0, 0.34, 0.05, L)       # inner edge line
         lane.box(cx+sx*5.55, 0.49, 0, 0.34, 0.05, L)       # outer edge line
         yell.box(sx*3.1, 0.49, 0, 0.30, 0.05, L)           # median-side yellow
@@ -1142,9 +1218,15 @@ def make_highway():
             post.box(sx*17.05, 0.42, z, 0.22, 0.84, 0.22)
         for z in range(-450, 500, 180):
             refl.box(sx*16.78, 0.86, z, 0.10, 0.16, 0.5)
+        # mile marker post + green plate
+        post.box(sx*18.2, 0.8, -250, 0.16, 1.6, 0.16)
+        med.box(sx*18.2, 1.75, -250, 0.75, 0.95, 0.08)
     med.box(0, 0.26, 0, 5.6, 0.52, L)                      # grass median
     conc.box(0, 0.75, 0, 0.85, 0.85, L)                    # concrete barrier
     conc.box(0, 1.23, 0, 1.15, 0.14, L)
+    for z in range(-400, 500, 200):
+        refl.box(-0.62, 1.05, z, 0.08, 0.22, 0.5)
+        refl.box(0.62, 1.05, z, 0.08, 0.22, 0.5)
     return m
 
 def make_ramp():
@@ -1238,6 +1320,58 @@ def make_bridge():
             prev = p
     return m
 
+def make_gantry():
+    """Overhead interstate sign gantry: truss + green guide panels."""
+    m = Model("sign_gantry")
+    steel = m.part("truss", "steel"); board = m.part("panels", "signboard")
+    trim = m.part("trim", "white")
+    for sx in (-1, 1):
+        steel.cylinder(sx*19, 6.5, 0, 0.45, 0.38, 13, seg=10)
+        steel.box(sx*19, 0.5, 0, 2.2, 1.0, 2.2)
+    steel.box(0, 13.2, 0, 40, 0.7, 0.7)
+    steel.box(0, 11.4, 0, 40, 0.5, 0.5)
+    for x in range(-18, 19, 4):
+        steel.tube((x, 11.4, 0), (x+2, 13.2, 0), 0.14, seg=6)
+    for cx in (-9.5, 9.5):
+        board.bevel_box(cx, 9.2, 0.35, 16.5, 4.6, 0.35, 0.2)
+        trim.box(cx, 11.35, 0.56, 16.1, 0.28, 0.06)
+        trim.box(cx, 7.05, 0.56, 16.1, 0.28, 0.06)
+    return m
+
+def make_overpass():
+    """Cross-road overpass: deck, parapets, piers, approach aprons."""
+    m = Model("overpass")
+    asp = m.part("deck", "asphalt"); lane = m.part("dashes", "lane")
+    conc = m.part("piers", "concrete"); rail = m.part("parapet", "concrete")
+    apron = m.part("apron", "median")
+    asp.box(0, 8.6, 0, 150, 1.0, 17)
+    lane.box(0, 9.14, 0, 150, 0.05, 0.4)
+    for sz in (-1, 1):
+        rail.box(0, 9.7, sz*8.2, 150, 1.2, 0.5)
+        lane.box(0, 9.14, sz*6.8, 150, 0.05, 0.34)
+    for x in (-52, -20, 20, 52):
+        conc.cylinder(x, 4.0, 0, 1.7, 2.0, 8.2, seg=12)
+        conc.box(x, 7.9, 0, 4.5, 0.8, 15)
+    for sx in (-1, 1):  # grass approach embankments
+        apron.quad((sx*75, 8.4, -11), (sx*118, -1.2, -17),
+                   (sx*118, -1.2, 17), (sx*75, 8.4, 11))
+        apron.quad((sx*118, -1.2, -17), (sx*75, 8.4, -11),
+                   (sx*75, 8.4, 11), (sx*118, -1.2, 17))
+    return m
+
+def make_traffic_light():
+    m = Model("traffic_light")
+    pole = m.part("pole", "steel"); head = m.part("head", "black")
+    pole.cylinder(0, 4.2, 0, 0.16, 0.12, 8.4, seg=10)
+    pole.tube((0, 8.3, 0), (0, 8.7, 4.6), 0.11, seg=8)
+    head.bevel_box(0, 7.5, 4.8, 0.85, 2.3, 0.7, 0.12)
+    for i, mat in enumerate(["taillight", "gold", "beacon"]):
+        lamp = m.part("lamp"+str(i), mat)
+        lamp.cylinder(0, 8.25-i*0.72, 5.18, 0.26, 0.26, 0.12, seg=12, axis="z")
+    base = m.part("base", "concrete")
+    base.cylinder(0, 0.35, 0, 0.55, 0.45, 0.7, seg=10)
+    return m
+
 def make_city_grid():
     """240x240 city ground: pad, street grid, sidewalks, crosswalks."""
     m = Model("city_grid")
@@ -1245,9 +1379,11 @@ def make_city_grid():
     walk = m.part("sidewalks", "sidewalk"); lane = m.part("dashes", "lane")
     yell = m.part("center", "lance"); grass = m.part("lawns", "median")
     pad.box(0, 0.09, 0, 240, 0.18, 240)
+    lawn2 = m.part("lawns2", "farm1")
     for bx in (-90, -30, 30, 90):
         for bz in (-90, -30, 30, 90):
-            grass.box(bx, 0.21, bz, 44, 0.10, 44)
+            (grass if (bx+bz) % 120 == 0 else lawn2).box(
+                bx, 0.21, bz, 44, 0.10, 44)  # two-tone lawns
     for s in (-60, 0, 60):
         asp.box(s, 0.26, 0, 17, 0.16, 240)
         asp.box(0, 0.27, s, 240, 0.16, 17)
@@ -1263,6 +1399,16 @@ def make_city_grid():
             lane.box(s+4.2, 0.37, t, 0.32, 0.05, 12)
             lane.box(t, 0.38, s-4.2, 12, 0.05, 0.32)
             lane.box(t, 0.38, s+4.2, 12, 0.05, 0.32)
+    curb = m.part("curbs", "concrete")
+    for s in (-60, 0, 60):
+        for sx in (-1, 1):
+            curb.box(s+sx*8.9, 0.34, 0, 0.7, 0.30, 240)   # raised curbs
+            curb.box(0, 0.34, s+sx*8.9, 240, 0.30, 0.7)
+    for ix in (-60, 0, 60):                     # stop lines + manholes
+        for iz in (-60, 0, 60):
+            lane.box(ix-4.2, 0.40, iz-13.5, 7.6, 0.05, 0.8)
+            lane.box(ix+4.2, 0.40, iz+13.5, 7.6, 0.05, 0.8)
+            curb.cylinder(ix+3, 0.36, iz+3, 0.9, 0.9, 0.06, seg=12)
     for ix in (-60, 0, 60):                     # crosswalks
         for iz in (-60, 0, 60):
             for k in range(-2, 3):
@@ -1492,8 +1638,9 @@ def make_lighthouse():
 def make_sky_dome():
     """Inverted gradient sky dome (bands), radius 5200, unlit."""
     m = Model("sky_dome")
-    bands = [("sky_low", -0.06, 0.10), ("sky_mid", 0.10, 0.34),
-             ("sky_high", 0.34, 0.66), ("sky_top", 0.66, 1.01)]
+    bands = [("sky_low", -0.06, 0.04), ("sky_mid", 0.04, 0.16),
+             ("sky_mid", 0.16, 0.34), ("sky_high", 0.34, 0.58),
+             ("sky_high", 0.58, 0.80), ("sky_top", 0.80, 1.01)]
     seg, R = 28, 5200.0
     for mat, y0, y1 in bands:
         part = m.part(mat, mat)
@@ -1526,7 +1673,8 @@ def main():
             make_liberty(),make_goldengate(),make_arch(),
             make_needle(),make_whitehouse(),make_hollywood(),
             make_vegas(),make_highway(),make_ramp(),make_interchange(),
-            make_bridge(),make_city_grid(),make_shield(),
+            make_bridge(),make_city_grid(),make_shield(),make_gantry(),
+            make_overpass(),make_traffic_light(),
             make_welcome_sign(),make_billboard(),make_flag(),
             make_rest_stop(),make_cactus(),make_pine(),make_palm(),
             make_rock(),make_cloud(),make_bird(),make_turbine(),
@@ -1534,7 +1682,7 @@ def main():
             make_silo(),make_lighthouse(),make_sky_dome(),make_sun_disc()]
     total=sum(m.write() for m in models)
     total+=make_terrain()+make_rivers()
-    models=models+[None]*8
+    models=models+[None]*11
     print(f"TOTAL {len(models)} models, {total} tris -> {OUT}")
 
 if __name__=="__main__":

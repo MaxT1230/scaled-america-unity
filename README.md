@@ -7,8 +7,9 @@ America terrain model (coasts, Great Lakes, Florida, biomes, farmland,
 mountain ranges, rivers, Canada + Mexico), NYC taxi with checker stripe
 + roof sign, fare missions, alive highway traffic, day/night, minimap,
 touch + keyboard controls. EVERYTHING visual is a model asset in
-`Assets/Resources/Models/` (57 OBJ+MTL models: terrain, highways, city
-grids, rivers, signs, cars, buildings, landmarks, props, sky dome),
+`Assets/Resources/Models/` (60 OBJ+MTL models: terrain, highways, city
+grids, ramps, interchanges, overpasses, sign gantries, traffic lights,
+rivers, signs, cars, buildings, landmarks, props, sky dome),
 authored by `Tools/make_models.py` — run that script to regenerate or
 tweak them. Code only places model instances and runs the game logic.
 Scale: 34 units = 1 mile, 1 real minute = 1 game hour (NYC->LA ~43 min
@@ -55,8 +56,13 @@ Main Camera, create an empty GameObject (GameObject → Create Empty), drag
   Add features by editing GameBootstrap.cs — cities/roads are just data in CityData.cs.
 
 ## Real map data
-I-95 (Washington–Philadelphia–NYC–Boston) and I-87 (NYC–Albany) highway
-geometry is real OpenStreetMap data baked into `Assets/Scripts/RealRoads.cs`.
-© OpenStreetMap contributors, licensed under the Open Database License
-(ODbL): https://www.openstreetmap.org/copyright
-All other routes use procedural curved alignments.
+
+Highway alignments for 35 segments are REAL geometry baked from
+OpenStreetMap (ODbL, (c) OpenStreetMap contributors) via the Overpass
+API on 2026-12-16, stored in `Assets/Scripts/RealRoads.cs`: I-95
+Washington-Boston, I-87 NYC-Albany, I-10 Los Angeles-Jacksonville,
+I-40 Barstow-Charlotte, I-70 Cove Fort-St. Louis, I-80 San
+Francisco-Chicago, I-90 Seattle-Minneapolis + Albany-Boston, I-5
+Seattle-San Diego, I-35 Minneapolis-Austin, I-75 Detroit-Orlando.
+Albany-Cleveland-Chicago (I-90 east) and the remaining routes use
+procedural curved alignments.

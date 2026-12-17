@@ -15,6 +15,13 @@ public class TaxiController : MonoBehaviour {
   public bool boostOn, fuelEmpty, bumpedFlag; // set by GameBootstrap
   public bool offroad;                // set by GameBootstrap each frame
   public Light headlight;
+  // Solid-world collision: GameBootstrap resolves the taxi's two
+  // body circles against buildings/props/traffic/barriers and
+  // returns corrected position + slid velocity + impact speed.
+  public delegate Vector3 CollideFn(Vector3 pos, Vector3 vel,
+                                    out Vector3 newVel, out float impact);
+  public CollideFn collideFn;
+  public float lastImpact;
   Vector3 vel;
   float bumpCooldown;
   Transform[] wheels; Transform wheelFL, wheelFR;
@@ -117,7 +124,19 @@ public class TaxiController : MonoBehaviour {
     if (vel.magnitude > totalCap) vel = vel.normalized * totalCap;
     speed = Vector3.Dot(vel, fwd);
 
-    transform.position += vel * dt;
+    // substep so turbo speed can never tunnel through a wall,
+    // guardrail or traffic car between frames
+    int steps = Mathf.Max(1, Mathf.CeilToInt(vel.magnitude * dt / 0.75f));
+    for (int st = 0; st < steps; st++) {
+      transform.position += vel * (dt / steps);
+      if (collideFn != null) {
+        Vector3 nv; float impact;
+        transform.position = collideFn(transform.position, vel,
+                                       out nv, out impact);
+        vel = nv;
+        if (impact > lastImpact) lastImpact = impact;
+      }
+    }
     var p = transform.position;
     p.y = 0.34f; // wheel bottoms on street/highway deck top
     p.x = Mathf.Clamp(p.x, -56000f - CityData.WorldOffset.x, 56000f - CityData.WorldOffset.x);
