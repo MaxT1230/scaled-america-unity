@@ -1144,7 +1144,7 @@ public class GameBootstrap : MonoBehaviour {
     // fit ON the board: callers sized for a much smaller glyph
     // scale; full size floated huge across the junction (next14
     // screenshot I-95 PHILADELPHIA label spanning the screen)
-    tm.characterSize = size * 0.30f;
+    tm.characterSize = size * 0.26f; // next23 no floating labels
     tm.anchor = TextAnchor.MiddleCenter;
     tm.alignment = TextAlignment.Center; tm.color = c;
     billboardTexts.Add(g.transform);
@@ -2418,6 +2418,25 @@ public class GameBootstrap : MonoBehaviour {
         Vector3 connStart = realCity
           ? city + dirOut * Mathf.Max(60f, dirR - 78f)
           : city + dirOut * 108f; // generic grid edge (streets end 120)
+        if (!realCity) {
+          // next23: diagonal start at 108u sits BETWEEN grid
+          // streets on a grass block -- snap onto the nearest
+          // grid street so street -> avenue is continuous asphalt
+          float[] offs = { -300f,-180f,-60f,0f,60f,180f,300f };
+          Vector3 rel = connStart - city; float bd2 = 1e18f;
+          Vector3 snapped = connStart;
+          foreach (float o in offs) {
+            Vector3 cand = city + new Vector3(o, 0f,
+              Mathf.Clamp(rel.z, -430f, 430f));
+            float d = Vector3.Distance(connStart, cand);
+            if (d < bd2) { bd2 = d; snapped = cand; }
+            cand = city + new Vector3(
+              Mathf.Clamp(rel.x, -430f, 430f), 0f, o);
+            d = Vector3.Distance(connStart, cand);
+            if (d < bd2) { bd2 = d; snapped = cand; }
+          }
+          connStart = snapped;
+        }
         if (realCity) {
           var info = RealCities.ByCity[end.Item2];
           float bestD = 1e18f; Vector3 bestPt = connStart;
@@ -2813,18 +2832,18 @@ public class GameBootstrap : MonoBehaviour {
     for (int li = 0; li < roadLines.Count; li++) {
       var line = roadLines[li];
       for (int i = 0; i + 1 < line.Count; i++)
-      for (float st = 0f; st < 1f; st += 70f / // next21 denser highway roadside
+      for (float st = 0f; st < 1f; st += 55f / // next23 denser interstate
            Mathf.Max(95f, Vector3.Distance(line[i], line[i+1]))) {
         Vector3 p0 = line[i], p1 = line[i+1];
-        Vector3 mid = Vector3.Lerp(p0, p1, st + 0.5f * 70f /
-          Mathf.Max(70f, Vector3.Distance(p0, p1)));
+        Vector3 mid = Vector3.Lerp(p0, p1, st + 0.5f * 55f /
+          Mathf.Max(55f, Vector3.Distance(p0, p1)));
         float ang = Mathf.Atan2(p1.x - p0.x, p1.z - p0.z) *
                     Mathf.Rad2Deg;
         Vector3 side = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), 0f,
                                    -Mathf.Sin(ang * Mathf.Deg2Rad));
         Vector3 fwd = (p1 - p0); fwd.y = 0f;
         if (fwd.sqrMagnitude > 1f) fwd.Normalize();
-        bool nearCity = DistToCities(mid) < 1650f;
+        bool nearCity = DistToCities(mid) < 2400f; // next23
         foreach (int sgn in new[] { 1, -1 }) {
           int seed = li * 17 + i * 5 + (int)(st * 89f) + (sgn > 0 ? 2 : 0);
           // tree row (staggered along the chunk)
@@ -2843,7 +2862,7 @@ public class GameBootstrap : MonoBehaviour {
             if (seed % 4 == 3) RoadsideTree(cell, bp, seed + 1);
             else RoadsideBuilding(cell, bp,
                    ang + (sgn > 0 ? 180f : 0f), seed, 1.1f);
-          } else if (seed % 7 == 3) {
+          } else if (seed % 4 == 3) { // next23 country props denser
             string pm = seed % 14 == 3 ? "building_gas" : "barn";
             float psc = 1.3f;
             QueuePropSolid(cell, pm, bp, Vector3.one * psc,
@@ -4693,7 +4712,14 @@ public class GameBootstrap : MonoBehaviour {
       return false;
     }
     Vector3 d = p - cityPos[c.n]; d.y = 0f;
-    return Mathf.Abs(d.x) < 432f && Mathf.Abs(d.z) < 432f;
+    if (Mathf.Abs(d.x) > 432f || Mathf.Abs(d.z) > 432f) return false;
+    // next23: whole pad counted as road, so grass blocks drove
+    // like asphalt (Max screenshot). Only street bands are road.
+    float[] offs = { -300f,-180f,-60f,0f,60f,180f,300f };
+    foreach (float o in offs)
+      if (Mathf.Abs(d.x - o) < 15f || Mathf.Abs(d.z - o) < 15f)
+        return true;
+    return false;
   }
 
   void ResetTaxi() {
@@ -4859,7 +4885,15 @@ public class GameBootstrap : MonoBehaviour {
       for (int i = 0; i < billboardTexts.Count; i++) {
         var bt = billboardTexts[i]; if (!bt) continue;
         Vector3 d = cp - bt.position; d.y = 0f;
-        bool near = d.sqrMagnitude < 67600f && // 260u: no floating labels
+        // next23 floating I-95 labels: show only close (170u)
+        // AND roughly facing the sign board, so text never
+        // floats beside/behind its board at an angle
+        Vector3 boardFwd = bt.parent ? bt.parent.forward : Vector3.forward;
+        boardFwd.y = 0f;
+        bool facing = boardFwd.sqrMagnitude < 0.01f ||
+          Mathf.Abs(Vector3.Dot(boardFwd.normalized,
+                                d.normalized)) > 0.35f;
+        bool near = d.sqrMagnitude < 28900f && facing &&
           bt.parent && bt.parent.gameObject.activeInHierarchy;
         if (bt.gameObject.activeSelf != near)
           bt.gameObject.SetActive(near);
@@ -5227,8 +5261,13 @@ public class GameBootstrap : MonoBehaviour {
                 if (d < bestD) { bestD = d; bestAcc = acc + seg * t; }
                 acc += seg; total = acc;
               }
-              aim = TrafficCar.PointAt(conn,
-                      Mathf.Clamp(bestAcc + 320f, 0f, total)) -
+              // next23 ROUTE ALWAYS ON ASPHALT (Max screenshot:
+              // taxi on empty grass, I-95 250 ft): if not ON the
+              // avenue, aim at its nearest ENTRY point first --
+              // aiming 320u ahead cut straight across the grass.
+              float aimAcc = bestD > 20f ? bestAcc
+                : Mathf.Clamp(bestAcc + 320f, 0f, total);
+              aim = TrafficCar.PointAt(conn, aimAcc) -
                     taxi.transform.position;
               aimed = true;
               guidanceText = "TO " +
@@ -5257,13 +5296,39 @@ public class GameBootstrap : MonoBehaviour {
               if (bestD < 1100f) {
                 float toward = roadTo[i] == hop || roadTo[i] == target
                   ? 1f : -1f;
-                float aimDist = Mathf.Clamp(bestAcc + toward * 700f,
-                                            0f, total);
+                // off the interstate: aim at nearest entry point,
+                // not 700u ahead across grass (next23)
+                float aimDist = bestD > 24f ? bestAcc
+                  : Mathf.Clamp(bestAcc + toward * 700f, 0f, total);
                 aim = TrafficCar.PointAt(line, aimDist) -
                       taxi.transform.position;
+                aimed = true;
               }
               break;
             }
+          }
+          // 3) fallback: never aim straight across grass/water --
+          // aim at the nearest point on ANY connector/interstate
+          if (!aimed) {
+            float fbD = 1e18f; Vector3 fbPt = Vector3.zero;
+            foreach (var lines in new[] { connectorLines, roadLines })
+              foreach (var line in lines) {
+                if (LineFar(line, taxi.transform.position, 2600f))
+                  continue;
+                for (int j = 0; j + 1 < line.Count; j++) {
+                  Vector3 ab = line[j+1] - line[j]; ab.y = 0f;
+                  float seg2 = ab.sqrMagnitude;
+                  if (seg2 < 1f) continue;
+                  float t = Mathf.Clamp01(Vector3.Dot(
+                    taxi.transform.position - line[j], ab) / seg2);
+                  Vector3 q = line[j] + ab * t;
+                  float d = Vector3.Distance(
+                    taxi.transform.position, q);
+                  if (d < fbD) { fbD = d; fbPt = q; }
+                }
+              }
+            if (fbD < 1e17f && fbD > 24f)
+              aim = fbPt - taxi.transform.position;
           }
         }
         float ang = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;

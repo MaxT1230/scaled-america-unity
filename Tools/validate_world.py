@@ -646,7 +646,7 @@ def main():
                   "never block on",
                   "spawn in daylight",
                   "road never vanishes",
-                  "260u: no floating labels"):
+                  "next23 floating I-95 labels"):
         if token not in gb:
             fails.append(f"next16 missing {token}")
     if "0.72f" in gb.split("barrier only applies")[1][:400] if "barrier only applies" in gb else False:
@@ -711,7 +711,7 @@ def main():
     # --- next21: highways better ---
     for token in ("next21 highways better", "advance exit signs",
                   "SPEED 65", "highway lights along both edges",
-                  "denser highway roadside",
+                  "next23 denser interstate",
                   "next21 elevations + real better water"):
         if token not in gb:
             fails.append(f"next21 missing {token}")
@@ -731,6 +731,17 @@ def main():
     if "0.16f,0.62f,0.16f" in gb:
         fails.append("next22 neon grass override still present")
     print("next22: segment barrier strip, natural grass, clean overlaps, avenue signs")
+    # --- next23: route always on asphalt, labels, density ---
+    for token in ("next23 ROUTE ALWAYS ON ASPHALT",
+                  "aim at its nearest ENTRY point",
+                  "never aim straight across grass/water",
+                  "snap onto the nearest",
+                  "Only street bands are road",
+                  "next23 floating I-95 labels",
+                  "next23 denser interstate"):
+        if token not in gb:
+            fails.append(f"next23 missing {token}")
+    print("next23: entry-point guidance, connector snap, offroad bands, sign facing, density")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:
