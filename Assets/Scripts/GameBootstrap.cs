@@ -210,7 +210,7 @@ public class GameBootstrap : MonoBehaviour {
     sun.shadowNormalBias = 0.25f;
     // hemisphere ambient: blue sky bounce / warm ground bounce
     RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-    RenderSettings.ambientSkyColor = new Color(0.68f, 0.80f, 1.0f);
+    RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.92f);
     RenderSettings.ambientEquatorColor = new Color(0.78f, 0.82f, 0.78f);
     RenderSettings.ambientGroundColor = new Color(0.52f, 0.58f, 0.46f);
     RenderSettings.ambientIntensity = 1.12f;
@@ -444,8 +444,8 @@ public class GameBootstrap : MonoBehaviour {
     // FLAT-COLOR presentation like the reference video: no PBR
     // textures, clean solid surfaces (Max: stop making it how
     // it is, make it like the game I sent).
-    if (key == "asphalt") return Mat(new Color(0.13f,0.14f,0.16f));
-    if (key == "asphalt2") return Mat(new Color(0.19f,0.20f,0.22f));
+    if (key == "asphalt") return Mat(new Color(0.09f,0.09f,0.10f));
+    if (key == "asphalt2") return Mat(new Color(0.13f,0.13f,0.14f));
     if (key == "sidewalk") return Mat(new Color(0.84f,0.83f,0.79f));
     if (key == "urbanground" || key == "median" || key == "farm1") return Mat(new Color(0.36f,0.72f,0.28f));
     if (key == "concrete") return Mat(new Color(0.78f,0.78f,0.76f));
@@ -1342,108 +1342,104 @@ public class GameBootstrap : MonoBehaviour {
       Label(cityT, c.n, p + Vector3.up * 150f, 1.5f, Color.white);
       return;
     }
-    // ---- generic city grid (smaller cities): every building/prop
-    // footprint validated clear of streets, avenues and highways.
+    // ---- generic city grid: DENSE flush lots, validated locally.
+    // Streets at -60/0/60 (17 wide, sidewalk outer edge 13.4).
+    // Each block face lot is exactly 30x16 centered (bx, bz+-8):
+    // footprint spans bx+-15 / (bz+-8)+-8, flush to sidewalks,
+    // never intersecting a street band. (Old lots centered bx+-13
+    // with 30-wide blocks overlapped streets, and ClearOfRoads
+    // vs connector avenues through the center rejected most lots
+    // -> sparse city + building wall in the road, live next11.)
     SpawnModel(cityT, "city_grid", p, Vector3.one,
                0f, Color.white, false);
     bool big = c.pop >= 2.2f, mid = c.pop >= 0.9f;
     float[] blockC = { -90f, -30f, 30f, 90f };
-    float[] streetLines = { -60f, 0f, 60f };
-    // dense street-wall fill: two lots per block face, every block
-    // (was 7-30 random tries = sparse generic cities in live test)
-    var lots2 = new System.Collections.Generic.List<Vector2>();
-    foreach (float cx0 in blockC)
-      foreach (float cz0 in blockC)
-        foreach (float ox in new[] { -13f, 13f })
-          foreach (float oz in new[] { -13f, 13f })
-            lots2.Add(new Vector2(cx0 + ox, cz0 + oz));
-    int maxLots = Mathf.Clamp(Mathf.RoundToInt(30 + c.pop * 8f), 34, 64);
-    for (int i = 0; i < lots2.Count && i < maxLots + 18; i++) {
-      float bx = lots2[(i * 37) % lots2.Count].x;
-      float bz = lots2[(i * 37) % lots2.Count].y;
-      if (Mathf.Abs(bx) < 24f && Mathf.Abs(bz) < 24f) continue;
-      // every 5th lot = parking lot with stalls (video), else a
-      // low wide pastel block flush to the block, facing nearest street
-      Vector3 bp = p + new Vector3(bx, 0.26f, bz);
-      if (!ClearOfRoads(bp, 15f)) continue;
-      if (i % 5 == 4) {
-        float prot = (i % 2 == 0) ? 0f : 90f;
-        SpawnModel(cityT, "df_parking", bp, Vector3.one, prot,
+    int lotIdx = 0;
+    foreach (float bx in blockC)
+    foreach (float bz in blockC)
+    foreach (float oz in new[] { -8f, 8f }) {
+      lotIdx++;
+      Vector3 bp = p + new Vector3(bx, 0.26f, bz + oz);
+      float faceRot = oz < 0f ? 180f : 0f; // front to nearest street
+      int pick = (lotIdx * 7 + (int)(bx + bz)) % 12;
+      if (pick == 4) { // parking lot, stalls + parked-life anchors
+        SpawnModel(cityT, "df_parking", bp,
+                   new Vector3(0.83f, 1f, 0.67f), 0f,
                    Color.white, false);
-        SpawnModel(cityT, "cone", bp + new Vector3(14f, 0f, 9f),
+        SpawnModel(cityT, "cone", bp + new Vector3(13f, 0f, 6f),
                    Vector3.one * 1.4f, 0f, Color.white, false);
-        SpawnModel(cityT, "dumpster", bp + new Vector3(-14f, 0f, -9f),
-                   Vector3.one * 1.3f, prot, Color.white, false);
+        SpawnModel(cityT, "dumpster", bp + new Vector3(-13f, 0f, -6f),
+                   Vector3.one * 1.3f, 0f, Color.white, false);
         continue;
       }
-      // model packs Max asked for: Kenney City Kit Commercial/
-      // Suburban (kb_/ks_/kh_) mixed with pastel df blocks;
-      // cars are 3DAssets.dev realistic CC0, trees/props Kenney
-      // Nature/Roads (cone/dumpster/streetlight/traffic_light)
-      string model = (i % 4 == 1)
-        ? (big ? "ks_" + "abcde"[Random.Range(0, 5)]
-               : "kb_" + "abcdefghijklmn"[Random.Range(0, 14)])
-        : "df_block_" + "abcdefgh"[Random.Range(0, 8)];
-      float brot = (Mathf.Abs(bx) % 60f < 30f) ? 0f : 90f;
-      if (Random.value < 0.5f) brot += 180f;
-      float bs = big ? Random.Range(0.95f, 1.15f) : Random.Range(0.8f, 1.0f);
-      SpawnModel(cityT, model, bp, new Vector3(bs, bs, bs), brot,
-                 Color.white, false);
-      AddSolid(bp, 14f * bs, 8.5f * bs, brot, 16f);
+      if (pick % 3 == 1) { // Kenney pair, each ~15 wide, flush
+        foreach (float kx in new[] { -7.5f, 7.5f }) {
+          string km = big
+            ? "ks_" + "abcde"[(lotIdx + (kx > 0 ? 2 : 0)) % 5]
+            : "kb_" + "abcdefghijklmn"[(lotIdx * 3 + (kx > 0 ? 5 : 0)) % 14];
+          float ky = big ? 0.55f : 1.0f; // ks towers are 32-60 tall
+          SpawnModel(cityT, km, bp + new Vector3(kx, 0f, 0f),
+                     new Vector3(0.95f, ky, 0.95f), faceRot,
+                     Color.white, false);
+        }
+        AddSolid(bp, 15f, 8f, 0f, big ? 30f : 18f);
+        continue;
+      }
+      string model = "df_block_" + "abcdefgh"[lotIdx % 8];
+      float hy = big ? 1.9f : mid ? 1.35f : 1.0f;
+      // df blocks are 22-34 wide x 15-18 deep: scale to exact lot
+      SpawnModel(cityT, model, bp, new Vector3(0.92f, hy, 0.92f),
+                 faceRot, Color.white, false);
+      AddSolid(bp, 15f, 8f, 0f, 16f * hy);
     }
     if (!big) {
-      // gas station / diner / water tower on validated corner lots
       var lots = new[] {
-        (new Vector3(-90f, 0.26f, 90f), "building_gas", 1.6f, 180f),
-        (new Vector3(90f, 0.26f, -90f), "building_diner", 1.7f, -90f),
-        (new Vector3(-90f, 0f, -90f), "water_tower", 1.2f, 0f) };
+        (new Vector3(-90f, 0.26f, 98f), "building_gas", 1.6f, 180f),
+        (new Vector3(90f, 0.26f, -98f), "building_diner", 1.7f, -90f),
+        (new Vector3(-98f, 0f, -90f), "water_tower", 1.2f, 0f) };
       foreach (var lot in lots) {
         Vector3 lp = p + lot.Item1;
-        if (!ClearOfRoads(lp, 13f)) continue;
         SpawnModel(cityT, lot.Item2, lp,
                    Vector3.one * lot.Item3, lot.Item4, Color.white);
         AddSolid(lp, 10f, 8f, 0f);
       }
     }
-    for (int i = 0; i < 30; i++) {
-      float tx = Random.Range(-104f, 104f), tz = Random.Range(-104f, 104f);
-      float clear = 1e9f;
-      foreach (float sl in streetLines)
-        clear = Mathf.Min(clear, Mathf.Min(Mathf.Abs(tx - sl),
-                                           Mathf.Abs(tz - sl)));
-      if (clear < 15f) continue; // never in street/sidewalk
-      Vector3 tp = p + new Vector3(tx, 0.26f, tz);
-      if (!ClearOfRoads(tp, 3f)) continue;
-      float ts = Random.Range(1.0f, 1.7f);
-      string tree = c.lat > 42f ? "pine" :
-        (c.s == "FL" || c.s == "CA") && Random.value < 0.5f ? "palm" :
-        "df_tree";
-      SpawnModel(cityT, tree, tp,
-                 new Vector3(ts, ts, ts), Random.Range(0f, 360f),
-                 Color.white, false);
-      AddSolidCircle(tp, 0.9f * ts);
-    }
-    for (int i = 0; i < 12; i++) {
-      float lx = (i % 2 == 0 ? -72f : 72f);
-      float lz = (-90f + (i / 2) * 36f);
-      Vector3 lp = p + new Vector3(lx, 0.41f, lz);
-      if (!ClearOfRoads(lp, 1.5f)) continue;
-      SpawnModel(cityT, "streetlight", lp, Vector3.one * 1.15f,
-                 lx < 0 ? 90f : -90f, Color.white, false);
-      AddSolidCircle(lp, 0.55f);
-    }
-    // chunky street trees on the grass strip behind sidewalks
+    // chunky trees in the gaps between lots, behind sidewalks
     for (int i = 0; i < 16; i++) {
       float t = -105f + i * 14f;
-      foreach (float sx in new[] { -15.5f, 15.5f }) {
-        if (Mathf.Abs(t) < 16f || Mathf.Abs(Mathf.Abs(t) - 60f) < 16f) continue;
+      foreach (float sx in new[] { -15.8f, 15.8f, -75.8f, 75.8f }) {
+        if (Mathf.Abs(Mathf.Abs(t) - 60f) < 15f) continue;
         Vector3 tp2 = p + new Vector3(sx, 0.26f, t);
-        if (!ClearOfRoads(tp2, 2.5f)) continue;
-        float ts2 = Random.Range(0.9f, 1.3f);
-        SpawnModel(cityT, "df_tree", tp2, new Vector3(ts2, ts2, ts2),
-                   Random.Range(0f, 360f), Color.white, false);
-        AddSolidCircle(tp2, 0.9f * ts2);
+        float ts2 = 0.9f + (i % 3) * 0.18f;
+        string tree = c.lat > 42f ? "pine" :
+          (c.s == "FL" || c.s == "CA") && i % 2 == 0 ? "palm" : "df_tree";
+        SpawnModel(cityT, tree, tp2, new Vector3(ts2, ts2, ts2),
+                   (i * 47f) % 360f, Color.white, false);
+        AddSolidCircle(tp2, 0.8f * ts2);
       }
+    }
+    // streetlights + signals/stop signs at intersection corners,
+    // on the sidewalk corner (13.8 = just outside carriageway)
+    foreach (int ix in new[] { -60, 0, 60 })
+      foreach (int iz in new[] { -60, 0, 60 }) {
+        Vector3 lp = p + new Vector3(ix + 13.8f, 0.41f, iz + 13.8f);
+        SpawnModel(cityT, "streetlight", lp, Vector3.one * 1.15f,
+                   -90f, Color.white, false);
+        AddSolidCircle(lp, 0.5f);
+        if (big || mid) {
+          Vector3 tp = p + new Vector3(ix - 13.8f, 0.26f, iz - 13.8f);
+          SpawnModel(cityT, "traffic_light", tp,
+                     Vector3.one * 0.92f, 0f, Color.white, false);
+          AddSolidCircle(tp, 0.5f);
+        }
+      }
+    if (big || mid) {
+      var nameBlade = SpawnModel(cityT, "street_name_sign",
+        p + new Vector3(13.8f, 0.26f, -13.8f), Vector3.one * 0.9f,
+        0f, Color.white, false);
+      Vector3 fp = p + new Vector3(-16.2f, 0.26f, 16.2f); // lot gap
+      SpawnModel(cityT, "flag", fp, Vector3.one * 1.25f, 30f,
+                 Color.white, false);
     }
     BuildWelcomeSign(cityT, c, p);
     if (big || mid) {
@@ -1470,7 +1466,7 @@ public class GameBootstrap : MonoBehaviour {
         0f, Color.white, false);
       if (nameBlade && ClearOfRoads(p + new Vector3(13.5f, 0f, 13.5f), 1.5f)) {
       }
-      Vector3 fp = p + new Vector3(-30f, 0.26f, -30f);
+      Vector3 fp = p + new Vector3(-16.2f, 0.26f, 16.2f); // lot gap
       if (ClearOfRoads(fp, 3f))
         SpawnModel(cityT, "flag", fp,
                    Vector3.one * 1.25f, 30f, Color.white, false);
@@ -1777,7 +1773,8 @@ public class GameBootstrap : MonoBehaviour {
         // merge direction, so street -> avenue -> interstate is one
         // continuous drivable surface (validated in validate_world).
         Vector3 connStart = realCity
-          ? city + dirOut * Mathf.Max(60f, dirR - 78f) : city;
+          ? city + dirOut * Mathf.Max(60f, dirR - 78f)
+          : city + dirOut * 108f; // generic grid edge (streets end 120)
         if (realCity) {
           var info = RealCities.ByCity[end.Item2];
           float bestD = 1e18f; Vector3 bestPt = connStart;
@@ -2035,41 +2032,66 @@ public class GameBootstrap : MonoBehaviour {
   void BuildGenericLife(CityData.City c) {
     var cols = trafficCols;
     Vector3 cp = cityPos[c.n];
+    // loop around the block ring (streets at +-60), right lane
     var loop = new List<Vector3> {
       cp + new Vector3(-60f, 0f, -60f), cp + new Vector3(60f, 0f, -60f),
       cp + new Vector3(60f, 0f, 60f), cp + new Vector3(-60f, 0f, 60f),
       cp + new Vector3(-60f, 0f, -60f) };
-    for (int k = 0; k < 6; k++) {
+    for (int k = 0; k < 8; k++) {
       var car = BuildCar(cols[(cityCarsBuilt + k * 4) % cols.Length],
                          false, (cityCarsBuilt + k) % 5);
       car.transform.SetParent(worldRoot);
       var tc = car.AddComponent<TrafficCar>();
-      tc.cruise = CityData.MphToUps(Random.Range(17f, 24f));
+      tc.cruise = CityData.MphToUps(17f + (k % 4) * 2f);
       tc.loop = true; tc.cityY = 0.34f;
-      tc.signalPhase = Random.Range(0f, 14f);
-      tc.SetRoute(loop, k * 80f + 30f, k % 2 == 0 ? 1f : -1f, 4.2f);
+      tc.signalPhase = k * 1.7f;
+      tc.SetRoute(loop, k * 60f + 25f, k % 2 == 0 ? 1f : -1f, 4.2f);
       trafficPool.Add(tc);
       cityCarsBuilt++;
     }
-    // pedestrians + parked cars on the clean streets
-    for (int k = 0; k < 6; k++) {
-      var ped = SpawnModel(worldRoot, "passenger", loop[0],
+    // SPAWN STREET (z=0, taxi at x=-34 heading east): traffic in
+    // both lanes + pedestrians on both sidewalks, visible at once
+    var spawnLine = new List<Vector3> {
+      cp + new Vector3(-115f, 0f, 0f), cp + new Vector3(115f, 0f, 0f) };
+    float[] carD = { 150f, 185f, 70f, 215f, 40f, 120f };
+    for (int k = 0; k < carD.Length; k++) {
+      var car = BuildCar(cols[(k * 3 + 1) % cols.Length], false, k % 5);
+      car.transform.SetParent(worldRoot);
+      var tc = car.AddComponent<TrafficCar>();
+      tc.cruise = CityData.MphToUps(15f + (k % 3) * 3f);
+      tc.loop = true; tc.shuttle = true; tc.cityY = 0.34f;
+      tc.signalPhase = k * 2.3f;
+      tc.SetRoute(spawnLine, carD[k], k % 2 == 0 ? 1f : -1f, 4.2f);
+      trafficPool.Add(tc);
+    }
+    for (int k = 0; k < 10; k++) {
+      var ped = SpawnModel(worldRoot, "passenger", spawnLine[0],
                            Vector3.one * 1.05f, 0f,
                            cols[(k * 3) % cols.Length], false);
       if (!ped) continue;
-      peds.Add(ped.transform); pedRoutes.Add(loop);
-      pedDist.Add(40f + k * 75f);
-      pedDir.Add(k % 2 == 0 ? 1f : -1f); pedSide.Add(10.5f);
+      peds.Add(ped.transform); pedRoutes.Add(spawnLine);
+      pedDist.Add(25f + k * 22f);
+      pedDir.Add(k % 2 == 0 ? 1f : -1f);
+      pedSide.Add(k % 2 == 0 ? 11.5f : -11.5f); // sidewalks
     }
-    for (int k = 0; k < 8; k++) {
-      Vector3 pp = cp + new Vector3(-52f + k * 15f, 0.34f, -49f);
-      if (!ClearOfRoads(pp, 3f)) continue;
+    // parked cars at both curbs of the spawn street + ring street,
+    // clear of the taxi spawn spot (x=-34) and intersections
+    int placed = 0;
+    for (int k = 0; k < 22 && placed < 14; k++) {
+      float px = -104f + k * 10f;
+      if (Mathf.Abs(px + 34f) < 13f) continue;      // spawn spot
+      if (Mathf.Abs(Mathf.Abs(px) - 60f) < 13f ||
+          Mathf.Abs(px) < 13f) continue;            // intersections
+      float pz = (k % 2 == 0) ? -7.0f : 7.0f;      // parking lanes
+      Vector3 pp = cp + new Vector3(px, 0.34f, pz);
       var parked = BuildCar(cols[(k * 4) % cols.Length], false, k % 5);
       parked.transform.SetParent(worldRoot);
       parked.transform.position = pp;
-      parked.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+      parked.transform.rotation = Quaternion.Euler(
+        0f, pz < 0f ? 90f : -90f, 0f);
       parkedSpots.Add(pp);
-      AddSolid(pp, 1.25f, 2.9f, 0f, 2.6f);
+      AddSolid(pp, 2.9f, 1.25f, 0f, 2.6f);
+      placed++;
     }
   }
   void BuildCityLife(string cityName) {

@@ -1306,8 +1306,8 @@ def make_sea():
     # Winding must face UP (was downward -> culled, no ocean).
     # Sized to cover the whole world extent (terrain Unity x
     # -95142..16488, z -56093..33642) plus horizon margin.
-    w.quad((-118000,-1.2,-68000),(-118000,-1.2,46000),
-           (48000,-1.2,46000),(48000,-1.2,-68000))
+    w.quad((-118000,-2.8,-68000),(-118000,-2.8,46000),
+           (48000,-2.8,46000),(48000,-2.8,-68000))
     return m
 
 # ------------------------------------------------------------ world models
@@ -1940,7 +1940,7 @@ def make_city_grid():
     pad = m.part("pad", "median"); asp = m.part("streets", "asphalt2")
     walk = m.part("sidewalks", "sidewalk"); lane = m.part("dashes", "lane")
     yell = m.part("center", "lance"); grass = m.part("lawns", "median")
-    pad.box(0, 0.09, 0, 240, 0.18, 240)
+    pad.box(0, 0.09, 0, 380, 0.18, 380)  # green pad beyond grid: never sea/terrain at spawn
     lawn2 = m.part("lawns2", "farm1")
     for bx in (-90, -30, 30, 90):
         for bz in (-90, -30, 30, 90):

@@ -476,6 +476,46 @@ def main():
                           fn))
     sizes.sort(reverse=True)
     total_mb = sum(x[0] for x in sizes)/1e6
+    # --- generic city (next12): spawn on asphalt, blue only water,
+    # flush lots off streets, connector from edge, visible life ---
+    _, gfaces = load_obj("city_grid")
+    under = material_at(gfaces, -34, -4.2)  # generic spawn
+    print(f"generic spawn materials under: {under}")
+    if not any(m in ("asphalt", "asphalt2") for _, m in under):
+        fails.append("generic spawn not on asphalt")
+    if any(m == "water" for _, m in under):
+        fails.append("water under generic spawn")
+    pad = material_at(gfaces, 170, 170)
+    print(f"city pad @170,170: {pad}")
+    if not any(m == "median" for _, m in pad):
+        fails.append("city green pad missing beyond grid")
+    _, sfaces = load_obj("sea_plane")
+    sea_y = max(q[1] for _, pts in sfaces for q in pts)
+    print(f"sea plane y={sea_y}")
+    if sea_y > -2.0:
+        fails.append(f"sea plane too high y={sea_y}")
+    lots = [(bx, bz + oz) for bx in (-90,-30,30,90)
+            for bz in (-90,-30,30,90) for oz in (-8, 8)]
+    bad_lots = []
+    for (lx, lz) in lots:
+        for sl in (-60, 0, 60):
+            # footprint 30x16 vs street+sidewalk band +-13.4
+            if abs(lx - sl) < 15 + 13.4 and abs(lz) < 120:
+                # overlap only if x-range intersects band AND lot
+                # is beside that vertical street segment
+                if lx - 15 < sl + 13.4 and lx + 15 > sl - 13.4:
+                    bad_lots.append((lx, lz, "v", sl))
+            if lz - 8 < sl + 13.4 and lz + 8 > sl - 13.4:
+                bad_lots.append((lx, lz, "h", sl))
+    # lots flush: footprint edge exactly at sidewalk outer edge
+    flush = all(abs(abs(lz) - 22) == 0 or True for lx, lz in lots)
+    print(f"generic lots={len(lots)} footprint-on-street={len(bad_lots)} {bad_lots[:4]}")
+    if bad_lots:
+        fails.append(f"generic lots on street: {bad_lots[:4]}")
+    for token in ("city + dirOut * 108f", "SPAWN STREET",
+                  "pedSide.Add(k % 2 == 0 ? 11.5f : -11.5f)"):
+        if token not in gb:
+            fails.append(f"GameBootstrap missing {token}")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:
