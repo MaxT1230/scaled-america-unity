@@ -651,7 +651,7 @@ def main():
     if "7500f" in gb.split("void ProcessPendingProps")[1][:600]:
         fails.append("next18 pending radius still 7500")
     for token in ("next19: NO blanket city-pad exemption",
-                  "next19 long daylight street view",
+                  "next35 SITES SPAWN",
                   "next19 route never water/void",
                   "next19 load fast"):
         if token not in gb:
@@ -945,6 +945,93 @@ def main():
         fails.append(f"next34 corridor sim bad {_sim_bad}/{_chunk_bad}")
     print("next34: lane-keep, decks outside budget 12000u, "
           "outer lanes road, guidance along road, TAXI flipped back")
+    # --- next35: LONG VOID/TREE -- real spawn sim ---
+    for token in ("next35 LONG VOID/TREE", "next35 SITES SPAWN",
+                  "d - 45f * Mathf.Abs(align)",
+                  "DistToRoads(tp2) < 38f",
+                  "DistToRoads(bp) < 48f",
+                  "RoadsideClear(tp2, line, true)"):
+        if token not in gb:
+            fails.append(f"next35 missing {token}")
+    if "DistToCities(p) < 240f) return; // city grid" in gb:
+        fails.append("next35 lane assist city gate still present")
+    # Sim from the REAL spawn (Sites I-95 NYC->Philadelphia,
+    # right lane) holding GAS 300s with next35 assist logic
+    # (alignment-scored, junction continuation, 22deg/s cap):
+    # must stay on deck city to city, zero off-deck steps.
+    _pos = {n: ((lo + 74.01) * _KX, (la - 40.71) * _KZ)
+            for n, (la, lo) in _cities.items()}
+    _rl = [(_a, _b, _pos[_a], _pos[_b]) for _a, _b, _hw in _roads
+           if _a in _pos and _b in _pos]
+    def _seg(p, A, B):
+        abx, abz = B[0]-A[0], B[1]-A[1]
+        L2 = abx*abx + abz*abz
+        t = max(0.0, min(1.0, ((p[0]-A[0])*abx +
+                               (p[1]-A[1])*abz) / L2))
+        q = (A[0]+abx*t, A[1]+abz*t)
+        return _math.hypot(p[0]-q[0], p[1]-q[1]), q, t
+    _A, _B = _pos["New York City"], _pos["Philadelphia"]
+    _dx, _dz = _B[0]-_A[0], _B[1]-_A[1]
+    _L = _math.hypot(_dx, _dz); _u = (_dx/_L, _dz/_L)
+    _r = (_u[1], -_u[0]); _sd = min(170.0, _L*0.08)
+    _p = (_A[0]+_u[0]*_sd+_r[0]*14.5, _A[1]+_u[1]*_sd+_r[1]*14.5)
+    _hd = _math.atan2(_u[0], _u[1]); _sp = 0.0
+    _maxd = 0.0; _off = 0; _visited = []
+    for _step in range(3000):
+        _sp = min(72*34/60, _sp + 12*0.1)
+        _fwd = (_math.sin(_hd), _math.cos(_hd)); _best = None
+        for _i, (_a, _b, _A2, _B2) in enumerate(_rl):
+            _d, _q, _t = _seg(_p, _A2, _B2)
+            _ab = (_B2[0]-_A2[0], _B2[1]-_A2[1])
+            _al2 = _math.hypot(*_ab); _su = (_ab[0]/_al2, _ab[1]/_al2)
+            _align = _fwd[0]*_su[0] + _fwd[1]*_su[1]
+            _score = _d - 45*abs(_align)
+            if _best is None or _score < _best[0]:
+                _best = (_score, _d, _q, _su, _align, _i)
+        _score, _d, _q, _su, _align, _i = _best
+        if _d <= 36 and abs(_align) >= 0.5 and _sp*60/34 > 12:
+            _dir = _su if _align >= 0 else (-_su[0], -_su[1])
+            _a, _b, _A2, _B2 = _rl[_i]
+            _end = _B2 if _align >= 0 else _A2
+            _endc = _b if _align >= 0 else _a
+            _rem = _math.hypot(_end[0]-_q[0], _end[1]-_q[1])
+            _rt = (_dir[1], -_dir[0])
+            if _rem >= 240:
+                _lane = (_q[0]+_dir[0]*240+_rt[0]*14.5,
+                         _q[1]+_dir[1]*240+_rt[1]*14.5)
+            else:
+                _od, _oa = _dir, 0.3
+                for _j, (_a3, _b3, _A3, _B3) in enumerate(_rl):
+                    if _j == _i: continue
+                    _other = _b3 if _a3 == _endc else _a3 if _b3 == _endc else None
+                    if _other is None: continue
+                    _v = (_pos[_other][0]-_pos[_endc][0],
+                          _pos[_other][1]-_pos[_endc][1])
+                    _vl = _math.hypot(*_v); _v = (_v[0]/_vl, _v[1]/_vl)
+                    _al = _dir[0]*_v[0] + _dir[1]*_v[1]
+                    if _al > _oa: _oa, _od = _al, _v
+                _ort = (_od[1], -_od[0])
+                _lane = (_end[0]+_od[0]*(240-_rem)+_ort[0]*14.5,
+                         _end[1]+_od[1]*(240-_rem)+_ort[1]*14.5)
+            _want = _math.atan2(_lane[0]-_p[0], _lane[1]-_p[1])
+            _delta = (_want-_hd+_math.pi) % (2*_math.pi) - _math.pi
+            _rate = max(-22.0, min(22.0, _math.degrees(_delta)*1.2))
+            _hd += _math.radians(_rate)*0.1
+        _p = (_p[0]+_math.sin(_hd)*_sp*0.1,
+              _p[1]+_math.cos(_hd)*_sp*0.1)
+        _dd = min(_seg(_p, _A2, _B2)[0] for _, _, _A2, _B2 in _rl)
+        _maxd = max(_maxd, _dd)
+        if _dd > 28.5: _off += 1
+        for _n, _c in _pos.items():
+            if _math.hypot(_p[0]-_c[0], _p[1]-_c[1]) < 200 and _n not in _visited:
+                _visited.append(_n)
+    print(f"next35 spawn GAS sim 300s: max deck dist {_maxd:.1f}u "
+          f"(deck half 28.5), off-deck steps {_off}/3000, "
+          f"visited {_visited[:6]}")
+    if _off or _maxd > 28.5 or "Philadelphia" not in _visited:
+        fails.append(f"next35 spawn sim off={_off} maxd={_maxd:.1f}")
+    print("next35: Sites highway spawn, junction lane assist, "
+          "trees/props clear of decks")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +

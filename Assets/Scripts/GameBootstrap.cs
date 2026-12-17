@@ -8,6 +8,16 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next35 LONG VOID/TREE: ROOT CAUSE -- spawn faced EAST on the
+// grid street, but no highway leaves NYC east (I-95 Boston is
+// NE 35deg, I-95 Philly SW, I-87 north); east GAS crossed the
+// deck at x~0, grid ended at 430, then void. Lane assist could
+// never save it: city gate <240u blocked the crossing, align
+// 0.813 < 0.82 threshold, deck 143u away by assist range.
+// Fix = Sites spawn ON I-95 toward Philadelphia + junction-
+// aware lane assist (alignment-scored, continues onto the
+// best-aligned outgoing road at each city). City trees/lots
+// had no highway check (diagonal deck through grid) -- fixed.
 // next34 LONG-ROAD VOID/TAXI: lane-keep assist on highway
 // decks (straight GAS stays asphalt city to city), decks
 // spawn outside the prop budget at 12000u, outer lanes are
@@ -316,10 +326,9 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     SafeBuild("BuildLandmarks", () => BuildLandmarks(world));
 
     // --- player NYC taxi first, so traffic knows who to brake for ---
-    // Spawn ON the east-west city street, facing the fare beacon.
+    // next35: spawn ON I-95 heading to Philadelphia (Sites).
     var taxiGo = BuildCar(new Color(1f, 0.78f, 0.05f), true);
-    // Spawn in the proper right-hand lane of real West 42nd Street,
-    // Times Square, heading east toward the fare beacon.
+    // Right-hand lane of the highway out of NYC, Sites-style.
     Vector3 spawnPos; float spawnYaw;
     CitySpawn(0, out spawnPos, out spawnYaw);
     taxiGo.transform.position = spawnPos;
@@ -1172,8 +1181,24 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       pos = cityPos[c.n] + new Vector3(info.spawn.x, 0.34f, info.spawn.y);
       yaw = info.spawnYaw;
     } else {
-      pos = cityPos[c.n] + new Vector3(-96f, 0.34f, -4.2f); // next19 long daylight street view
+      // next35 SITES SPAWN: on the highway out of town, right
+      // lane, heading away (Sites: I-95 south of NYC facing
+      // Philadelphia at 5.5% of the road). East grid-street
+      // spawn had NO highway east of NYC = long GAS void.
+      pos = cityPos[c.n] + new Vector3(-96f, 0.34f, -4.2f);
       yaw = 90f;
+      foreach (var r in CityData.Roads) {
+        string other = r.a == c.n ? r.b : r.b == c.n ? r.a : null;
+        if (other == null || !cityPos.ContainsKey(other)) continue;
+        Vector3 d = cityPos[other] - cityPos[c.n]; d.y = 0f;
+        float len = d.magnitude; if (len < 300f) continue;
+        Vector3 dir = d / len;
+        Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+        pos = cityPos[c.n] + dir * Mathf.Min(170f, len * 0.08f) +
+              right * 14.5f + Vector3.up * 0.34f;
+        yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        break;
+      }
     }
     // guaranteed open street view: if taxi/camera/ahead corridor
     // is obstructed, step along the street until it is clear
@@ -1961,6 +1986,9 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     foreach (float oz in new[] { -8f, 8f }) {
       lotIdx++;
       Vector3 bp = p + new Vector3(bx, 0.26f, bz + oz);
+      // next35 TREE/BUILDING IN ROAD: inner lots never checked
+      // the diagonal highway deck through the grid
+      if (DistToRoads(bp) < 48f) continue;
       float faceRot = oz < 0f ? 180f : 0f; // front to nearest street
       int pick = (lotIdx * 7 + (int)(bx + bz)) % 12;
       if (pick == 4) { // parking lot, stalls + parked-life anchors
@@ -2013,7 +2041,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     foreach (float oz in new[] { -38f, 38f }) {
       lotIdx++;
       Vector3 bp = p + new Vector3(bx + ox, 0.26f, bz + oz);
-      if (DistToRoads(bp) < 44f || DistToConnectors(bp) < 37f)
+      if (DistToRoads(bp) < 48f || DistToConnectors(bp) < 37f) // next35
         continue; // avenue/highway crosses this lot: leave open
       int pick2 = lotIdx % 6;
       if (pick2 == 4) { // parking lot
@@ -2025,6 +2053,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       if (pick2 == 5) { // tree cluster
         foreach (float tx in new[] { -9f, 0f, 9f }) {
           Vector3 tp3 = bp + new Vector3(tx, 0f, (tx == 0f ? 4f : -3f));
+          if (DistToRoads(tp3) < 38f) continue; // next35 no tree in road
           SpawnModel(cityT, "df_tree", tp3, Vector3.one * 1.3f,
                      (lotIdx * 41f + tx) % 360f, Color.white, false);
           AddSolidCircle(tp3, 0.52f, 10f);
@@ -2046,7 +2075,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       foreach (var ep in new[] {
           p + new Vector3(t, 0.26f, -408f), p + new Vector3(t, 0.26f, 408f),
           p + new Vector3(-408f, 0.26f, t), p + new Vector3(408f, 0.26f, t) }) {
-        if (DistToRoads(ep) < 24f || DistToConnectors(ep) < 21f)
+        if (DistToRoads(ep) < 38f || DistToConnectors(ep) < 21f) // next35 deck half 28.5 + canopy
           continue;
         string et = c.lat > 42f ? "pine" :
           (c.s == "FL" || c.s == "CA") ? "palm" : "df_tree";
@@ -2081,6 +2110,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       foreach (float sx in new[] { -15.8f, 15.8f, -75.8f, 75.8f }) {
         if (Mathf.Abs(Mathf.Abs(t) - 60f) < 15f) continue;
         Vector3 tp2 = p + new Vector3(sx, 0.26f, t);
+        if (DistToRoads(tp2) < 38f) continue; // next35 tree in road
         float ts2 = 0.9f + (i % 3) * 0.18f;
         string tree = c.lat > 42f ? "pine" :
           (c.s == "FL" || c.s == "CA") && i % 2 == 0 ? "palm" : "df_tree";
@@ -2320,6 +2350,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
             (drawn <= 2 || i >= chunks - 2 || i % 2 == 0)) { // next21 highways better: shields every ~480u
           foreach (int sgn in new[] { 1, -1 }) {
             Vector3 sp = mid + side * sgn * 34f; // next26 sp.y = mid.y;
+            if (DistToLinesExcept(roadLines, sp, line) < 36f) continue; // next35 not in other deck
             var shield = SpawnModel(chunk.transform, "shield", sp,
               Vector3.one * 2.7f, ang + (sgn > 0 ? 180f : 0f),
               Color.white, false);
@@ -2356,6 +2387,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (!InsideDowntown(mid, 80f) && i % 4 == 0) {
           foreach (int sgn in new[] { 1, -1 }) {
             Vector3 ep = mid + side * sgn * 33.5f; // next26 ep.y = mid.y;
+            if (DistToLinesExcept(roadLines, ep, line) < 36f) continue; // next35
             var es = SpawnModel(chunk.transform, "roadsign", ep,
               Vector3.one * 1.7f, ang + (sgn > 0 ? 180f : 0f),
               Color.white, false);
@@ -2371,6 +2403,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (!InsideDowntown(mid, 80f) && i % 4 == 1) {
           foreach (int sgn in new[] { 1, -1 }) {
             Vector3 sp2 = mid + side * sgn * 32.5f; // next26 sp2.y = mid.y;
+            if (DistToLinesExcept(roadLines, sp2, line) < 36f) continue; // next35
             var ss = SpawnModel(chunk.transform, "roadsign", sp2,
               Vector3.one * 1.15f, ang + (sgn > 0 ? 180f : 0f),
               Color.white, false);
@@ -2384,10 +2417,13 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         // next21: highway lights along both edges every chunk
         // outside downtown (was only near cities)
         if (!InsideDowntown(mid, 40f) && i % 2 == 0) {
-          foreach (int sgn in new[] { 1, -1 })
+          foreach (int sgn in new[] { 1, -1 }) {
+            Vector3 lp35 = mid + side * sgn * 31.5f;
+            if (DistToLinesExcept(roadLines, lp35, line) < 36f) continue; // next35
             SpawnModel(chunk.transform, "streetlight",
-              mid + side * sgn * 31.5f, Vector3.one * 1.6f, // next26
+              lp35, Vector3.one * 1.6f, // next26
               ang + (sgn > 0 ? -90f : 90f), Color.white, false);
+          }
         }
         if (i % 8 == 5 && chunks > 8 && !InsideDowntown(mid, 160f)) {  // overpass next21 more frequent
           SpawnModel(chunk.transform, "overpass",
@@ -2396,7 +2432,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         }
         if (i % 7 == 4 && !InsideDowntown(mid, 160f)) {  // billboard next21
           Vector3 bp = mid + side * 50f; // next26
-          var bb = SpawnModel(chunk.transform, "billboard", bp,
+          if (DistToLinesExcept(roadLines, bp, line) < 44f) bp = Vector3.zero; // next35 skip below
+          var bb = bp == Vector3.zero ? null : = SpawnModel(chunk.transform, "billboard", bp,
             Vector3.one * 1.25f, ang + 180f,
             billCols[Random.Range(0, billCols.Length)], false);
           if (bb) foreach (int sgn in new[] { 1, -1 })
@@ -2407,6 +2444,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         }
         if (i % 10 == 7 && !InsideDowntown(mid, 420f)) {  // rest stop next21
           Vector3 rp = mid - side * 68f; // next26
+          if (DistToLinesExcept(roadLines, rp, line) > 72f) { // next35 not in other deck
           SpawnModel(chunk.transform, "rest_stop", rp, Vector3.one * 1.5f,
                      ang, Color.white);
           AddSolid(rp, 25.5f, 20f, ang, 13f);
@@ -2416,6 +2454,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
           SpawnModel(chunk.transform, "building_gas", rp + side * 20f,
                      Vector3.one * 1.5f, ang + 180f, Color.white);
           AddSolid(rp + side * 20f, 12f, 10.2f, ang, 17f);
+          } // next35 rest-stop clear
         }
         if (true) {  // next25 denser roadside: 2 trees/side/chunk
           foreach (int sgn in new[] { 1, -1, 2, -2 }) {
@@ -2425,6 +2464,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
               new Vector3(p1.x - p0.x, 0f, p1.z - p0.z).normalized *
               Random.Range(-140f, 140f);
             if (InsideDowntown(tp2, 80f)) continue;
+            // next35: clear of every OTHER deck + grid streets
+            if (!RoadsideClear(tp2, line, true)) continue;
             tp2.y = TerrainY(tp2) - 0.4f;
             string prop = mid.z > 6000f ? "pine" :
               (Random.value < 0.8f ? "tree" : "pine");
@@ -4276,25 +4317,29 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     return false;
   }
 
-  // next34 LANE-KEEP: on a highway deck with GAS held and no
-  // steer input, gently aim the cab at the right-lane point
-  // 240u ahead on the nearest interstate. Straight driving
-  // then stays asphalt indefinitely city to city instead of
-  // diverging across grass at crossings/city edges where the
-  // guardrail visual (and its collision) is stripped. Any
-  // steer input overrides it instantly (TaxiController).
+  // next35 LANE-KEEP (junction-aware): on a highway deck with
+  // GAS held and no steer input, aim at the right-lane point
+  // 240u ahead. Scoring is alignment-weighted (d - 45*|align|):
+  // nearest-line scoring grabbed the Harrisburg road at the
+  // Philadelphia junction (align 0.60 vs I-95 Washington 0.997)
+  // and drove off into the void. No city gate (next34 gate
+  // blocked assist exactly at crossings). When the lane point
+  // passes the segment end, it continues onto the best-aligned
+  // outgoing road from that city, so straight GAS stays on
+  // asphalt city to city. Any steer input overrides instantly.
   void UpdateLaneAssist() {
     taxi.laneAssistDegPerSec = 0f;
-    if (!started || taxi.Mph < 15f) return;
+    if (!started || taxi.Mph < 12f) return;
     Vector3 p = taxi.transform.position; p.y = 0f;
-    if (DistToCities(p) < 240f) return; // city grid: free steer
     Vector3 fwd = taxi.transform.forward; fwd.y = 0f;
     if (fwd.sqrMagnitude < 0.01f) return;
     fwd.Normalize();
-    float bestD = 1e18f; Vector3 bestQ = Vector3.zero;
-    Vector3 bestDir = Vector3.forward;
-    foreach (var line in roadLines) {
-      if (LineFar(line, p, 60f)) continue;
+    float bestScore = 1e18f, bestD = 1e18f;
+    Vector3 bestQ = Vector3.zero, bestDir = Vector3.forward;
+    int bestLine = -1; float bestAlign = 0f;
+    for (int li = 0; li < roadLines.Count; li++) {
+      var line = roadLines[li];
+      if (LineFar(line, p, 80f)) continue;
       for (int i = 0; i + 1 < line.Count; i++) {
         Vector3 a = line[i]; a.y = 0f;
         Vector3 ab = line[i+1] - line[i]; ab.y = 0f;
@@ -4303,21 +4348,53 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / seg2);
         Vector3 q = a + ab * t;
         float d = Vector3.Distance(p, q);
-        if (d < bestD) { bestD = d; bestQ = q;
-                         bestDir = ab.normalized; }
+        Vector3 segDir = ab.normalized;
+        float align = Vector3.Dot(fwd, segDir);
+        float score = d - 45f * Mathf.Abs(align); // next35
+        if (score < bestScore) {
+          bestScore = score; bestD = d; bestQ = q;
+          bestDir = segDir; bestLine = li; bestAlign = align;
+        }
       }
     }
-    if (bestD > 30f) return; // not on a deck
-    float align = Vector3.Dot(fwd, bestDir);
-    if (Mathf.Abs(align) < 0.82f) return; // crossing, not driving it
-    Vector3 dir = align >= 0f ? bestDir : -bestDir;
-    Vector3 lanePt = bestQ + dir * 240f +
-      new Vector3(dir.z, 0f, -dir.x) * 14.5f;
+    if (bestLine < 0 || bestD > 36f) return; // not on a deck
+    if (Mathf.Abs(bestAlign) < 0.5f) return; // crossing, not driving it
+    Vector3 dir = bestAlign >= 0f ? bestDir : -bestDir;
+    var bline = roadLines[bestLine];
+    Vector3 endPt = bestAlign >= 0f ? bline[bline.Count - 1]
+                                    : bline[0];
+    endPt.y = 0f;
+    int endCity = bestAlign >= 0f ? roadTo[bestLine]
+                                  : roadFrom[bestLine];
+    float rem = Vector3.Distance(bestQ, endPt);
+    Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+    Vector3 lanePt;
+    if (rem >= 240f) {
+      lanePt = bestQ + dir * 240f + right * 14.5f;
+    } else {
+      // continue onto best-aligned outgoing road at the city
+      Vector3 outDir = dir; float outAlign = 0.3f;
+      for (int li = 0; li < roadLines.Count; li++) {
+        if (li == bestLine) continue;
+        int other = roadFrom[li] == endCity ? roadTo[li]
+                  : roadTo[li] == endCity ? roadFrom[li] : -1;
+        if (other < 0) continue;
+        Vector3 od = cityPos[CityData.Cities[other].n] -
+                     cityPos[CityData.Cities[endCity].n];
+        od.y = 0f;
+        if (od.sqrMagnitude < 1f) continue;
+        od.Normalize();
+        float al = Vector3.Dot(dir, od);
+        if (al > outAlign) { outAlign = al; outDir = od; }
+      }
+      Vector3 outRight = new Vector3(outDir.z, 0f, -outDir.x);
+      lanePt = endPt + outDir * (240f - rem) + outRight * 14.5f;
+    }
     Vector3 toLane = lanePt - p; toLane.y = 0f;
     float wantYaw = Mathf.Atan2(toLane.x, toLane.z) * Mathf.Rad2Deg;
     float delta = Mathf.DeltaAngle(taxi.transform.eulerAngles.y,
                                    wantYaw);
-    taxi.laneAssistDegPerSec = Mathf.Clamp(delta * 0.9f, -14f, 14f);
+    taxi.laneAssistDegPerSec = Mathf.Clamp(delta * 1.2f, -22f, 22f);
   }
 
   void ResetTaxi() {
