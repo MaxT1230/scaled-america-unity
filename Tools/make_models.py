@@ -1598,7 +1598,7 @@ def make_terrain():
             # sand only on real beaches/desert fringe, never as a
             # pale blanket around NYC or the East Coast interior
             if mat != "water" and y < 0.55 and (lon < -123.2 or
-               (lon > -75.6 and lat < 36.5) or lat < 28.5): mat = "sand"
+               lat < 27.5): mat = "sand"  # beaches only, no pale East void
             faces.setdefault(mat, []).append((a, c, b))
             faces.setdefault(mat, []).append((b, c, d))
     return write_indexed("terrain_america", verts, faces)
@@ -1940,25 +1940,34 @@ def make_city_grid():
     pad = m.part("pad", "median"); asp = m.part("streets", "asphalt2")
     walk = m.part("sidewalks", "sidewalk"); lane = m.part("dashes", "lane")
     yell = m.part("center", "lance"); grass = m.part("lawns", "median")
-    pad.box(0, 0.09, 0, 380, 0.18, 380)  # green pad beyond grid: never sea/terrain at spawn
+    pad.box(0, 0.09, 0, 860, 0.18, 860)  # green city apron: streets continue to avenues, no pale void
     lawn2 = m.part("lawns2", "farm1")
     for bx in (-90, -30, 30, 90):
         for bz in (-90, -30, 30, 90):
             grass.box(
                 bx, 0.21, bz, 44, 0.10, 44)  # two-tone lawns
+    for s in (-300, -180, 180, 300):  # outer streets, connected grid
+        asp.box(s, 0.25, 0, 17, 0.16, 860)
+        asp.box(0, 0.255, s, 860, 0.16, 17)
+        for o in (-0.42, 0.42):
+            yell.box(s+o, 0.36, 0, 0.30, 0.05, 860)
+            yell.box(0, 0.365, s+o, 860, 0.05, 0.30)
+        for o in (-6.9, 6.9):
+            lane.box(s+o, 0.36, 0, 0.26, 0.05, 860)
+            lane.box(0, 0.365, s+o, 860, 0.05, 0.26)
     for s in (-60, 0, 60):
-        asp.box(s, 0.26, 0, 17, 0.16, 240)
-        asp.box(0, 0.27, s, 240, 0.16, 17)
-        walk.box(s-11.0, 0.30, 0, 4.8, 0.22, 240)
-        walk.box(s+11.0, 0.30, 0, 4.8, 0.22, 240)
-        walk.box(0, 0.31, s-11.0, 240, 0.22, 4.8)
-        walk.box(0, 0.31, s+11.0, 240, 0.22, 4.8)
+        asp.box(s, 0.26, 0, 17, 0.16, 860)
+        asp.box(0, 0.27, s, 860, 0.16, 17)
+        walk.box(s-11.0, 0.30, 0, 4.8, 0.22, 860)
+        walk.box(s+11.0, 0.30, 0, 4.8, 0.22, 860)
+        walk.box(0, 0.31, s-11.0, 860, 0.22, 4.8)
+        walk.box(0, 0.31, s+11.0, 860, 0.22, 4.8)
         for o in (-0.42,0.42):  # double-yellow center
-            yell.box(s+o, 0.37, 0, 0.30, 0.05, 240)
-            yell.box(0, 0.38, s+o, 240, 0.05, 0.30)
+            yell.box(s+o, 0.37, 0, 0.30, 0.05, 860)
+            yell.box(0, 0.38, s+o, 860, 0.05, 0.30)
         for o in (-6.9,6.9):    # parking-lane lines + stalls
-            lane.box(s+o, 0.37, 0, 0.26, 0.05, 240)
-            lane.box(0, 0.38, s+o, 240, 0.05, 0.26)
+            lane.box(s+o, 0.37, 0, 0.26, 0.05, 860)
+            lane.box(0, 0.38, s+o, 860, 0.05, 0.26)
             for t in range(-114,116,11):
                 if abs(abs(t)-60)<15 or abs(t)<15: continue
                 lane.box(s+o+(1.0 if o>0 else -1.0),0.37,t,1.9,0.05,0.28)
@@ -1972,8 +1981,8 @@ def make_city_grid():
     curb = m.part("curbs", "concrete")
     for s in (-60, 0, 60):
         for sx in (-1, 1):
-            curb.box(s+sx*8.9, 0.34, 0, 0.7, 0.30, 240)   # raised curbs
-            curb.box(0, 0.34, s+sx*8.9, 240, 0.30, 0.7)
+            curb.box(s+sx*8.9, 0.34, 0, 0.7, 0.30, 860)   # raised curbs
+            curb.box(0, 0.34, s+sx*8.9, 860, 0.30, 0.7)
     for ix in (-60, 0, 60):                     # stop lines + manholes
         for iz in (-60, 0, 60):
             lane.box(ix-4.2, 0.40, iz-13.5, 7.6, 0.05, 0.8)

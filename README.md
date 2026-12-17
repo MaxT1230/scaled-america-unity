@@ -123,3 +123,22 @@ roads/cities, baked into the terrain model + `ElevationData.cs`.
 - **Validate:** `python3 Tools/validate_world.py` — buildings-on-
   road count per city, spawn on asphalt, spawn/route corridor
   clearance, Hudson/East River water presence.
+
+## Real recorded audio (CC0, Freesound)
+Primary sounds are real recordings in `Assets/Resources/Audio/`
+(trimmed/normalized/mono 22.05kHz, ~0.8MB total), all CC0 1.0:
+- engine: "auto engine running.wav" by jasonlee3071 (freesound.org/s/688745)
+- skid: "car park skiding corner.wav" by martian (/s/178889)
+- crash: "Crash.wav" by CogFireStudios (/s/420356)
+- city: "ambience, street, traffic, city, Moscow" by AlexanderChe (/s/362948)
+- nature: "Forest birds.wav" by AbsynthFactory (/s/643731)
+- coast: "Ocean Waves 02.wav" by Lucas_Schacht (/s/534911)
+- night: "Crickets chirping at Night 002" by Borgory (/s/751469)
+- horn: "J1_Car_Horn.mp3" by Iamgiorgio (/s/371833)
+- door: "Car Door Close 1" by AardsReal (/s/842579)
+- passby: "Passing Car (Wet road)" by Breviceps (/s/462862)
+- road: "Car Driving (Wind).mp3" by Yin_Yang_Jake007 (/s/411882)
+- wind: "driving in a car window open" by deleted_user_7146007 (/s/383463)
+- gear: "Gear Shift - Park Reverse Drive - Interior Honda.wav" by UnplugTheFridge (/s/529222)
+- siren: "Police_Siren_Final.wav" by TheDoctorGoat (/s/240207)
+- splash: "Waboba Moon Ball Water Splash 6" by qubodup (/s/867461)

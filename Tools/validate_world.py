@@ -516,6 +516,36 @@ def main():
                   "pedSide.Add(k % 2 == 0 ? 11.5f : -11.5f)"):
         if token not in gb:
             fails.append(f"GameBootstrap missing {token}")
+    # next13: continuity / hitboxes / minimap / real audio
+    for token in ("BuildExitAvenues(roads)", "ModelHalf(bm)",
+                  "tc.halfW", "DrawLocalSeg", "avenue planted-median",
+                  "lat < 1.99f", "Resources.Load<AudioClip>"):
+        if token not in gb:
+            fails.append(f"next13 missing {token}")
+    if "DrawMapLand(map.transform" in gb:
+        fails.append("minimap still whole-USA")
+    if "Label(cityT, c.n" in gb:
+        fails.append("floating city label still present")
+    cg, _ = load_obj("city_grid")
+    xs = [v[0] for v in cg]; zs = [v[2] for v in cg]
+    print(f"city_grid extent x {min(xs):.0f}..{max(xs):.0f} "
+          f"z {min(zs):.0f}..{max(zs):.0f}")
+    if max(xs) < 420 or max(zs) < 420:
+        fails.append("city_grid streets do not extend to avenues")
+    import os as _os
+    audio_dir = _os.path.join(_os.path.dirname(__file__), "..",
+                              "Assets", "Resources", "Audio")
+    audio_files = sorted(_os.listdir(audio_dir)) \
+        if _os.path.isdir(audio_dir) else []
+    audio_files = [a for a in audio_files if a.endswith(".mp3")]
+    audio_bytes = sum(_os.path.getsize(_os.path.join(audio_dir, a))
+                      for a in audio_files)
+    print(f"real audio files={len(audio_files)} {audio_files} "
+          f"bytes={audio_bytes}")
+    if len(audio_files) < 8:
+        fails.append("real recorded audio files missing")
+    if audio_bytes > 4_000_000:
+        fails.append(f"audio too big for phone: {audio_bytes}")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:

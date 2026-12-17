@@ -10,7 +10,8 @@ public class TrafficCar : MonoBehaviour {
   public bool loop;           // city traffic (never respawns)
   public bool shuttle;        // ping-pong a real named street
   public float signalPhase;   // traffic-light cycle offset (city)
-  public float cityY = 0.46f; // deck height: city street 0.34, highway 0.46
+  public float cityY = 0.46f;
+  public float halfW = 1.25f, halfL = 3.0f; // measured visual OBB // deck height: city street 0.34, highway 0.46
   public static readonly System.Collections.Generic.List<TrafficCar> All =
     new System.Collections.Generic.List<TrafficCar>();
   Transform bodyRoot;
@@ -111,7 +112,7 @@ public class TrafficCar : MonoBehaviour {
         float lateral = Mathf.Abs(Vector3.Dot(toPlayer, right));
         if (ahead > 0.6f && lateral < 4.6f)
           want = d < 46f ? 0f : cruise * Mathf.Clamp01((d - 46f) / 80f);
-        if (d < 4.0f && playerTaxi) playerTaxi.Bump(toPlayer);
+        // contact resolved by taxi OBB collision (no shove)
       }
     }
     // follow braking: don't rear-end the car ahead in my lane
