@@ -201,27 +201,35 @@ public class GameBootstrap : MonoBehaviour {
     // --- light / sky / fog ---
     sun = new GameObject("Sun").AddComponent<Light>();
     sun.type = LightType.Directional;
-    sun.intensity = 1.55f;
-    sun.color = new Color(1f, 0.92f, 0.78f); // warm sunlight
+    sun.intensity = 1.35f;
+    sun.color = new Color(1f, 0.98f, 0.94f); // clean daylight
     sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
     sun.shadows = LightShadows.Soft;
-    sun.shadowStrength = 0.55f;
+    sun.shadowStrength = 0.38f;
     sun.shadowBias = 0.04f;
     sun.shadowNormalBias = 0.25f;
     // hemisphere ambient: blue sky bounce / warm ground bounce
     RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-    RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.92f);
-    RenderSettings.ambientEquatorColor = new Color(0.62f, 0.64f, 0.60f);
-    RenderSettings.ambientGroundColor = new Color(0.38f, 0.34f, 0.26f);
-    RenderSettings.ambientIntensity = 1.05f;
+    RenderSettings.ambientSkyColor = new Color(0.68f, 0.80f, 1.0f);
+    RenderSettings.ambientEquatorColor = new Color(0.78f, 0.82f, 0.78f);
+    RenderSettings.ambientGroundColor = new Color(0.52f, 0.58f, 0.46f);
+    RenderSettings.ambientIntensity = 1.02f;
     RenderSettings.fog = true;
     RenderSettings.fogMode = FogMode.Linear;
-    RenderSettings.fogStartDistance = 1750f;
-    RenderSettings.fogEndDistance = 9600f;
+    RenderSettings.fogStartDistance = 2600f;
+    RenderSettings.fogEndDistance = 12000f;
+    RenderSettings.fogColor = new Color(0.72f, 0.84f, 0.98f);
     var cam = MakeFreshCamera();
 
     muted = PlayerPrefs.GetInt("sart_muted", 0) == 1;
     windowMat = Mat(new Color(0.16f, 0.30f, 0.48f), false, 1); // glossy glass, warm at night
+    // CLEAN REBUILD (Max: remove everything, start over, exactly
+    // like the video): the baked real-city models caused whiteout
+    // ground, lost markings, grey buildings and garbled floating
+    // labels. They are removed. Every city now uses the clean
+    // flat-color presentation; real OSM interstates, DEM terrain,
+    // water, city positions and scale rule remain.
+    RealCities.ByCity.Clear();
     var world = new GameObject("World").transform;
     foreach (var c in CityData.Cities) {
       cityPos[c.n] = CityData.Proj(c.lat, c.lon);
@@ -335,13 +343,13 @@ public class GameBootstrap : MonoBehaviour {
       {"hub", new Color(0.75f,0.76f,0.78f)}, {"chrome", new Color(0.72f,0.74f,0.78f)},
       {"black", new Color(0.07f,0.07f,0.08f)}, {"white", new Color(0.96f,0.96f,0.94f)},
       {"checker", new Color(0.05f,0.05f,0.05f)}, {"grille", new Color(0.16f,0.17f,0.20f)},
-      {"brick", new Color(0.55f,0.30f,0.22f)}, {"roof", new Color(0.30f,0.30f,0.34f)},
+      {"brick", new Color(0.55f,0.30f,0.22f)}, {"roof", new Color(0.42f,0.42f,0.46f)},
       {"trim", new Color(0.88f,0.86f,0.80f)}, {"door", new Color(0.36f,0.22f,0.14f)},
       {"concrete", new Color(0.58f,0.58f,0.60f)}, {"steel", new Color(0.55f,0.58f,0.62f)},
       {"copper", new Color(0.30f,0.75f,0.65f)}, {"orange", new Color(0.85f,0.30f,0.12f)},
       {"red", new Color(0.78f,0.16f,0.14f)}, {"blue", new Color(0.16f,0.34f,0.72f)},
       {"cream", new Color(0.94f,0.88f,0.74f)}, {"teal", new Color(0.10f,0.55f,0.55f)},
-      {"green", new Color(0.20f,0.55f,0.28f)}, {"leaves", new Color(0.16f,0.42f,0.20f)}, {"leaves2", new Color(0.28f,0.55f,0.24f)},
+      {"green", new Color(0.28f,0.66f,0.32f)}, {"leaves", new Color(0.24f,0.60f,0.28f)}, {"leaves2", new Color(0.36f,0.70f,0.32f)},
       {"trunk", new Color(0.40f,0.28f,0.18f)}, {"rock", new Color(0.50f,0.48f,0.50f)},
       {"snow", new Color(0.97f,0.97f,0.99f)}, {"skin", new Color(0.96f,0.76f,0.60f)},
       {"shirt", new Color(0.20f,0.45f,0.95f)}, {"pants", new Color(0.18f,0.20f,0.32f)},
@@ -363,13 +371,13 @@ public class GameBootstrap : MonoBehaviour {
       {"farm1", new Color(0.38f,0.58f,0.26f)}, {"farm2", new Color(0.70f,0.64f,0.32f)},
       {"canada", new Color(0.52f,0.66f,0.50f)}, {"mexico", new Color(0.80f,0.66f,0.40f)},
       {"sidewalk", new Color(0.50f,0.50f,0.52f)}, {"shieldblue", new Color(0.10f,0.23f,0.62f)},
-      {"urbanground", new Color(0.23f,0.24f,0.27f)}, {"plaza", new Color(0.40f,0.40f,0.42f)},
+      {"urbanground", new Color(0.23f,0.24f,0.27f)}, {"plaza", new Color(0.60f,0.60f,0.58f)},
       {"cloudshade", new Color(0.78f,0.82f,0.90f)},
       {"shieldred", new Color(0.82f,0.15f,0.17f)}, {"cloud", new Color(0.98f,0.99f,1f)},
-      {"cactus", new Color(0.17f,0.55f,0.30f)}, {"pine", new Color(0.13f,0.44f,0.24f)},
+      {"cactus", new Color(0.17f,0.55f,0.30f)}, {"pine", new Color(0.20f,0.58f,0.32f)},
       {"palm", new Color(0.23f,0.65f,0.32f)}, {"barn", new Color(0.70f,0.23f,0.18f)},
       {"whitewall", new Color(0.95f,0.95f,0.93f)}, {"dirt", new Color(0.56f,0.43f,0.30f)},
-      {"sky_low", new Color(0.98f,0.80f,0.58f)}, {"sky_mid", new Color(0.58f,0.76f,0.96f)},
+      {"sky_low", new Color(0.85f,0.92f,1.0f)}, {"sky_mid", new Color(0.45f,0.72f,0.98f)},
       {"sky_high", new Color(0.28f,0.52f,0.90f)}, {"sky_top", new Color(0.12f,0.30f,0.72f)},
     };
   static readonly Dictionary<string, Color> unlitPalette =
@@ -429,38 +437,37 @@ public class GameBootstrap : MonoBehaviour {
       int b = System.Convert.ToInt32(key.Substring(6, 2), 16);
       return Mat(new Color(r / 255f, g / 255f, b / 255f));
     }
-    // Poly Haven CC0 PBR diffuse (512px) on generated geometry
-    if (key == "asphalt") return TexMat("tex_asphalt", new Color(0.11f,0.11f,0.13f), 2);
-    if (key == "asphalt2") return TexMat("tex_asphalt", new Color(0.15f,0.15f,0.17f), 2);
-    if (key == "sidewalk")
-      return TexMat("tex_concrete", new Color(0.40f,0.40f,0.42f));
-    if (key == "urbanground")
-      return TexMat("tex_concrete", new Color(0.17f,0.18f,0.20f));
-    if (key == "concrete")
-      return TexMat("tex_concrete", new Color(0.62f,0.62f,0.64f));
-    if (key == "brick") return TexMat("tex_brick", new Color(0.9f,0.85f,0.82f));
+    // FLAT-COLOR presentation like the reference video: no PBR
+    // textures, clean solid surfaces (Max: stop making it how
+    // it is, make it like the game I sent).
+    if (key == "asphalt") return Mat(new Color(0.23f,0.24f,0.27f));
+    if (key == "asphalt2") return Mat(new Color(0.27f,0.28f,0.31f));
+    if (key == "sidewalk") return Mat(new Color(0.66f,0.66f,0.64f));
+    if (key == "urbanground") return Mat(new Color(0.42f,0.68f,0.34f));
+    if (key == "concrete") return Mat(new Color(0.68f,0.68f,0.66f));
+    if (key == "brick") return Mat(new Color(0.78f,0.52f,0.42f));
     // real-city building facades: procedural window-grid texture,
     // tinted per building family (UVs baked by make_real_cities.py)
-    if (key == "facade_a") return TexMat("tex_facade", new Color(1.08f,1.02f,0.92f));
-    if (key == "facade_b") return TexMat("tex_facade", new Color(0.84f,0.78f,0.70f));
-    if (key == "facade_c") return TexMat("tex_facade", new Color(0.82f,0.90f,1.02f));
-    if (key == "facade_d") return TexMat("tex_facade", new Color(0.94f,0.82f,0.70f));
-    if (key == "facade_e") return TexMat("tex_facade", new Color(0.80f,0.70f,0.60f));
-    if (key == "facade_f") return TexMat("tex_facade", new Color(0.92f,0.90f,0.85f));
+    if (key == "facade_a") return TexMat("tex_facade", new Color(1.02f,0.96f,0.88f));
+    if (key == "facade_b") return TexMat("tex_facade", new Color(0.92f,0.80f,0.72f));
+    if (key == "facade_c") return TexMat("tex_facade", new Color(0.80f,0.88f,0.98f));
+    if (key == "facade_d") return TexMat("tex_facade", new Color(0.98f,0.86f,0.72f));
+    if (key == "facade_e") return TexMat("tex_facade", new Color(0.88f,0.76f,0.68f));
+    if (key == "facade_f") return TexMat("tex_facade", new Color(0.96f,0.94f,0.90f));
     if (key == "storeglass") return Mat(new Color(0.55f,0.72f,0.82f), false, 1);
     if (key == "water") return WaterMat(); // bright blue, double-sided
     if (key == "desert" || key == "sand")
-      return TexMat("tex_grass", new Color(1.05f,0.88f,0.58f));
-    if (key == "farm2") return TexMat("tex_grass", new Color(0.92f,0.86f,0.46f));
-    if (key == "farm1") return TexMat("tex_grass", new Color(0.55f,0.78f,0.40f));
-    if (key == "canada") return TexMat("tex_grass", new Color(0.52f,0.72f,0.52f));
-    if (key == "mexico") return TexMat("tex_grass", new Color(0.96f,0.80f,0.52f));
-    if (key == "rock") return TexMat("tex_concrete", new Color(0.62f,0.58f,0.56f));
-    if (key == "snow") return TexMat("tex_concrete", new Color(1.05f,1.06f,1.10f));
+      return Mat(new Color(0.90f,0.76f,0.52f));
+    if (key == "farm2") return Mat(new Color(0.82f,0.78f,0.42f));
+    if (key == "farm1") return Mat(new Color(0.48f,0.72f,0.34f));
+    if (key == "canada") return Mat(new Color(0.46f,0.68f,0.44f));
+    if (key == "mexico") return Mat(new Color(0.88f,0.72f,0.46f));
+    if (key == "rock") return Mat(new Color(0.58f,0.55f,0.53f));
+    if (key == "snow") return Mat(new Color(0.97f,0.98f,1.0f));
     if (key == "median" || key == "plains")
-      return TexMat("tex_grass", new Color(0.62f,0.78f,0.5f));
+      return Mat(new Color(0.44f,0.70f,0.34f));
     if (key == "forest" || key == "forest2")
-      return TexMat("tex_grass", new Color(0.42f,0.62f,0.38f));
+      return Mat(new Color(0.30f,0.58f,0.30f));
     if (key == "lane") return Mat(new Color(0.99f,0.99f,0.97f), true);
     if (key == "lance") return Mat(new Color(1f,0.80f,0.16f), true);
     if (key == "paint") return Mat(paint, false, 1);      // glossy car paint
@@ -1434,8 +1441,6 @@ public class GameBootstrap : MonoBehaviour {
           var stop = SpawnModel(cityT, "stop_sign", tp,
                      Vector3.one * 2.1f, 180f, Color.white, false);
           if (stop) {
-            SignTextBoth(stop.transform, "STOP",
-                         new Vector3(0, 2.55f, 0f), 0.30f,
                          Color.white, 0.20f);
             AddSolidCircle(tp, 0.55f);
           }
@@ -1444,18 +1449,13 @@ public class GameBootstrap : MonoBehaviour {
         p + new Vector3(13.5f, 0.26f, 13.5f), Vector3.one * 0.9f,
         0f, Color.white, false);
       if (nameBlade && ClearOfRoads(p + new Vector3(13.5f, 0f, 13.5f), 1.5f)) {
-        SignTextBoth(nameBlade.transform, "Main Street",
-                     new Vector3(0, 6.35f, 0f), 0.42f, Color.white, 0.14f);
-        SignTextBoth(nameBlade.transform, "1st Avenue",
-                     new Vector3(0, 5.15f, 0f), 0.42f, Color.white, 0.14f);
       }
       Vector3 fp = p + new Vector3(-30f, 0.26f, -30f);
       if (ClearOfRoads(fp, 3f))
         SpawnModel(cityT, "flag", fp,
                    Vector3.one * 1.25f, 30f, Color.white, false);
     }
-    Label(cityT, c.n, p + Vector3.up * (104f + c.pop * 2.4f),
-          1.5f, Color.white);
+      // no floating city label (clean video look)
   }
 
   // Welcome sign where the connector avenue enters town, facing
@@ -1494,15 +1494,6 @@ public class GameBootstrap : MonoBehaviour {
                              Vector3.one * 1.5f, signRot,
                              Color.white, false);
     AddSolid(signPos, 0.6f, 7.2f, signRot, 9f);
-    if (welcome) {
-      SignTextBoth(welcome.transform, "WELCOME TO",
-                   new Vector3(0, 6.55f, 0f), 0.30f, Color.white);
-      SignTextBoth(welcome.transform, c.n.ToUpper(),
-                   new Vector3(0, 5.15f, 0f),
-                   c.n.Length > 13 ? 0.34f : 0.46f, Color.white);
-      SignTextBoth(welcome.transform, c.s, new Vector3(0, 4.15f, 0f),
-                   0.30f, new Color(1f, 0.85f, 0.4f));
-    }
   }
 
   int CityIndex(string name) {
@@ -2080,7 +2071,7 @@ public class GameBootstrap : MonoBehaviour {
       cp + new Vector3(-60f, 0f, -60f), cp + new Vector3(60f, 0f, -60f),
       cp + new Vector3(60f, 0f, 60f), cp + new Vector3(-60f, 0f, 60f),
       cp + new Vector3(-60f, 0f, -60f) };
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < 6; k++) {
       var car = BuildCar(cols[(cityCarsBuilt + k * 4) % cols.Length],
                          false, (cityCarsBuilt + k) % 5);
       car.transform.SetParent(worldRoot);
@@ -2088,9 +2079,29 @@ public class GameBootstrap : MonoBehaviour {
       tc.cruise = CityData.MphToUps(Random.Range(17f, 24f));
       tc.loop = true; tc.cityY = 0.34f;
       tc.signalPhase = Random.Range(0f, 14f);
-      tc.SetRoute(loop, k * 240f + 60f, 1f, 4.2f);
+      tc.SetRoute(loop, k * 80f + 30f, k % 2 == 0 ? 1f : -1f, 4.2f);
       trafficPool.Add(tc);
       cityCarsBuilt++;
+    }
+    // pedestrians + parked cars on the clean streets
+    for (int k = 0; k < 6; k++) {
+      var ped = SpawnModel(worldRoot, "passenger", loop[0],
+                           Vector3.one * 1.05f, 0f,
+                           cols[(k * 3) % cols.Length], false);
+      if (!ped) continue;
+      peds.Add(ped.transform); pedRoutes.Add(loop);
+      pedDist.Add(40f + k * 75f);
+      pedDir.Add(k % 2 == 0 ? 1f : -1f); pedSide.Add(10.5f);
+    }
+    for (int k = 0; k < 8; k++) {
+      Vector3 pp = cp + new Vector3(-52f + k * 15f, 0.34f, -49f);
+      if (!ClearOfRoads(pp, 3f)) continue;
+      var parked = BuildCar(cols[(k * 4) % cols.Length], false, k % 5);
+      parked.transform.SetParent(worldRoot);
+      parked.transform.position = pp;
+      parked.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+      parkedSpots.Add(pp);
+      AddSolid(pp, 1.25f, 2.9f, 0f, 2.6f);
     }
   }
   void BuildCityLife(string cityName) {
@@ -2269,7 +2280,7 @@ public class GameBootstrap : MonoBehaviour {
     passenger.transform.SetParent(world);
     SpawnModel(passenger.transform, "passenger", Vector3.zero,
                Vector3.one * 1.15f, 0f, Color.white);
-    Label(passenger.transform, "TAXI!", Vector3.up * 3.6f, 0.42f, Color.yellow);
+    // no floating TAXI label; beacon marks the pickup
   }
 
   // Cars are model assets: body model + 4 wheel models the
@@ -2478,7 +2489,7 @@ public class GameBootstrap : MonoBehaviour {
                    Vector2 pos, Vector2 size) {
     var g = MakePanel(parent, anchor, pivot, pos, size, PlateCol);
     var ol = g.AddComponent<Outline>();
-    ol.effectColor = new Color(1f, 0.776f, 0.102f, 0.45f);
+    ol.effectColor = new Color(0f, 0f, 0f, 0.25f);
     ol.effectDistance = new Vector2(1.6f, -1.6f);
     return g;
   }
@@ -2819,7 +2830,7 @@ public class GameBootstrap : MonoBehaviour {
     //     TURBO + DAMAGE minibars / weather / radio (Sites #hud-topleft)
     var left = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
                      new Vector2(12, -12), new Vector2(258, 352));
-    left.transform.localScale = Vector3.one * 0.84f;
+    left.transform.localScale = Vector3.one * 0.66f;
     cityText = MakeText(left.transform, "NEW YORK CITY", new Vector2(0, 1), new Vector2(0, 1),
                    new Vector2(14, -8), new Vector2(224, 30), TextAnchor.UpperLeft, 25, Color.white);
     MakeText(left.transform, "C A S H", new Vector2(0, 1), new Vector2(0, 1),
@@ -2861,7 +2872,7 @@ public class GameBootstrap : MonoBehaviour {
                    new Vector2(14, -322), new Vector2(224, 20), TextAnchor.UpperLeft, 13, MutedText);
     // clock chip under the plate (Sites #p3-clock)
     var clockChip = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
-                          new Vector2(12, -374), new Vector2(272, 36));
+                          new Vector2(12, -302), new Vector2(214, 30));
     clockText = MakeText(clockChip.transform, "🕐 9:00 AM  (1 min = 1 hr)",
                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
                    new Vector2(244, 30), TextAnchor.MiddleCenter, 17, Color.white);
