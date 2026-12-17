@@ -239,7 +239,13 @@ class Model:
                 for vtx in (a,c,b):
                     obj.append(f"v {-vtx[0]:.4f} {vtx[1]:.4f} {vtx[2]:.4f}")
                     obj.append(f"vn {-n[0]:.4f} {n[1]:.4f} {n[2]:.4f}")
-                    obj.append("vt 0 0")
+                    # planar UV (world-scale) so Poly Haven PBR
+                    # diffuse textures tile on roads/terrain/walls
+                    ax,ay,az=abs(n[0]),abs(n[1]),abs(n[2])
+                    if ay>=ax and ay>=az: u,v=vtx[0],vtx[2]
+                    elif ax>=az: u,v=vtx[2],vtx[1]
+                    else: u,v=vtx[0],vtx[1]
+                    obj.append(f"vt {u/14.0:.4f} {v/14.0:.4f}")
                 obj.append(f"f {vi}/{vi}/{vi} {vi+1}/{vi+1}/{vi+1} {vi+2}/{vi+2}/{vi+2}")
                 vi+=3
         mats=sorted({p.mat for p in self.parts if p.tris})
@@ -1665,18 +1671,16 @@ def make_sun_disc():
 
 def main():
     folder_meta()
-    models=[make_taxi(),make_wheel(),make_sedan(),make_suv(),
-            make_pickup(),make_van(),make_tower(),make_brick(),
+    models=[make_tower(),make_brick(),
             make_glass(),make_house(),make_gas(),make_diner(),
-            make_passenger(),make_beacon(),make_tree(),
-            make_streetlight(),make_roadsign(),make_mountain(),
+            make_passenger(),make_beacon(),make_roadsign(),make_mountain(),
             make_liberty(),make_goldengate(),make_arch(),
             make_needle(),make_whitehouse(),make_hollywood(),
             make_vegas(),make_highway(),make_ramp(),make_interchange(),
             make_bridge(),make_city_grid(),make_shield(),make_gantry(),
-            make_overpass(),make_traffic_light(),
+            make_overpass(),
             make_welcome_sign(),make_billboard(),make_flag(),
-            make_rest_stop(),make_cactus(),make_pine(),make_palm(),
+            make_rest_stop(),
             make_rock(),make_cloud(),make_bird(),make_turbine(),
             make_turbine_rotor(),make_water_tower(),make_barn(),
             make_silo(),make_lighthouse(),make_sky_dome(),make_sun_disc()]

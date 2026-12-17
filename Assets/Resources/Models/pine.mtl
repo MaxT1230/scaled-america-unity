@@ -1,15 +1,11 @@
 # materials for pine
-newmtl pine
-Kd 0.140 0.420 0.240
+newmtl k_2ba6aa
+Kd 0.169 0.651 0.667
 Ka 0.200 0.200 0.200
-Ks 0.100 0.100 0.100
-Ns 24
 d 1.0
 
-newmtl trunk
-Kd 0.400 0.280 0.180
+newmtl k_cc765e
+Kd 0.800 0.463 0.369
 Ka 0.200 0.200 0.200
-Ks 0.100 0.100 0.100
-Ns 24
 d 1.0
 

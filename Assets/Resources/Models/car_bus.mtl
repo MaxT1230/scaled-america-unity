@@ -1,0 +1,31 @@
+# materials for car_bus
+newmtl glass
+Kd 0.700 0.700 0.700
+Ka 0.200 0.200 0.200
+d 1.0
+
+newmtl headlight
+Kd 0.700 0.700 0.700
+Ka 0.200 0.200 0.200
+d 1.0
+
+newmtl k_4d5052
+Kd 0.302 0.314 0.322
+Ka 0.200 0.200 0.200
+d 1.0
+
+newmtl k_e5e6ea
+Kd 0.898 0.902 0.918
+Ka 0.200 0.200 0.200
+d 1.0
+
+newmtl paint
+Kd 0.700 0.700 0.700
+Ka 0.200 0.200 0.200
+d 1.0
+
+newmtl taillight
+Kd 0.700 0.700 0.700
+Ka 0.200 0.200 0.200
+d 1.0
+
