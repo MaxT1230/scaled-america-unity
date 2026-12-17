@@ -730,26 +730,6 @@ public class GameBootstrap : MonoBehaviour {
     return false;
   }
   bool PointInWaterWorld(Vector3 p) {
-    // generic city street grid (streets at -300..300) + avenues +
-    // interstates near the taxi: local streets like the reference
-    {
-      int nearI = NearestCity(p);
-      Vector3 cp = cityPos[CityData.Cities[nearI].n];
-      if (Vector3.Distance(p, cp) < 900f) {
-        foreach (float o in new[]{-300f,-180f,-60f,0f,60f,180f,300f}) {
-          DrawLocalSeg(p, cos, sin, cp+new Vector3(o,0,-430f), cp+new Vector3(o,0,430f), o==0f?3.4f:2.6f, new Color(1f,1f,1f,0.85f));
-          DrawLocalSeg(p, cos, sin, cp+new Vector3(-430f,0,o), cp+new Vector3(430f,0,o), o==0f?3.4f:2.6f, new Color(1f,1f,1f,0.85f));
-        }
-      }
-      foreach (var line in connectorLines)
-        for (int i=0;i+1<line.Count;i++)
-          if (Vector3.Distance(p,(line[i]+line[i+1])*0.5f)<520f)
-            DrawLocalSeg(p,cos,sin,line[i],line[i+1],4.2f,new Color(0.55f,0.85f,1f,0.9f));
-      foreach (var line in roadLines)
-        for (int i=0;i+1<line.Count;i++)
-          if (Vector3.Distance(p,(line[i]+line[i+1])*0.5f)<620f)
-            DrawLocalSeg(p,cos,sin,line[i],line[i+1],5.2f,new Color(1f,0.82f,0.25f,0.95f));
-    }
     foreach (var kv in RealCities.ByCity) {
       var info = kv.Value;
       if (info.waters == null) continue;
@@ -787,7 +767,16 @@ public class GameBootstrap : MonoBehaviour {
     return true;
   }
   float GroundHeightAt(Vector3 p) {
-    if (OnBridgeDeck(p)) return 0.42f;
+    // NEVER below the road surface (Max: "don't go through the
+    // roads"): deck heights come from the same polylines the road
+    // models are placed on; bridge decks interpolate endpoint Y.
+    foreach (var bd in bridgeDecks) {
+      Vector3 ab = bd.b - bd.a; ab.y = 0f;
+      float t = Mathf.Clamp01(Vector3.Dot(p - bd.a, ab) /
+                              Mathf.Max(1f, ab.sqrMagnitude));
+      if (Vector3.Distance(p, bd.a + ab * t) < bd.half)
+        return Mathf.Lerp(bd.a.y, bd.b.y, t) + 0.42f;
+    }
     if (WaterBlocked(p)) return -0.55f; // splash sink, pushback follows
     int near = NearestCity(p);
     var c = CityData.Cities[near];
@@ -796,9 +785,11 @@ public class GameBootstrap : MonoBehaviour {
       return RealStreetClearance(c.n, p) < 6f ? 0.34f
              : TerrainY(p) + 0.34f;
     float rd; float ry = NearestLineY(roadLines, p, out rd);
-    if (rd < 18.5f) return ry + 0.46f;      // graded interstate deck
     float cd; float cy = NearestLineY(connectorLines, p, out cd);
-    if (cd < 13.5f) return cy + 0.34f;      // connector avenue deck
+    float deckY = -1e9f;
+    if (rd < 18.5f) deckY = Mathf.Max(deckY, ry + 0.46f);
+    if (cd < 13.5f) deckY = Mathf.Max(deckY, cy + 0.34f);
+    if (deckY > -1e8f) return deckY; // highest deck wins at merges
     if (!RealCities.ByCity.ContainsKey(c.n)) {
       Vector3 d = p - cityPos[c.n]; d.y = 0f;
       if (Mathf.Abs(d.x) < 432f && Mathf.Abs(d.z) < 432f) return 0.34f;
@@ -3020,6 +3011,26 @@ public class GameBootstrap : MonoBehaviour {
     float heading = taxi.transform.eulerAngles.y *
                     Mathf.Deg2Rad;
     float cos = Mathf.Cos(heading), sin = Mathf.Sin(heading);
+    // generic city street grid (streets at -300..300) + avenues +
+    // interstates near the taxi: local streets like the reference
+    {
+      int nearI = NearestCity(p);
+      Vector3 cp = cityPos[CityData.Cities[nearI].n];
+      if (Vector3.Distance(p, cp) < 900f) {
+        foreach (float o in new[]{-300f,-180f,-60f,0f,60f,180f,300f}) {
+          DrawLocalSeg(p, cos, sin, cp+new Vector3(o,0,-430f), cp+new Vector3(o,0,430f), o==0f?3.4f:2.6f, new Color(1f,1f,1f,0.85f));
+          DrawLocalSeg(p, cos, sin, cp+new Vector3(-430f,0,o), cp+new Vector3(430f,0,o), o==0f?3.4f:2.6f, new Color(1f,1f,1f,0.85f));
+        }
+      }
+      foreach (var line in connectorLines)
+        for (int i=0;i+1<line.Count;i++)
+          if (Vector3.Distance(p,(line[i]+line[i+1])*0.5f)<520f)
+            DrawLocalSeg(p,cos,sin,line[i],line[i+1],4.2f,new Color(0.55f,0.85f,1f,0.9f));
+      foreach (var line in roadLines)
+        for (int i=0;i+1<line.Count;i++)
+          if (Vector3.Distance(p,(line[i]+line[i+1])*0.5f)<620f)
+            DrawLocalSeg(p,cos,sin,line[i],line[i+1],5.2f,new Color(1f,0.82f,0.25f,0.95f));
+    }
     foreach (var kv in RealCities.ByCity) {
       var info = kv.Value;
       if (Vector3.Distance(p, cityPos[kv.Key]) > info.radius + 300f)

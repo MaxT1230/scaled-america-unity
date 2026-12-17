@@ -195,8 +195,12 @@ public class TaxiController : MonoBehaviour {
     if (float.IsNaN(targetGround) || float.IsInfinity(targetGround))
       targetGround = 0.34f;
     targetGround = Mathf.Max(targetGround, -1.5f); // never under the world
-    groundY = Mathf.Lerp(groundY, targetGround,
-                         1f - Mathf.Exp(-7f * dt));
+    // Anti-clip: rise INSTANTLY with a rising deck (ramps/bridges)
+    // so the body never sinks through road geometry; descend fast
+    // but smoothly. groundY is clamped to the deck every frame.
+    if (targetGround > groundY) groundY = targetGround;
+    else groundY = Mathf.Max(targetGround,
+      Mathf.Lerp(groundY, targetGround, 1f - Mathf.Exp(-14f * dt)));
     float bump = offroad
       ? Mathf.Sin(Time.time * 17f) * 0.045f *
         Mathf.Clamp01(Mathf.Abs(CityData.UpsToMph(speed)) / 30f)
