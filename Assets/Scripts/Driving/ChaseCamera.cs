@@ -8,7 +8,7 @@ using UnityEngine;
 // The camera must never clip inside a building or under terrain.
 public class ChaseCamera : MonoBehaviour {
   public Transform target;
-  public int mode; // 0 chase, 1 top (C key)
+  public int mode; // 0 chase, 1 top (C key / MORE+ button)
   // GameBootstrap resolves a desired camera position against
   // building/prop solids: returns the furthest clear point on the
   // segment head->desired (raised variants tried there too).
@@ -41,7 +41,7 @@ public class ChaseCamera : MonoBehaviour {
   public void SnapBehind() {
     if (!target) return;
     transform.position = Safe(
-      target.position - target.forward * 11f + target.right * 4.2f + Vector3.up * 3.8f); // next42 offset shoulder cam
+      target.position - target.forward * 15f + Vector3.up * 6.4f);
     transform.LookAt(target.position + Vector3.up * 1.6f);
   }
 
@@ -53,9 +53,9 @@ public class ChaseCamera : MonoBehaviour {
       want = target.position + Vector3.up * 300f; // top view sees the whole city pad
       look = Quaternion.Euler(90f, target.eulerAngles.y, 0f);
     } else {
-      want = target.position - target.forward * 11f + target.right * 4.2f + Vector3.up * 3.8f; // next42 offset shoulder cam
+      want = target.position - target.forward * 15f + Vector3.up * 6.4f;
       want = Safe(want);
-      look = Quaternion.LookRotation(target.position + target.forward * 24f + Vector3.up * 1.2f - want);
+      look = Quaternion.LookRotation(target.position + target.forward * 15f + Vector3.up * 1.4f - want);
     }
     float dt39 = Mathf.Min(Time.deltaTime, 0.05f); // next39 no spike
     float k = 1f - Mathf.Exp(-5.5f * dt39);
@@ -76,7 +76,7 @@ public class ChaseCamera : MonoBehaviour {
     if (cam) {
       if (!taxiCache) taxiCache = target.GetComponent<TaxiController>();
       var taxi = taxiCache; // next18: cached, no per-frame GetComponent
-      float targetFov = 72f + (taxi ? Mathf.Clamp01(taxi.Mph / 98f) * 10f : 0f); // Sites fov 60
+      float targetFov = 60f + (taxi ? Mathf.Clamp01(taxi.Mph / 98f) * 10f : 0f); // Sites fov 60
       cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, dt39 * 2f);
       cam.nearClipPlane = 0.15f; // next24 camera clipped building wall
     }
