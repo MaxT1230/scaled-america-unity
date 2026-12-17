@@ -631,6 +631,13 @@ def main():
         fails.append("missing model road_joint")
     print("next15: joint pads, merge-flush decks, cardinal exits, "
           "parallel-only barriers, traffic yield, slide collision")
+    for token in ("river_hudson", "river_eastriver", "RiverPts",
+                  "Great Lakes etc", "TrafficOffRoad",
+                  "no floating labels", "fit ON the board"):
+        if token not in gb:
+            fails.append(f"next15 water/sign missing {token}")
+    print("next15 water: Hudson/East River/Mississippi/Great Lakes/"
+          "coasts blocked, bridges/grid streets cross")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:

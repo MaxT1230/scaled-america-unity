@@ -459,8 +459,8 @@ public class GameBootstrap : MonoBehaviour {
     // it is, make it like the game I sent).
     if (key == "asphalt") return Mat(new Color(0.09f,0.09f,0.10f));
     if (key == "asphalt2") return Mat(new Color(0.13f,0.13f,0.14f));
-    if (key == "sidewalk") return Mat(new Color(0.84f,0.83f,0.79f));
-    if (key == "urbanground" || key == "median" || key == "farm1") return Mat(new Color(0.36f,0.72f,0.28f));
+    if (key == "sidewalk") return Mat(new Color(0.72f,0.71f,0.67f));
+    if (key == "urbanground" || key == "median" || key == "farm1") return Mat(new Color(0.16f,0.62f,0.16f));
     if (key == "concrete") return Mat(new Color(0.78f,0.78f,0.76f));
     if (key == "leaves") return Mat(new Color(0.10f,0.42f,0.16f));
     if (key == "leaves2") return Mat(new Color(0.18f,0.55f,0.20f));
@@ -481,9 +481,9 @@ public class GameBootstrap : MonoBehaviour {
     // desert/sand warm, rock grey-brown, snow only on peaks
     if (key == "desert") return Mat(new Color(0.78f,0.50f,0.22f));
     if (key == "sand") return Mat(new Color(0.85f,0.64f,0.34f));
-    if (key == "farm2") return Mat(new Color(0.55f,0.68f,0.18f));
-    if (key == "plains") return Mat(new Color(0.30f,0.64f,0.20f));
-    if (key == "forest") return Mat(new Color(0.08f,0.42f,0.16f));
+    if (key == "farm2") return Mat(new Color(0.42f,0.62f,0.12f));
+    if (key == "plains") return Mat(new Color(0.18f,0.58f,0.14f));
+    if (key == "forest") return Mat(new Color(0.05f,0.38f,0.12f));
     if (key == "forest2") return Mat(new Color(0.14f,0.54f,0.20f));
     if (key == "canada") return Mat(new Color(0.30f,0.58f,0.32f));
     if (key == "mexico") return Mat(new Color(0.82f,0.58f,0.30f));
@@ -783,26 +783,61 @@ public class GameBootstrap : MonoBehaviour {
     }
     return false;
   }
+  // Real water where it belongs (Max next15): river ribbons
+  // (Hudson, East River, Mississippi, Missouri, Colorado, Ohio,
+  // Columbia, Rio Grande...), Great Lakes + big lakes, coasts
+  // via DEM below sea level. Same lat/lon data as the river /
+  // terrain models in Tools/make_models.py.
+  static readonly float[][] RiverPts = {
+    new float[] { 47.5f,-95.2f,46.8f,-92.1f,45.0f,-93.3f,43.5f,-91.2f,41.8f,-90.6f,40.4f,-91.4f,38.8f,-90.2f,37.0f,-89.2f,35.2f,-90.1f,33.5f,-91.0f,31.5f,-91.4f,30.4f,-91.2f,29.95f,-90.1f,29.2f,-89.4f }, // river_mississippi
+    new float[] { 45.9f,-111.5f,47.5f,-110.7f,48.0f,-106.6f,47.0f,-103.0f,46.8f,-100.8f,45.5f,-100.3f,43.5f,-98.5f,42.5f,-96.4f,41.3f,-95.9f,39.8f,-94.6f,39.1f,-94.6f,38.8f,-90.2f }, // river_missouri
+    new float[] { 40.3f,-105.8f,39.3f,-108.6f,38.6f,-109.6f,37.0f,-111.5f,36.1f,-112.1f,35.2f,-114.6f,34.3f,-114.2f,32.7f,-114.6f,31.8f,-114.8f }, // river_colorado
+    new float[] { 37.8f,-107.5f,35.7f,-105.9f,35.1f,-106.7f,32.3f,-106.8f,31.8f,-106.5f,29.3f,-104.0f,27.5f,-99.5f,26.0f,-97.2f }, // river_riogrande
+    new float[] { 43.9f,-73.9f,42.7f,-73.8f,41.7f,-73.9f,40.9f,-73.95f,40.7f,-74.02f,40.55f,-74.05f }, // river_hudson
+    new float[] { 40.87f,-73.93f,40.78f,-73.95f,40.72f,-73.97f,40.65f,-74.02f }, // river_eastriver
+    new float[] { 39.6f,-78.6f,39.1f,-77.8f,38.9f,-77.05f,38.3f,-76.9f,38.0f,-76.3f }, // river_potomac
+    new float[] { 42.0f,-75.2f,41.0f,-75.0f,40.2f,-74.9f,39.9f,-75.15f,39.5f,-75.5f }, // river_delaware
+    new float[] { 42.1f,-75.9f,41.2f,-76.0f,40.3f,-76.9f,39.55f,-76.1f }, // river_susquehanna
+    new float[] { 35.95f,-83.9f,35.0f,-85.3f,34.7f,-87.6f,37.05f,-88.4f }, // river_tennessee
+    new float[] { 38.6f,-106.3f,38.0f,-102.8f,37.7f,-97.3f,35.4f,-94.4f,34.8f,-92.3f,33.9f,-91.1f }, // river_arkansas
+    new float[] { 34.6f,-100.5f,33.9f,-96.6f,33.6f,-94.0f,32.5f,-93.7f,31.3f,-91.8f }, // river_red
+    new float[] { 43.8f,-110.7f,42.6f,-114.5f,43.6f,-116.9f,45.9f,-117.0f,46.2f,-119.0f }, // river_snake
+    new float[] { 41.3f,-122.3f,40.6f,-122.4f,39.5f,-121.9f,38.6f,-121.5f }, // river_sacramento
+    new float[] { 43.6f,-76.2f,44.1f,-76.5f,44.9f,-75.0f,45.5f,-73.6f }, // river_stlawrence
+    new float[] { 42.9f,-82.5f,42.3f,-83.1f,41.9f,-83.2f }, // river_detroit
+    new float[] { 42.9f,-78.9f,43.25f,-79.05f }, // river_niagara
+    new float[] { 34.4f,-83.1f,33.5f,-81.9f,32.1f,-81.1f }, // river_savannah
+    new float[] { 32.4f,-86.3f,31.5f,-87.1f,30.7f,-87.9f }, // river_alabama
+    new float[] { 49.0f,-117.6f,46.2f,-119.0f,45.7f,-121.5f,46.2f,-123.9f }, // river_columbia
+    new float[] { 40.4f,-80.0f,39.1f,-84.5f,38.3f,-85.8f,37.8f,-87.9f,37.0f,-89.2f }, // river_ohio
+  };
+  static readonly float[] LakePts = { 47.0f,-88.0f,2.6f,1.1f,44.0f,-87.0f,1.1f,2.0f,44.5f,-82.5f,1.6f,1.9f,42.2f,-81.0f,2.0f,0.75f,43.6f,-77.8f,1.8f,0.65f,41.2f,-112.6f,0.75f,0.55f,26.9f,-80.8f,0.42f,0.36f,44.5f,-73.35f,0.28f,1.0f,39.1f,-120.0f,0.3f,0.22f,33.3f,-115.85f,0.28f,0.45f,37.0f,-111.3f,0.55f,0.3f,36.1f,-114.7f,0.45f,0.22f,35.9f,-114.6f,0.2f,0.35f,48.0f,-94.6f,0.9f,0.45f,43.9f,-103.4f,0.25f,0.18f,31.5f,-93.8f,0.35f,0.25f };
+  List<Vector4> riverSegs;
   bool PointInWaterWorld(Vector3 p) {
-    foreach (var kv in RealCities.ByCity) {
-      var info = kv.Value;
-      if (info.waters == null) continue;
-      Vector3 c = cityPos[kv.Key];
-      float lx = p.x - c.x, lz = p.z - c.z;
-      if (Mathf.Abs(lx) > info.radiusX + 160f ||
-          Mathf.Abs(lz) > info.radiusZ + 160f) continue;
-      foreach (var ring in info.waters) {
-        bool inside = false;
-        for (int i = 0, j = ring.GetLength(0) - 1;
-             i < ring.GetLength(0); j = i++) {
-          float xi = ring[i,0], zi = ring[i,1];
-          float xj = ring[j,0], zj = ring[j,1];
-          if ((zi > lz) != (zj > lz) &&
-              lx < (xj - xi) * (lz - zi) / (zj - zi) + xi)
-            inside = !inside;
+    Vector3 m = p + CityData.WorldOffset;
+    float lon = m.x / CityData.KX + CityData.CLON;
+    float lat = m.z / CityData.KZ + CityData.CLAT;
+    for (int i = 0; i + 3 < LakePts.Length; i += 4) {
+      float ex = (lon - LakePts[i+1]) / LakePts[i+2];
+      float ez = (lat - LakePts[i]) / LakePts[i+3];
+      if (ex*ex + ez*ez < 1f) return true; // Great Lakes etc
+    }
+    if (ElevMeters(lat, lon) < -8f) return true; // ocean / coast
+    if (riverSegs == null) {
+      riverSegs = new List<Vector4>();
+      foreach (var pts in RiverPts)
+        for (int i = 0; i + 3 < pts.Length; i += 2) {
+          Vector3 a = CityData.Proj(pts[i], pts[i+1]);
+          Vector3 b = CityData.Proj(pts[i+2], pts[i+3]);
+          riverSegs.Add(new Vector4(a.x, a.z, b.x, b.z));
         }
-        if (inside) return true;
-      }
+    }
+    foreach (var g in riverSegs) {
+      float dx = g.z - g.x, dz = g.w - g.y;
+      float t = Mathf.Clamp01(((p.x-g.x)*dx + (p.z-g.y)*dz) /
+                              Mathf.Max(1f, dx*dx + dz*dz));
+      float ex = p.x - (g.x + dx*t), ez = p.z - (g.y + dz*t);
+      if (ex*ex + ez*ez < 23f * 23f) return true; // river ribbon
     }
     return false;
   }
@@ -818,6 +853,18 @@ public class GameBootstrap : MonoBehaviour {
     string cn = CityData.Cities[near].n;
     if (RealCities.ByCity.ContainsKey(cn) &&
         RealStreetClearance(cn, p) < 2.5f) return false;
+    // city grid streets cross rivers on bridges: on a grid
+    // street band = on a deck, never blocked mid-crossing
+    Vector3 gd = p - cityPos[cn]; gd.y = 0f;
+    if (Mathf.Abs(gd.x) < 432f && Mathf.Abs(gd.z) < 432f) {
+      // streets at multiples of 60 (-300..300): distance to the
+      // nearest street centerline on each axis
+      float rx = ((gd.x % 60f) + 60f) % 60f;
+      float rz = ((gd.z % 60f) + 60f) % 60f;
+      float sx = Mathf.Min(rx, 60f - rx);
+      float sz = Mathf.Min(rz, 60f - rz);
+      if (Mathf.Min(sx, sz) < 10f) return false;
+    }
     return true;
   }
   float GroundHeightAt(Vector3 p) {
@@ -921,7 +968,11 @@ public class GameBootstrap : MonoBehaviour {
     if (font) { tm.font = font;
       var lr = g.GetComponent<MeshRenderer>();
       if (lr && font.material) lr.material = font.material; }
-    tm.text = text; tm.fontSize = 64; tm.characterSize = size;
+    tm.text = text; tm.fontSize = 64;
+    // fit ON the board: callers sized for a much smaller glyph
+    // scale; full size floated huge across the junction (next14
+    // screenshot I-95 PHILADELPHIA label spanning the screen)
+    tm.characterSize = size * 0.42f;
     tm.anchor = TextAnchor.MiddleCenter;
     tm.alignment = TextAlignment.Center; tm.color = c;
     billboardTexts.Add(g.transform);
@@ -1354,7 +1405,8 @@ public class GameBootstrap : MonoBehaviour {
     // sea plane under the coasts (glossy water, horizon blend)
     SpawnModel(world, "sea_plane", Vector3.zero,
                Vector3.one, 0f, Color.white, false);
-    string[] rivers = { "river_mississippi", "river_missouri",
+    string[] rivers = { "river_hudson", "river_eastriver",
+      "river_mississippi", "river_missouri",
       "river_colorado", "river_riogrande",
       "river_columbia", "river_ohio",
       "river_potomac", "river_delaware", "river_susquehanna",
@@ -2758,6 +2810,11 @@ public class GameBootstrap : MonoBehaviour {
     }
     cityCarsBuilt = cityCars;
   }
+  bool TrafficOffRoad(TrafficCar tc) {
+    // highway traffic inside a city grid drives on grass where
+    // the divided deck is clipped away (next14 screenshot)
+    return !tc.loop && DistToCities(tc.transform.position) < 165f;
+  }
   void PlaceTraffic(TrafficCar tc, bool anywhere = false) {
     if (tc.loop) return;
     Vector3 tp = taxi ? taxi.transform.position : Vector3.zero;
@@ -2785,6 +2842,14 @@ public class GameBootstrap : MonoBehaviour {
     float dist = anchor + offset;
     if (dist < 80f || dist > total - 80f) dist = anchor - offset;
     dist = Mathf.Clamp(dist, 80f, Mathf.Max(81f, total - 80f));
+    // never place highway traffic inside a city grid (deck is
+    // clipped there; car would sit on grass/streets diagonally)
+    for (int tries = 0; tries < 8; tries++) {
+      Vector3 cand = TrafficCar.PointAt(pts, dist);
+      if (DistToCities(cand) > 185f) break;
+      dist += 260f;
+      if (dist > total - 80f) dist = 120f + tries * 180f;
+    }
     tc.SetRoute(pts, dist, Random.value < 0.5f ? 1 : -1,
                 Random.value < 0.55f ? 6.7f : 10.5f);
   }
@@ -4368,7 +4433,10 @@ public class GameBootstrap : MonoBehaviour {
       for (int i = 0; i < billboardTexts.Count; i++) {
         var bt = billboardTexts[i]; if (!bt) continue;
         Vector3 d = cp - bt.position; d.y = 0f;
-        if (d.sqrMagnitude > 90000f) continue;
+        bool near = d.sqrMagnitude < 160000f; // 400u: no floating labels
+        if (bt.gameObject.activeSelf != near)
+          bt.gameObject.SetActive(near);
+        if (!near) continue;
         bt.rotation = Quaternion.LookRotation(-d.normalized); // TextMesh readable face toward camera
       }
     }
@@ -4385,11 +4453,11 @@ public class GameBootstrap : MonoBehaviour {
       new Color(1f, 0.78f, 0.35f), new Color(0.16f, 0.30f, 0.48f), daylight);
     sun.intensity = 0.10f + daylight * 1.45f;
     RenderSettings.ambientSkyColor = Color.Lerp(
-      new Color(0.10f, 0.14f, 0.30f), new Color(0.55f, 0.68f, 0.92f), daylight);
+      new Color(0.10f, 0.14f, 0.30f), new Color(0.34f, 0.44f, 0.62f), daylight);
     RenderSettings.ambientEquatorColor = Color.Lerp(
-      new Color(0.08f, 0.10f, 0.18f), new Color(0.62f, 0.64f, 0.60f), daylight);
+      new Color(0.08f, 0.10f, 0.18f), new Color(0.40f, 0.44f, 0.38f), daylight);
     RenderSettings.ambientGroundColor = Color.Lerp(
-      new Color(0.05f, 0.05f, 0.08f), new Color(0.38f, 0.34f, 0.26f), daylight);
+      new Color(0.05f, 0.05f, 0.08f), new Color(0.24f, 0.22f, 0.16f), daylight);
     var sky = Color.Lerp(new Color(0.03f, 0.05f, 0.14f),
                          new Color(0.62f, 0.78f, 0.94f), daylight); // horizon haze
     Camera.main.backgroundColor = sky;
@@ -4502,7 +4570,8 @@ public class GameBootstrap : MonoBehaviour {
     if (trafficT <= 0f) {
       trafficT = 1.4f;
       foreach (var tc in trafficPool) {
-        if (tc.NeedsRespawn(taxi.transform.position)) PlaceTraffic(tc);
+        if (tc.NeedsRespawn(taxi.transform.position) ||
+            TrafficOffRoad(tc)) PlaceTraffic(tc);
         // far traffic costs draw calls; only render the near field
         bool near = Vector3.Distance(tc.transform.position,
                       taxi.transform.position) < 2700f;

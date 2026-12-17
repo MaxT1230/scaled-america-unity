@@ -1208,9 +1208,9 @@ def make_avenue():
             park.box(sx*8.05,0.355,z,2.0,0.04,0.30) # stall ticks
     bike=m.part("bikelane","bikelane")
     bike.box(8.0,0.345,0,1.6,0.03,L)                # green bike lane
-    for zz in (-47.5,47.5):                          # crosswalks
-        for k in range(-4,5):
-            lane.box(k*2.0,0.37,zz,1.05,0.04,3.4)
+    # no per-chunk crosswalks: repeated zebra stripes across
+    # junctions read as messy overlaps (next14 screenshot);
+    # city_grid carries real crosswalks at intersections
     med.box(0,0.30,0,1.7,0.42,L)                    # planted median
     yell.box(-1.15,0.36,0,0.3,0.04,L)
     yell.box(1.15,0.36,0,0.3,0.04,L)
@@ -1672,8 +1672,7 @@ def make_highway():
             cx=sx*8.6
             lane.tri((cx,0.50,zz+13),(cx-2.2,0.50,zz+2),(cx+2.2,0.50,zz+2))
             lane.box(cx,0.50,zz-4,0.9,0.05,13)
-        for k in range(6):  # exit gore chevrons at chunk end
-            lane.box(sx*(13.6+k*0.55),0.50,452+k*7,2.6,0.05,0.55)
+        # no per-chunk gore chevrons (striped mess at junctions)
     med.box(0, 0.26, 0, 5.6, 0.52, L)                      # grass median
     conc.box(0, 0.75, 0, 0.85, 0.85, L)                    # concrete barrier
     conc.box(0, 1.23, 0, 1.15, 0.14, L)
