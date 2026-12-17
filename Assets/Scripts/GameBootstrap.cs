@@ -4856,8 +4856,17 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                 // not 700u ahead across grass (next23)
                 float aimDist = bestD > 24f ? bestAcc
                   : Mathf.Clamp(bestAcc + toward * 700f, 0f, total);
-                bestAim = TrafficCar.PointAt(line, aimDist) -
-                      taxi.transform.position;
+                // next32 median riding fix: aim at the right-hand
+                // carriageway lane, never the median centerline
+                Vector3 lanePt = TrafficCar.PointAt(line, aimDist);
+                Vector3 laneDir = TrafficCar.PointAt(line,
+                  Mathf.Clamp(aimDist + toward * 60f, 0f, total)) - lanePt;
+                laneDir.y = 0f;
+                if (laneDir.sqrMagnitude > 1f) {
+                  laneDir.Normalize();
+                  lanePt += new Vector3(laneDir.z, 0f, -laneDir.x) * 14.5f;
+                }
+                bestAim = lanePt - taxi.transform.position;
                 bestLineD = bestD; foundLine = true;
               }
             }
