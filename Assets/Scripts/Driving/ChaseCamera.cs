@@ -41,7 +41,7 @@ public class ChaseCamera : MonoBehaviour {
   public void SnapBehind() {
     if (!target) return;
     transform.position = Safe(
-      target.position - target.forward * 15f + Vector3.up * 6.4f);
+      target.position - target.forward * 14f + Vector3.up * 7.3f);
     transform.LookAt(target.position + Vector3.up * 1.6f);
   }
 
@@ -53,9 +53,9 @@ public class ChaseCamera : MonoBehaviour {
       want = target.position + Vector3.up * 300f; // top view sees the whole city pad
       look = Quaternion.Euler(90f, target.eulerAngles.y, 0f);
     } else {
-      want = target.position - target.forward * 15f + Vector3.up * 6.4f;
+      want = target.position - target.forward * 14f + Vector3.up * 7.3f;
       want = Safe(want);
-      look = Quaternion.LookRotation(target.position + target.forward * 15f + Vector3.up * 1.4f - want);
+      look = Quaternion.LookRotation(target.position + target.forward * 8f + Vector3.up * 1.1f - want);
     }
     float dt39 = Mathf.Min(Time.deltaTime, 0.05f); // next39 no spike
     float k = 1f - Mathf.Exp(-5.5f * dt39);

@@ -8,7 +8,10 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
-// next42 100% Sites replica, low poly models, bigger.
+// next43 SITES VISUAL REPLICA: Sites ROAD_W=12 ribbon scaled
+// to Unity taxi (asphalt half 8, lanes +-2/+-6, double-yellow,
+// tan shoulder, low curb), fog 500-1950, Sites palette/hemi/
+// sun, camera ratio. next42 100% Sites replica, low poly.
 // next40 FROM SCRATCH CLEAN STRUCTURE: organized Scripts/
 // Core|Data|Driving, Prefabs/ + editor bake/prefab tools,
 // visible EditorPreview scene root (destroyed in Start so
@@ -311,7 +314,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     sun = new GameObject("Sun").AddComponent<Light>();
     sun.type = LightType.Directional;
     sun.intensity = 1.5f;
-    sun.color = new Color(1f, 0.98f, 0.94f); // clean daylight
+    sun.color = new Color(1f, 0.949f, 0.847f); // Sites sun #fff2d8
     sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
     sun.shadows = LightShadows.Hard;
     sun.shadowStrength = 0.22f;
@@ -319,15 +322,15 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     sun.shadowNormalBias = 0.25f;
     // hemisphere ambient: blue sky bounce / warm ground bounce
     RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-    RenderSettings.ambientSkyColor = new Color(0.50f, 0.62f, 0.84f);
+    RenderSettings.ambientSkyColor = new Color(0.812f, 0.902f, 1f); // Sites hemi #cfe6ff
     RenderSettings.ambientEquatorColor = new Color(0.62f, 0.72f, 0.62f);
-    RenderSettings.ambientGroundColor = new Color(0.52f, 0.58f, 0.46f);
+    RenderSettings.ambientGroundColor = new Color(0.467f, 0.408f, 0.290f); // Sites hemi ground #77684a
     RenderSettings.ambientIntensity = 1.12f; // next17 daylight floor
     RenderSettings.fog = true;
     RenderSettings.fogMode = FogMode.Linear;
-    RenderSettings.fogStartDistance = 3000f;
-    RenderSettings.fogEndDistance = 6600f;
-    RenderSettings.fogColor = new Color(0.612f, 0.769f, 0.886f); // Sites fog #9cc4e2
+    RenderSettings.fogStartDistance = 500f; // next43 Sites fog 380u ratio
+    RenderSettings.fogEndDistance = 1950f; // next43 Sites fog 1450u ratio
+    RenderSettings.fogColor = new Color(0.561f, 0.765f, 0.910f); // Sites fog=sky #8fc3e8
     var cam = MakeFreshCamera();
 
     muted = PlayerPrefs.GetInt("sart_muted", 0) == 1;
@@ -364,7 +367,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
 
     // --- player NYC taxi first, so traffic knows who to brake for ---
     // next35: spawn ON I-95 heading to Philadelphia (Sites).
-    var taxiGo = BuildCar(new Color(1f, 0.78f, 0.05f), true);
+    var taxiGo = BuildCar(new Color(1f, 0.776f, 0.102f), true);
     // Right-hand lane of the highway out of NYC, Sites-style.
     Vector3 spawnPos; float spawnYaw;
     CitySpawn(0, out spawnPos, out spawnYaw);
@@ -485,7 +488,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       {"copper", new Color(0.32f,0.58f,0.52f)}, {"orange", new Color(0.85f,0.30f,0.12f)},
       {"red", new Color(0.78f,0.16f,0.14f)}, {"blue", new Color(0.16f,0.34f,0.72f)},
       {"cream", new Color(0.94f,0.88f,0.74f)}, {"teal", new Color(0.16f,0.46f,0.46f)},
-      {"green", new Color(0.22f,0.50f,0.26f)}, {"leaves", new Color(0.19f,0.47f,0.23f)}, {"leaves2", new Color(0.27f,0.55f,0.26f)},
+      {"green", new Color(0.22f,0.50f,0.26f)}, {"leaves", new Color(0.247f,0.620f,0.302f)}, {"leaves2", new Color(0.27f,0.55f,0.26f)},
       {"trunk", new Color(0.40f,0.28f,0.18f)}, {"rock", new Color(0.50f,0.48f,0.50f)},
       {"snow", new Color(0.97f,0.97f,0.99f)}, {"skin", new Color(0.96f,0.76f,0.60f)},
       {"shirt", new Color(0.28f,0.44f,0.72f)}, {"pants", new Color(0.18f,0.20f,0.32f)},
@@ -498,13 +501,13 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       {"storeglass", new Color(0.38f,0.56f,0.68f)},
       {"gold", new Color(0.95f,0.72f,0.20f)},
       {"pink", new Color(0.76f,0.38f,0.48f)},
-      {"sand", new Color(0.80f,0.68f,0.46f)},
-      {"asphalt", new Color(0.10f,0.10f,0.12f)}, {"asphalt2", new Color(0.16f,0.16f,0.18f)},
+      {"sand", new Color(0.553f,0.522f,0.471f)},
+      {"asphalt", new Color(0.200f,0.216f,0.235f)}, {"asphalt2", new Color(0.224f,0.239f,0.259f)},
       {"median", new Color(0.19f,0.40f,0.20f)}, {"guardrail", new Color(0.70f,0.72f,0.76f)},
-      {"lane", new Color(0.97f,0.97f,0.95f)}, {"lance", new Color(0.99f,0.81f,0.18f)},
-      {"water", new Color(0.090f,0.314f,0.498f)}, {"forest", new Color(0.14f,0.35f,0.18f)}, {"forest2", new Color(0.20f,0.43f,0.21f)},
-      {"meadow", new Color(0.42f,0.60f,0.28f)}, {"scrub", new Color(0.55f,0.52f,0.30f)},
-      {"plains", new Color(0.48f,0.54f,0.28f)}, {"desert", new Color(0.76f,0.59f,0.37f)},
+      {"lane", new Color(0.97f,0.97f,0.95f)}, {"lance", new Color(0.961f,0.843f,0.416f)},
+      {"water", new Color(0.090f,0.314f,0.498f)}, {"forest", new Color(0.404f,0.604f,0.345f)}, {"forest2", new Color(0.498f,0.651f,0.392f)},
+      {"meadow", new Color(0.498f,0.651f,0.392f)}, {"scrub", new Color(0.55f,0.52f,0.30f)},
+      {"plains", new Color(0.663f,0.678f,0.427f)}, {"desert", new Color(0.76f,0.59f,0.37f)},
       {"farm1", new Color(0.32f,0.50f,0.24f)}, {"farm2", new Color(0.63f,0.58f,0.31f)},
       {"canada", new Color(0.52f,0.66f,0.50f)}, {"mexico", new Color(0.80f,0.66f,0.40f)},
       {"sidewalk", new Color(0.50f,0.50f,0.52f)}, {"shieldblue", new Color(0.10f,0.23f,0.62f)},
@@ -515,9 +518,9 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       {"palm", new Color(0.26f,0.48f,0.30f)}, {"barn", new Color(0.62f,0.30f,0.24f)},
       {"whitewall", new Color(0.95f,0.95f,0.93f)}, {"dirt", new Color(0.56f,0.43f,0.30f)},
       {"sky_low", new Color(0.75f,0.88f,1.0f)}, {"sky_mid", new Color(0.30f,0.62f,0.98f)},
-      {"df_tan", new Color(0.85f,0.72f,0.55f)}, {"df_cream", new Color(0.93f,0.88f,0.78f)},
-      {"df_brick", new Color(0.68f,0.42f,0.34f)}, {"df_grey", new Color(0.72f,0.72f,0.74f)},
-      {"df_white", new Color(0.94f,0.93f,0.90f)}, {"df_orange", new Color(0.78f,0.56f,0.42f)},
+      {"df_tan", new Color(0.690f,0.659f,0.612f)}, {"df_cream", new Color(0.780f,0.800f,0.820f)},
+      {"df_brick", new Color(0.549f,0.494f,0.439f)}, {"df_grey", new Color(0.604f,0.639f,0.678f)},
+      {"df_white", new Color(0.94f,0.93f,0.90f)}, {"df_orange", new Color(0.435f,0.529f,0.627f)},
       {"df_win", new Color(0.10f,0.16f,0.28f)}, {"df_roof", new Color(0.45f,0.45f,0.48f)},
       {"sky_high", new Color(0.18f,0.48f,0.95f)}, {"sky_top", new Color(0.08f,0.32f,0.85f)},
     };
@@ -954,8 +957,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     if (!ClearOfGridStreets(p, 30f)) return false;
     if (isHighway)
       return DistToLinesExcept(connectorLines, p, null) > 46f &&
-             DistToLinesExcept(roadLines, p, own) > 62f;
-    return DistToLinesExcept(roadLines, p, null) > 62f &&
+             DistToLinesExcept(roadLines, p, own) > 16f;
+    return DistToLinesExcept(roadLines, p, null) > 16f &&
            DistToLinesExcept(connectorLines, p, own) > 48f;
   }
   // next39 SIGNS NEVER IN ROAD: a sign/light pole must sit at
@@ -964,9 +967,9 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   // connectors. Gantry boards overhead are the only exception
   // (their poles pass this check at +-35u).
   bool SignClear(Vector3 p, List<Vector3> own = null) {
-    if (DistToLinesExcept(roadLines, p, own) < 34f) return false;
+    if (DistToLinesExcept(roadLines, p, own) < 13f) return false;
     if (own != null && DistToLinesExcept(
-        new List<List<Vector3>> { own }, p, null) < 34f)
+        new List<List<Vector3>> { own }, p, null) < 13f)
       return false;
     if (DistToConnectors(p) < 20f) return false;
     if (!ClearOfGridStreets(p, 15f)) return false;
@@ -1187,7 +1190,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     if (OnBridgeDeck(p)) return false;
     if (DistToConnectors(p) < 17f) return false; // next26 big avenue
     float rd; NearestLineY(roadLines, p, out rd);
-    if (rd < 30f) return false; // next26 big highway deck
+    if (rd < 11f) return false; // next43 Sites deck
     int near = NearestCity(p);
     string cn = CityData.Cities[near].n;
     if (RealCities.ByCity.ContainsKey(cn) &&
@@ -1260,7 +1263,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         Vector3 dir = d / len;
         Vector3 right = new Vector3(dir.z, 0f, -dir.x);
         pos = cityPos[c.n] + dir * Mathf.Min(170f, len * 0.08f) +
-              right * 14.5f + Vector3.up * 0.34f;
+              right * 6f + Vector3.up * 0.34f;
         yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
         break;
       }
@@ -1687,15 +1690,15 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
           Vector3 closest = a + ab * t;
           Vector3 d = center - closest; d.y = 0f;
           float lat = d.magnitude;
-          if (lat > 32f) continue;
+          if (lat > 14f) continue;
           Vector3 side = lat > 0.01f ? d / lat
             : new Vector3(ab.z, 0f, -ab.x).normalized;
           float target = -1f;
-          // next26 BIG highway visual: barrier half 0.57 at x0,
-          // guardrail x29.5; taxi R1.42 -> centers 1.99/28.08/30.92
-          if (lat < 1.99f) target = 1.99f;
-          else if (lat > 28.08f && lat < 30.92f)
-            target = lat < 29.5f ? 28.08f : 30.92f;
+          // next43 Sites visual: median curb half 0.6 at x0,
+          // guardrail x10.8; taxi R1.42 -> centers 2.02/9.38/12.22
+          if (lat < 2.02f) target = 2.02f;
+          else if (lat > 9.38f && lat < 12.22f)
+            target = lat < 10.8f ? 9.38f : 12.22f;
           if (target < 0f) continue;
           Vector3 normal = target > lat ? side : -side;
           float pen = Mathf.Abs(target - lat);
@@ -2409,7 +2412,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                       new Vector3(1.85f, 1f, segLen / 240f * 1.05f), ang, // next26 big bridge
                       false, pitch);
             bridgeDecks.Add(new BridgeDeck { a = p0, b = p1,
-                                             half = 30f }); // next26
+                                             half = 11f }); // next26
           }
         }
         Vector3 side = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), 0f,
@@ -2419,7 +2422,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (!InsideDowntown(mid, 60f) &&
             (drawn <= 2 || i >= chunks - 2 || i % 2 == 0)) { // next21 highways better: shields every ~480u
           foreach (int sgn in new[] { 1, -1 }) {
-            Vector3 sp = mid + side * sgn * 36.5f; // next39 roadside only
+            Vector3 sp = mid + side * sgn * 14.5f; // next39 roadside only
             if (!SignClear(sp, line)) continue; // next39 never in road
             var shield = SpawnModel(chunk.transform, "shield", sp,
               Vector3.one * 2.7f, ang + (sgn > 0 ? 180f : 0f),
@@ -2435,28 +2438,28 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
           // was 0.72 scale = poles at 13.7 in the shoulder with
           // solids at 14.5 = invisible wall in the lane edge)
           var gantry = SpawnModel(chunk.transform, "sign_gantry", mid,
-            new Vector3(1.85f, 0.85f, 0.85f), ang + 180f, // next39 poles +-35.15 roadside
+            new Vector3(0.71f, 0.85f, 0.85f), ang + 180f, // next43 poles +-13.5 roadside
             Color.white, false);
           if (gantry) foreach (int sgn in new[] { 1, -1 })
-            AddSolidCircle(mid + side * sgn * 35.15f, 0.5f, 9f); // next39 gantry pole visual
+            AddSolidCircle(mid + side * sgn * 13.5f, 0.5f, 9f); // next39 gantry pole visual
           if (gantry) {
             float miB = Vector3.Distance(mid, b) / 34f;
             SignTextBoth(gantry.transform, r.hw.Split('·')[0] + "  " +
               CityData.Cities[CityIndex(r.b)].n.ToUpper() + "  " +
               Mathf.RoundToInt(miB) + " MI",
-              new Vector3(14f, 9.6f, 0f), 0.40f, Color.white, 0.62f);
+              new Vector3(5.4f, 9.6f, 0f), 0.40f, Color.white, 0.62f);
             float miA = Vector3.Distance(mid, a) / 34f;
             SignTextBoth(gantry.transform, "EXIT  " +
               CityData.Cities[CityIndex(r.a)].n.ToUpper() + "  " +
               Mathf.RoundToInt(miA) + " MI",
-              new Vector3(-14f, 9.6f, 0f), 0.40f, Color.white, 0.62f);
+              new Vector3(-5.4f, 9.6f, 0f), 0.40f, Color.white, 0.62f);
           }
         }
         // next21 highways better: advance exit signs + speed
         // limit signs on both shoulders, readable, poles solid
         if (!InsideDowntown(mid, 80f) && i % 4 == 0) {
           foreach (int sgn in new[] { 1, -1 }) {
-            Vector3 ep = mid + side * sgn * 36f; // next39 roadside only
+            Vector3 ep = mid + side * sgn * 14f; // next43 roadside
             if (!SignClear(ep, line)) continue; // next39 never in road
             var es = SpawnModel(chunk.transform, "roadsign", ep,
               Vector3.one * 1.7f, ang + (sgn > 0 ? 180f : 0f),
@@ -2472,7 +2475,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         }
         if (!InsideDowntown(mid, 80f) && i % 4 == 1) {
           foreach (int sgn in new[] { 1, -1 }) {
-            Vector3 sp2 = mid + side * sgn * 35.5f; // next39 roadside only
+            Vector3 sp2 = mid + side * sgn * 13.8f; // next39 roadside only
             if (!SignClear(sp2, line)) continue; // next39 never in road
             var ss = SpawnModel(chunk.transform, "roadsign", sp2,
               Vector3.one * 1.15f, ang + (sgn > 0 ? 180f : 0f),
@@ -2488,7 +2491,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         // outside downtown (was only near cities)
         if (!InsideDowntown(mid, 40f) && i % 2 == 0) {
           foreach (int sgn in new[] { 1, -1 }) {
-            Vector3 lp35 = mid + side * sgn * 34.5f; // next39 roadside
+            Vector3 lp35 = mid + side * sgn * 13.5f; // next39 roadside
             if (!SignClear(lp35, line)) continue; // next39 never in road
             SpawnModel(chunk.transform, "streetlight",
               lp35, Vector3.one * 1.6f, // next26
@@ -2501,8 +2504,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
             Vector3.one, ang + 90f, Color.white, false);
         }
         if (i % 7 == 4 && !InsideDowntown(mid, 160f)) {  // billboard next21
-          Vector3 bp = mid + side * 50f; // next26
-          if (DistToLinesExcept(roadLines, bp, line) < 44f) bp = Vector3.zero; // next35 skip below
+          Vector3 bp = mid + side * 24f; // next43
+          if (DistToLinesExcept(roadLines, bp, line) < 18f) bp = Vector3.zero; // next35 skip below
           GameObject bb = bp == Vector3.zero ? null : SpawnModel(chunk.transform, "billboard", bp,
             Vector3.one * 1.25f, ang + 180f,
             billCols[Random.Range(0, billCols.Length)], false);
@@ -2513,8 +2516,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
             new Vector3(0, 15.5f, 0f), 1.05f, Color.white, 0.52f);
         }
         if (i % 10 == 7 && !InsideDowntown(mid, 420f)) {  // rest stop next21
-          Vector3 rp = mid - side * 68f; // next26
-          if (DistToLinesExcept(roadLines, rp, line) > 72f) { // next35 not in other deck
+          Vector3 rp = mid - side * 34f; // next26
+          if (DistToLinesExcept(roadLines, rp, line) > 36f) { // next35 not in other deck
           SpawnModel(chunk.transform, "rest_stop", rp, Vector3.one * 1.5f,
                      ang, Color.white);
           AddSolid(rp, 25.5f, 20f, ang, 13f);
@@ -2530,7 +2533,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
           foreach (int sgn in new[] { 1, -1, 2, -2 }) {
             int sgn2 = sgn > 0 ? 1 : -1;
             if (Random.value < 0.08f) continue;
-            Vector3 tp2 = mid + side * sgn2 * Random.Range(42f, 72f) + // next26
+            Vector3 tp2 = mid + side * sgn2 * Random.Range(15f, 34f) + // next26
               new Vector3(p1.x - p0.x, 0f, p1.z - p0.z).normalized *
               Random.Range(-140f, 140f);
             if (InsideDowntown(tp2, 80f)) continue;
@@ -3114,7 +3117,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       dist += 260f;
       if (dist > total - 80f) dist = 120f + tries * 180f;
     }
-    float[] lanes26 = { 6.25f, 11.75f, 17.25f, 22.75f }; // next26 4 lanes
+    float[] lanes26 = { 2f, 6f }; // next43 Sites 2 lanes/dir
     tc.SetRoute(pts, dist, Random.value < 0.5f ? 1 : -1,
                 lanes26[Random.Range(0, 4)]);
   }
@@ -4376,7 +4379,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   // taxi is offroad (slow, loose grip). Checked against the 69 road
   // segments and 122 city pads.
   bool IsOnRoadOrPad(Vector3 p) {
-    if (DistToRoads(p) < 28.5f) return true; // next34 big deck half-width, outer lanes are road
+    if (DistToRoads(p) < 8.5f) return true; // next43 Sites deck half-width
     if (DistToConnectors(p) < 13.5f) return true; // connector avenue
     int near = NearestCity(p);
     var c = CityData.Cities[near];
@@ -4437,7 +4440,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         }
       }
     }
-    if (bestLine < 0 || bestD > 36f) return; // not on a deck
+    if (bestLine < 0 || bestD > 36f) return; // not on a deck (junction gate)
     if (Mathf.Abs(bestAlign) < 0.5f) return; // crossing, not driving it
     Vector3 dir = bestAlign >= 0f ? bestDir : -bestDir;
     var bline = roadLines[bestLine];
@@ -4450,7 +4453,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     Vector3 right = new Vector3(dir.z, 0f, -dir.x);
     Vector3 lanePt;
     if (rem >= 240f) {
-      lanePt = bestQ + dir * 240f + right * 14.5f;
+      lanePt = bestQ + dir * 240f + right * 6f;
     } else {
       // continue onto best-aligned outgoing road at the city
       Vector3 outDir = dir; float outAlign = 0.3f;
@@ -4468,7 +4471,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (al > outAlign) { outAlign = al; outDir = od; }
       }
       Vector3 outRight = new Vector3(outDir.z, 0f, -outDir.x);
-      lanePt = endPt + outDir * (240f - rem) + outRight * 14.5f;
+      lanePt = endPt + outDir * (240f - rem) + outRight * 6f;
     }
     Vector3 toLane = lanePt - p; toLane.y = 0f;
     float wantYaw = Mathf.Atan2(toLane.x, toLane.z) * Mathf.Rad2Deg;
@@ -5112,7 +5115,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                 laneDir.y = 0f;
                 if (laneDir.sqrMagnitude > 1f) {
                   laneDir.Normalize();
-                  lanePt += new Vector3(laneDir.z, 0f, -laneDir.x) * 14.5f;
+                  lanePt += new Vector3(laneDir.z, 0f, -laneDir.x) * 6f;
                 }
                 bestAim = lanePt - taxi.transform.position;
                 bestLineD = bestD; foundLine = true;
@@ -5148,7 +5151,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
               Vector3 toB = beaconPos - fbPt; toB.y = 0f;
               if (toB.sqrMagnitude > 1f) {
                 toB.Normalize();
-                fbPt += new Vector3(toB.z, 0f, -toB.x) * 14.5f;
+                fbPt += new Vector3(toB.z, 0f, -toB.x) * 6f;
               }
               aim = fbPt - taxi.transform.position;
             }
@@ -5160,7 +5163,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
               Vector3 dir34 = fbDir;
               if (Vector3.Dot(dir34, toB2) < 0f) dir34 = -dir34;
               Vector3 lane34 = fbPt + dir34 * 320f +
-                new Vector3(dir34.z, 0f, -dir34.x) * 14.5f;
+                new Vector3(dir34.z, 0f, -dir34.x) * 6f;
               aim = lane34 - taxi.transform.position;
             }
           }
