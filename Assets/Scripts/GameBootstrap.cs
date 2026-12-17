@@ -621,12 +621,35 @@ public class GameBootstrap : MonoBehaviour {
       float phase = seed * 3.1f;
       int chunks = Mathf.Max(2, Mathf.RoundToInt(len / 430f));
       var line = new List<Vector3>();
-      for (int i = 0; i <= chunks; i++) {
-        float t = (float)i / chunks;
-        float env = Mathf.Sin(t * Mathf.PI);
-        Vector3 pt = Vector3.Lerp(a2, b2, t) + perp *
-          (env * bend1 + env * Mathf.Sin(t * Mathf.PI * 2f + phase) * bend2);
-        line.Add(pt);
+      // REAL OpenStreetMap geometry where baked (I-95 DC-Boston,
+      // I-87 NYC-Albany); procedural S-curves elsewhere.
+      float[,] realPts;
+      bool hasReal = RealRoads.Routes.TryGetValue(r.a + "|" + r.b, out realPts);
+      bool realRev = false;
+      if (!hasReal) {
+        hasReal = RealRoads.Routes.TryGetValue(r.b + "|" + r.a, out realPts);
+        realRev = hasReal;
+      }
+      if (hasReal) {
+        var raw = new List<Vector3>();
+        for (int i = 0; i < realPts.GetLength(0); i++) {
+          int idx = realRev ? realPts.GetLength(0) - 1 - i : i;
+          raw.Add(CityData.Proj(realPts[idx, 0], realPts[idx, 1]));
+        }
+        float totalLen = 0f;
+        for (int i = 0; i + 1 < raw.Count; i++)
+          totalLen += Vector3.Distance(raw[i], raw[i+1]);
+        chunks = Mathf.Max(2, Mathf.RoundToInt(totalLen / 430f));
+        for (int i = 0; i <= chunks; i++)
+          line.Add(TrafficCar.PointAt(raw, totalLen * i / chunks));
+      } else {
+        for (int i = 0; i <= chunks; i++) {
+          float t = (float)i / chunks;
+          float env = Mathf.Sin(t * Mathf.PI);
+          Vector3 pt = Vector3.Lerp(a2, b2, t) + perp *
+            (env * bend1 + env * Mathf.Sin(t * Mathf.PI * 2f + phase) * bend2);
+          line.Add(pt);
+        }
       }
       roadLines.Add(line); roadNames.Add(r.hw);
       roadFrom.Add(CityIndex(r.a)); roadTo.Add(CityIndex(r.b));
@@ -1341,7 +1364,7 @@ public class GameBootstrap : MonoBehaviour {
                     new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 96),
                     new Vector2(430, 78), 32, GoldCol, InkText, StartDriving);
     MakeText(startRoot.transform,
-             "A modeled-cab road trip by Max Tempelman • @max_111403 • Start: New York City",
+             "A modeled-cab road trip by Max Tempelman • @max_111403 • Start: New York City\nReal I-95/I-87 geometry (c) OpenStreetMap contributors (ODbL)",
              new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 48),
              new Vector2(1000, 30), TextAnchor.MiddleCenter, 18,
              new Color(0.561f, 0.651f, 0.741f, 1f));

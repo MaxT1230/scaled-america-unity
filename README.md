@@ -53,3 +53,10 @@ Main Camera, create an empty GameObject (GameObject → Create Empty), drag
   the fix is usually in the one line the Console names.
 - It's a starter port, not 1:1 with the web game (no walk mode/multiplayer/MORE+ yet).
   Add features by editing GameBootstrap.cs — cities/roads are just data in CityData.cs.
+
+## Real map data
+I-95 (Washington–Philadelphia–NYC–Boston) and I-87 (NYC–Albany) highway
+geometry is real OpenStreetMap data baked into `Assets/Scripts/RealRoads.cs`.
+© OpenStreetMap contributors, licensed under the Open Database License
+(ODbL): https://www.openstreetmap.org/copyright
+All other routes use procedural curved alignments.
