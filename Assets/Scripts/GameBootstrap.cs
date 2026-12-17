@@ -1370,9 +1370,20 @@ public class GameBootstrap : MonoBehaviour {
         float prot = (i % 2 == 0) ? 0f : 90f;
         SpawnModel(cityT, "df_parking", bp, Vector3.one, prot,
                    Color.white, false);
+        SpawnModel(cityT, "cone", bp + new Vector3(14f, 0f, 9f),
+                   Vector3.one * 1.4f, 0f, Color.white, false);
+        SpawnModel(cityT, "dumpster", bp + new Vector3(-14f, 0f, -9f),
+                   Vector3.one * 1.3f, prot, Color.white, false);
         continue;
       }
-      string model = "df_block_" + "abcdefgh"[Random.Range(0, 8)];
+      // model packs Max asked for: Kenney City Kit Commercial/
+      // Suburban (kb_/ks_/kh_) mixed with pastel df blocks;
+      // cars are 3DAssets.dev realistic CC0, trees/props Kenney
+      // Nature/Roads (cone/dumpster/streetlight/traffic_light)
+      string model = (i % 4 == 1)
+        ? (big ? "ks_" + "abcde"[Random.Range(0, 5)]
+               : "kb_" + "abcdefghijklmn"[Random.Range(0, 14)])
+        : "df_block_" + "abcdefgh"[Random.Range(0, 8)];
       float brot = (Mathf.Abs(bx) % 60f < 30f) ? 0f : 90f;
       if (Random.value < 0.5f) brot += 180f;
       float bs = big ? Random.Range(0.95f, 1.15f) : Random.Range(0.8f, 1.0f);
