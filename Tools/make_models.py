@@ -58,7 +58,11 @@ PALETTE = {
     "cactus": (0.18,0.52,0.30), "pine": (0.14,0.42,0.24),
     "palm": (0.24,0.62,0.32), "barn": (0.66,0.22,0.18),
     "whitewall": (0.94,0.94,0.92), "dirt": (0.55,0.42,0.30),
-    "sky_low": (0.98,0.82,0.62), "sky_mid": (0.62,0.78,0.96),
+    "sky_low": (0.75,0.88,1.00), "sky_mid": (0.35,0.65,0.98),
+    "df_tan": (0.85,0.72,0.55), "df_cream": (0.93,0.88,0.78),
+    "df_brick": (0.78,0.38,0.28), "df_grey": (0.72,0.72,0.74),
+    "df_white": (0.94,0.93,0.90), "df_orange": (0.88,0.55,0.35),
+    "df_win": (0.10,0.16,0.28), "df_roof": (0.45,0.45,0.48),
     "sky_high": (0.34,0.58,0.92), "sky_top": (0.16,0.36,0.78),
 }
 
@@ -1933,22 +1937,22 @@ def make_traffic_light():
 def make_city_grid():
     """240x240 city ground: pad, street grid, sidewalks, crosswalks."""
     m = Model("city_grid")
-    pad = m.part("pad", "concrete"); asp = m.part("streets", "asphalt2")
+    pad = m.part("pad", "median"); asp = m.part("streets", "asphalt2")
     walk = m.part("sidewalks", "sidewalk"); lane = m.part("dashes", "lane")
     yell = m.part("center", "lance"); grass = m.part("lawns", "median")
     pad.box(0, 0.09, 0, 240, 0.18, 240)
     lawn2 = m.part("lawns2", "farm1")
     for bx in (-90, -30, 30, 90):
         for bz in (-90, -30, 30, 90):
-            (grass if (bx+bz) % 120 == 0 else lawn2).box(
+            grass.box(
                 bx, 0.21, bz, 44, 0.10, 44)  # two-tone lawns
     for s in (-60, 0, 60):
         asp.box(s, 0.26, 0, 17, 0.16, 240)
         asp.box(0, 0.27, s, 240, 0.16, 17)
-        walk.box(s-10.2, 0.30, 0, 3.2, 0.22, 240)
-        walk.box(s+10.2, 0.30, 0, 3.2, 0.22, 240)
-        walk.box(0, 0.31, s-10.2, 240, 0.22, 3.2)
-        walk.box(0, 0.31, s+10.2, 240, 0.22, 3.2)
+        walk.box(s-11.0, 0.30, 0, 4.8, 0.22, 240)
+        walk.box(s+11.0, 0.30, 0, 4.8, 0.22, 240)
+        walk.box(0, 0.31, s-11.0, 240, 0.22, 4.8)
+        walk.box(0, 0.31, s+11.0, 240, 0.22, 4.8)
         for o in (-0.42,0.42):  # double-yellow center
             yell.box(s+o, 0.37, 0, 0.30, 0.05, 240)
             yell.box(0, 0.38, s+o, 240, 0.05, 0.30)
@@ -2242,6 +2246,63 @@ def make_sky_dome():
             part.quad(rings[0][j], rings[0][i], rings[1][i], rings[1][j])
     return m
 
+def make_df_block(name, wall, w, d, h, floors):
+    """Drive-Forever-style low wide block: flat pastel walls, big
+    dark window bands, flat parapet roof. Front faces +Z."""
+    m = Model(name)
+    body = m.part("body", wall)
+    body.box(0, h/2, 0, w, h, d)
+    roof = m.part("roof", "df_roof")
+    roof.box(0, h+0.25, 0, w+0.6, 0.5, d+0.6)
+    trim = m.part("trim", "white")
+    trim.box(0, 0.35, 0, w+0.3, 0.7, d+0.3)
+    win = m.part("windows", "df_win")
+    for f in range(floors):
+        y = 2.2 + f*(h-2.5)/max(1,floors)
+        wh = 2.6 if f == 0 else 1.9
+        n = max(3, int(w//4.2))
+        for i in range(n):
+            x = -w/2 + (i+0.5)*w/n
+            win.box(x, y, d/2+0.06, w/n-0.9, wh, 0.12)
+            win.box(x, y, -d/2-0.06, w/n-0.9, wh, 0.12)
+        n2 = max(2, int(d//4.2))
+        for i in range(n2):
+            z = -d/2 + (i+0.5)*d/n2
+            win.box(w/2+0.06, y, z, 0.12, wh, d/n2-0.9)
+            win.box(-w/2-0.06, y, z, 0.12, wh, d/n2-0.9)
+    door = m.part("door", "df_win")
+    door.box(0, 1.6, d/2+0.08, 2.2, 3.2, 0.14)
+    return m
+
+def make_df_parking():
+    m = Model("df_parking")
+    pad = m.part("pad", "asphalt2"); pad.box(0, 0.16, 0, 36, 0.32, 24)
+    lane = m.part("stalls", "lane")
+    for x in range(-15, 17, 5):
+        lane.box(x, 0.35, -7.5, 0.28, 0.06, 8)
+        lane.box(x, 0.35, 7.5, 0.28, 0.06, 8)
+    lane.box(0, 0.35, -11.4, 35, 0.06, 0.3)
+    lane.box(0, 0.35, 11.4, 35, 0.06, 0.3)
+    return m
+
+def make_df_tree():
+    m = Model("df_tree")
+    trunk = m.part("trunk", "trunk")
+    trunk.cylinder(0, 2.2, 0, 0.42, 0.28, 4.4, seg=8)
+    leaf = m.part("canopy", "leaves"); leaf2 = m.part("canopy2", "leaves2")
+    leaf.sphere(0, 6.4, 0, 3.1, seg=9, rings=7, sy=1.15)
+    leaf2.sphere(2.0, 5.2, 0.6, 2.0, seg=8, rings=6)
+    leaf2.sphere(-2.0, 5.6, -0.5, 2.1, seg=8, rings=6)
+    leaf.sphere(0.3, 8.4, -0.4, 1.9, seg=8, rings=6)
+    return m
+
+DF_BLOCKS = [
+    ("df_block_a","df_tan",30,16,9,2), ("df_block_b","df_cream",26,16,12,3),
+    ("df_block_c","df_brick",32,17,8,2), ("df_block_d","df_grey",28,16,13,3),
+    ("df_block_e","df_white",24,15,10,2), ("df_block_f","df_orange",30,16,9,2),
+    ("df_block_g","df_tan",22,15,15,4), ("df_block_h","df_grey",34,18,11,3),
+]
+
 def make_sun_disc():
     m = Model("sun_disc")
     core = m.part("core", "gold"); core.sphere(0, 0, 0, 190, seg=18, rings=12)
@@ -2263,6 +2324,8 @@ def main():
         "shield": make_shield, "street_name_sign": make_street_name_sign,
         "beacon": make_beacon, "taxi_checker": make_taxi_checker,
         "city_grid": make_city_grid, "traffic_light": make_traffic_light,
+        "df_parking": make_df_parking, "df_tree": make_df_tree,
+        **{n: (lambda n=n,w=w_,a=a,b=b,c=c,d=d: make_df_block(n,w,a,b,c,d)) for n,w_,a,b,c,d in DF_BLOCKS},
         "roadsign": make_roadsign,
     }
     if only:
