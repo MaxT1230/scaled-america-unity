@@ -668,7 +668,7 @@ def main():
           "daylight spawn, barrier strip at crossings, sealed gaps")
     # --- next18: stability / spawn / traffic ---
     for token in ("unlitCache", "targetFrameRate = 30",
-                  "next18 STABILITY", "next27 Sites dark start",
+                  "next18 STABILITY", "next27 Sites dark start", "next27 CONTINUITY",
                   "giant black wall", "cull cap"):
         if token not in gb:
             fails.append(f"next18 missing {token}")
@@ -792,7 +792,7 @@ def main():
     for token in ("next27 START OVER GOOGLE SITES VERSION BIGGER",
                   "next27 Sites HUD restored",
                   "next27 Sites destination plate restored",
-                  "next27 Sites dark start",
+                  "next27 Sites dark start", "next27 CONTINUITY",
                   "LOG", "GARAGE", "PHOTO", "RADIO", "MORE+",
                   "DELIVERIES", "visibleBarrierSegs"):
         if token not in gb:

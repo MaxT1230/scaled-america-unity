@@ -8,6 +8,8 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next27 CONTINUITY: road/avenue chunks never culled near route,
+// deck props spawn in bulk so road never disappears to green void.
 // next27 START OVER GOOGLE SITES VERSION BIGGER: Sites UI/HUD/
 // features restored (dark start, left+destination plates, LOG/
 // GARAGE/PHOTO/RADIO/MAP/CAM/SOUND/pause, MORE+, fare card,
@@ -335,7 +337,7 @@ public class GameBootstrap : MonoBehaviour {
       if (cullGroups[i]) cullGroups[i].SetActive(
         (spawnPos - cullCenters[i]).sqrMagnitude < cr0 * cr0);
     }
-    ProcessPendingProps(spawnPos, 140); // next19 load fast, spawn decks first
+    ProcessPendingProps(spawnPos, 500); // next27 CONTINUITY spawn decks bulk
     chase.SnapBehind();
     BuildBeacon(world);
     BuildHud();
@@ -5035,13 +5037,18 @@ public class GameBootstrap : MonoBehaviour {
         if (cityGroups[i].activeSelf != show) cityGroups[i].SetActive(show);
       }
       for (int i = 0; i < cullGroups.Count; i++) {
-        float cr = Mathf.Min(cullRadii[i], 4200f); // next18 cull cap
+        // next27 CONTINUITY: highways/avenues stay visible far
+        bool roadChunk = cullGroups[i] &&
+          (cullGroups[i].name.StartsWith("Highway") ||
+           cullGroups[i].name.StartsWith("Avenue"));
+        float cr = roadChunk ? 9000f
+          : Mathf.Min(cullRadii[i], 4200f); // next18 cull cap
         bool show = (tp - cullCenters[i]).sqrMagnitude < cr * cr;
         if (cullGroups[i] && cullGroups[i].activeSelf != show)
           cullGroups[i].SetActive(show);
       }
       splashCooldown = Mathf.Max(0f, splashCooldown - 0.6f);
-      ProcessPendingProps(tp, 150); // lazy decks first: road never vanishes
+      ProcessPendingProps(tp, 500); // next27 CONTINUITY decks bulk, road never vanishes
       // lazy-build far cities as the player approaches (1 per tick)
       for (int i = pendingCities.Count - 1; i >= 0; i--) {
         int ci = pendingCities[i];
