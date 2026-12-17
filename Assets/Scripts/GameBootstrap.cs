@@ -542,8 +542,11 @@ public class GameBootstrap : MonoBehaviour {
     if (key == "glass") return Mat(new Color(0.07f,0.15f,0.26f), false, 1);
     if (key == "chrome" || key == "hub" || key == "guardrail")
       return Mat(new Color(0.74f,0.76f,0.80f), false, 1);
-    if (key == "asphalt" || key == "asphalt2")
-      return Mat(palette[key], false, 2);                  // wet-look roads
+    if (key == "asphalt" || key == "asphalt2") {
+      var am = Mat(palette[key], false, 2);                // wet-look roads
+      if (am.HasProperty("_Cull")) am.SetFloat("_Cull", 0f); // next24 green highway: asphalt never culled away
+      return am;
+    }
     if (key.StartsWith("sky_") || key == "cloud" || key == "cloudshade")
       return Mat(palette[key], true);                      // unlit sky/clouds
     Color c;
@@ -1159,7 +1162,7 @@ public class GameBootstrap : MonoBehaviour {
     // fit ON the board: callers sized for a much smaller glyph
     // scale; full size floated huge across the junction (next14
     // screenshot I-95 PHILADELPHIA label spanning the screen)
-    tm.characterSize = size * 0.26f; // next23 no floating labels
+    tm.characterSize = size * 0.22f; // next24 floating signs smaller, on board, no floating labels
     tm.anchor = TextAnchor.MiddleCenter;
     tm.alignment = TextAlignment.Center; tm.color = c;
     billboardTexts.Add(g.transform);
@@ -1305,7 +1308,7 @@ public class GameBootstrap : MonoBehaviour {
   // ---- camera obstruction (black-slab screenshot fix) ----
   // True if point p is inside a solid taller than p (expanded by
   // pad) or below ground level. Solids are 2D OBBs + height.
-  bool CameraObstructed(Vector3 p, float pad = 2.4f) {
+  bool CameraObstructed(Vector3 p, float pad = 3.4f) // next24 camera clipped building wall: wider clearance {
     if (p.y < GroundHeightAt(p) + 0.55f) return true;
     int gx = Mathf.FloorToInt(p.x / 400f);
     int gz = Mathf.FloorToInt(p.z / 400f);
@@ -1346,7 +1349,7 @@ public class GameBootstrap : MonoBehaviour {
     foreach (float lift in new[] { 0f, 5f, 11f, 18f }) {
       Vector3 cand = desired + Vector3.up * lift;
       float clearT = 0f;
-      const int steps = 40;
+      const int steps = 72; // next24 camera collision finer sampling
       for (int i = 1; i <= steps; i++) {
         float t = (float)i / steps;
         // ignore the first stretch: the taxi itself / its roof
@@ -2248,7 +2251,7 @@ public class GameBootstrap : MonoBehaviour {
             new Vector3(p0.x,0,p0.z), new Vector3(p1.x,0,p1.z)))) *
           Mathf.Rad2Deg;
         QueueProp(chunk.transform, "highway_1000",
-                  mid + Vector3.up * (i % 2) * 0.008f,
+                  mid + Vector3.up * (0.07f + (i % 2) * 0.008f), // next24 green highway deck lift
                   new Vector3(1.06f, 1f, segLen / 1000f * 1.05f), ang, // next22 clean overlaps
                   false, pitch, ChunkCrossesRoadSeg(p0, p1, line));
                   // next17: 14% overlap + wider deck seals gaps;
@@ -2528,8 +2531,8 @@ public class GameBootstrap : MonoBehaviour {
             Mathf.Rad2Deg;
           // raised deck inside the city grid so avenue asphalt
           // never z-fights / doubles markings with grid streets
-          float lift = DistToCities(mid) < 448f ? 0.09f
-                       : (k % 2) * 0.008f;
+          float lift = DistToCities(mid) < 448f ? 0.24f // next24 green highway: deck clear of city pad
+                       : 0.07f + (k % 2) * 0.008f;
           QueueProp(chunk.transform, "avenue_100",
                     mid + Vector3.up * lift,
                     new Vector3(1.06f, 1f, segLen / 100f * 1.07f), ang,
@@ -2736,8 +2739,8 @@ public class GameBootstrap : MonoBehaviour {
           var chunk = new GameObject("ExitAvenue " + c.n);
           chunk.transform.SetParent(roads);
           chunk.transform.position = mid;
-          float lift = DistToCities(mid) < 448f ? 0.09f
-                       : (k % 2) * 0.008f;
+          float lift = DistToCities(mid) < 448f ? 0.24f // next24 green highway: deck clear of city pad
+                       : 0.07f + (k % 2) * 0.008f;
           QueueProp(chunk.transform, "avenue_100",
                     mid + Vector3.up * lift,
                     new Vector3(1.06f,1f,segLen/100f*1.07f), ang, false, pitch,
@@ -4907,8 +4910,8 @@ public class GameBootstrap : MonoBehaviour {
         boardFwd.y = 0f;
         bool facing = boardFwd.sqrMagnitude < 0.01f ||
           Mathf.Abs(Vector3.Dot(boardFwd.normalized,
-                                d.normalized)) > 0.35f;
-        bool near = d.sqrMagnitude < 28900f && facing &&
+                                d.normalized)) > 0.55f;
+        bool near = d.sqrMagnitude < 14400f && facing && // next24 floating signs: 120u max
           bt.parent && bt.parent.gameObject.activeInHierarchy;
         if (bt.gameObject.activeSelf != near)
           bt.gameObject.SetActive(near);

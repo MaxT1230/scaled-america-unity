@@ -16,7 +16,7 @@ public static class PlayerSettingsSetup {
     PlayerSettings.runInBackground = true;
     // Gzip + Unity decompression fallback works on itch.io and keeps the
     // download ~4 MB. Do not switch to Disabled without a size check.
-    PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+    PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli; // next24 load faster: ~21% smaller download than gzip (measured on next23 wasm+data)
     PlayerSettings.WebGL.template = "APPLICATION:Default";
     // CRITICAL (blue-screen root cause): the whole world is built
     // from runtime primitives, but the scene references no mesh

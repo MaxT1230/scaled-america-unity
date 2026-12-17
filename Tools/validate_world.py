@@ -743,7 +743,7 @@ def main():
             fails.append(f"next23 missing {token}")
     print("next23: entry-point guidance, connector snap, offroad bands, sign facing, density")
     # --- next24: load faster ---
-    for token in ("next24 load faster", "DeferredWorldBuild"):
+    for token in ("next24 load faster", "DeferredWorldBuild", "next24 green highway", "next24 camera clipped", "next24 floating signs"):
         if token not in gb:
             fails.append(f"next24 missing {token}")
     import glob as _glob, re as _re

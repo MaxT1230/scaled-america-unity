@@ -77,7 +77,7 @@ public class ChaseCamera : MonoBehaviour {
       var taxi = taxiCache; // next18: cached, no per-frame GetComponent
       float targetFov = 64f + (taxi ? Mathf.Clamp01(taxi.Mph / 98f) * 10f : 0f);
       cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, Time.deltaTime * 2f);
-      if (cam.nearClipPlane < 0.35f) cam.nearClipPlane = 0.4f;
+      cam.nearClipPlane = 0.15f; // next24 camera clipped building wall
     }
   }
 }
