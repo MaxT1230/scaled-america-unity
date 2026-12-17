@@ -1055,7 +1055,7 @@ public class GameBootstrap : MonoBehaviour {
     {
       long key = ((long)gx << 32) | (uint)gz;
       List<SolidBox> list;
-      if (!solidGrid.TryGetValue(key, out list)) continue;
+      if (solidGrid.TryGetValue(key, out list))
       foreach (var b in list) {
         if (p.y >= b.c.y + b.height) continue;
         Vector3 d = p - b.c; d.y = 0f;
@@ -1142,7 +1142,7 @@ public class GameBootstrap : MonoBehaviour {
         {
           long key = ((long)gx << 32) | (uint)gz;
           List<SolidBox> list;
-          if (!solidGrid.TryGetValue(key, out list)) continue;
+          if (solidGrid.TryGetValue(key, out list))
           foreach (var b in list) {
             // overhead / under-deck solids never block the taxi:
             // only objects whose top is above the taxi ground do
@@ -3291,11 +3291,11 @@ public class GameBootstrap : MonoBehaviour {
     var g = new GameObject("LocalStreet");
     g.transform.SetParent(localMapRoot, false);
     var img = g.AddComponent<Image>(); img.raycastTarget = false;
-    var rt = g.GetComponent<RectTransform>();
-    rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-    rt.pivot = new Vector2(0.5f, 0.5f);
-    localLines.Add(rt); localLineCursor++;
-    return rt;
+    var rt2 = g.GetComponent<RectTransform>();
+    rt2.anchorMin = rt2.anchorMax = new Vector2(0.5f, 0.5f);
+    rt2.pivot = new Vector2(0.5f, 0.5f);
+    localLines.Add(rt2); localLineCursor++;
+    return rt2;
   }
   void DrawLocalSeg(Vector3 p, float cos, float sin, Vector3 a,
                     Vector3 b, float w, Color col) {
