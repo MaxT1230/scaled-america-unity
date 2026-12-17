@@ -585,17 +585,36 @@ public class GameBootstrap : MonoBehaviour {
   void RegisterCull(GameObject go, Vector3 center, float radius) {
     cullGroups.Add(go); cullCenters.Add(center); cullRadii.Add(radius);
   }
-  float DistToRoads(Vector3 p) {
-    float best = 1e9f;
-    foreach (var line in roadLines)
-      for (int i = 0; i + 1 < line.Count; i++) {
-        Vector3 a = line[i], ab = line[i+1] - a;
-        float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude);
-        float d = Vector3.Distance(p, a + ab * t);
-        if (d < best) best = d;
-      }
-    return best;
+  // LOAD HANG FIX (next13, 2026-12-17): distance queries over
+  // thousands of road/connector segments ran millions of times
+  // during Start (scatter, avenues, terrain) and froze the Unity
+  // loading bar. Per-line bounds reject far lines in O(1).
+  readonly Dictionary<List<Vector3>, Vector4> lineBounds =
+    new Dictionary<List<Vector3>, Vector4>();
+  Vector4 LineBounds(List<Vector3> line) {
+    Vector4 b;
+    if (lineBounds.TryGetValue(line, out b) &&
+        (int)b.w == line.Count) return b;
+    float minX = 1e9f, minZ = 1e9f, maxX = -1e9f, maxZ = -1e9f;
+    foreach (var q in line) {
+      minX = Mathf.Min(minX, q.x); maxX = Mathf.Max(maxX, q.x);
+      minZ = Mathf.Min(minZ, q.z); maxZ = Mathf.Max(maxZ, q.z);
+    }
+    b = new Vector4(minX, minZ, maxX, line.Count);
+    // pack maxZ into a second cache via bounds2
+    lineBounds[line] = b; lineBounds2[line] = maxZ;
+    return b;
   }
+  readonly Dictionary<List<Vector3>, float> lineBounds2 =
+    new Dictionary<List<Vector3>, float>();
+  bool LineFar(List<Vector3> line, Vector3 p, float best) {
+    Vector4 b = LineBounds(line);
+    float maxZ = lineBounds2[line];
+    float dx = Mathf.Max(Mathf.Max(b.x - p.x, p.x - b.z), 0f);
+    float dz = Mathf.Max(Mathf.Max(b.y - p.z, p.z - maxZ), 0f);
+    return dx * dx + dz * dz > best * best;
+  }
+  float DistToRoads(Vector3 p) { return DistToLines(roadLines, p); }
   float DistToCities(Vector3 p) {
     float best = 1e9f;
     foreach (var c in cityPos.Values) best = Mathf.Min(best, Vector3.Distance(p, c));
@@ -603,13 +622,15 @@ public class GameBootstrap : MonoBehaviour {
   }
   float DistToLines(List<List<Vector3>> lines, Vector3 p) {
     float best = 1e9f;
-    foreach (var line in lines)
+    foreach (var line in lines) {
+      if (LineFar(line, p, best)) continue;
       for (int i = 0; i + 1 < line.Count; i++) {
         Vector3 a = line[i], ab = line[i+1] - a; ab.y = 0f;
         float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude);
         float d = Vector3.Distance(p, a + ab * t);
         if (d < best) best = d;
       }
+    }
     return best;
   }
   float DistToConnectors(Vector3 p) { return DistToLines(connectorLines, p); }
@@ -716,7 +737,8 @@ public class GameBootstrap : MonoBehaviour {
   float NearestLineY(List<List<Vector3>> lines, Vector3 p,
                      out float dist) {
     dist = 1e9f; float bestY = 0f;
-    foreach (var line in lines)
+    foreach (var line in lines) {
+      if (LineFar(line, p, dist)) continue;
       for (int i = 0; i + 1 < line.Count; i++) {
         Vector3 a = line[i], ab = line[i+1] - a; ab.y = 0f;
         float seg2 = ab.sqrMagnitude;
@@ -729,6 +751,7 @@ public class GameBootstrap : MonoBehaviour {
           bestY = Mathf.Lerp(line[i].y, line[i+1].y, t);
         }
       }
+    }
     return bestY;
   }
   bool OnBridgeDeck(Vector3 p) {
@@ -950,6 +973,7 @@ public class GameBootstrap : MonoBehaviour {
       }
     }
     var seen = new HashSet<long>();
+    var crossKeys = new HashSet<long>();
     foreach (var cell in grid.Values) {
       for (int a = 0; a < cell.Count; a++)
       for (int b = a + 1; b < cell.Count; b++) {
@@ -969,10 +993,9 @@ public class GameBootstrap : MonoBehaviour {
           continue;
         Vector3 pt = new Vector3(g.x + rx * Mathf.Clamp01(t), 0f,
                                  g.y + rz * Mathf.Clamp01(t));
-        bool dup = false;
-        foreach (var e in mergeCrossings)
-          if ((e - pt).sqrMagnitude < 900f) { dup = true; break; }
-        if (!dup) mergeCrossings.Add(pt);
+        long ck = ((long)Mathf.RoundToInt(pt.x / 30f) << 32) |
+                  (uint)Mathf.RoundToInt(pt.z / 30f);
+        if (crossKeys.Add(ck)) mergeCrossings.Add(pt);
       }
     }
   }
@@ -1912,7 +1935,7 @@ public class GameBootstrap : MonoBehaviour {
         // interstate shields: first drawn chunks outside each city
         // (so drivers leaving town SEE them) + every other chunk
         if (!InsideDowntown(mid, 60f) &&
-            (drawn <= 2 || i >= chunks - 2 || i % 2 == 0)) {
+            (drawn <= 2 || i >= chunks - 2 || i % 4 == 0)) {
           foreach (int sgn in new[] { 1, -1 }) {
             Vector3 sp = mid + side * sgn * 22f; sp.y = mid.y;
             var shield = SpawnModel(chunk.transform, "shield", sp,
@@ -1966,7 +1989,7 @@ public class GameBootstrap : MonoBehaviour {
                      Vector3.one * 1.5f, ang + 180f, Color.white);
           AddSolid(rp + side * 20f, 12f, 10.2f, ang, 17f);
         }
-        if (i % 2 == 0) {  // roadside trees/pines, both sides
+        if (i % 3 == 0) {  // roadside trees/pines, both sides
           foreach (int sgn in new[] { 1, -1 }) {
             if (Random.value < 0.25f) continue;
             Vector3 tp2 = mid + side * sgn * Random.Range(30f, 52f) +
@@ -3221,7 +3244,9 @@ public class GameBootstrap : MonoBehaviour {
     float dx = p.x - cp.x, dz = p.z - cp.z;
     float bestRoad = 1e9f; string roadName = null;
     for (int i = 0; i < roadLines.Count; i++) {
-      float d = DistToLines(new List<List<Vector3>>{roadLines[i]}, p);
+      if (LineFar(roadLines[i], p, bestRoad)) continue;
+      float d = DistToLines(
+        new List<List<Vector3>>{roadLines[i]}, p);
       if (d < bestRoad) { bestRoad = d; roadName = roadNames[i]; }
     }
     if (bestRoad < 19f && roadName != null) {

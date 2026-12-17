@@ -546,6 +546,19 @@ def main():
         fails.append("real recorded audio files missing")
     if audio_bytes > 4_000_000:
         fails.append(f"audio too big for phone: {audio_bytes}")
+    # next13 load hang: audio must NOT preload/decompress on load
+    import glob as _g
+    bad_audio = []
+    for mf in _g.glob(os.path.join(audio_dir, "*.mp3.meta")):
+        mt = open(mf).read()
+        if "loadType: 1" not in mt or "preloadAudioData: 0" not in mt:
+            bad_audio.append(os.path.basename(mf))
+    print(f"audio load settings bad={bad_audio} "
+          f"(CompressedInMemory + no preload required)")
+    if bad_audio:
+        fails.append(f"audio preload hang risk: {bad_audio}")
+    if "LOAD HANG FIX" not in gb:
+        fails.append("line-bounds load fix missing")
     # --- next14: no invisible walls / connect-all / minimap ---
     for token in ("BuildCrossings", "NearCrossing(pos, 30f)",
                   "barrierExempt", "TRUE circle",
