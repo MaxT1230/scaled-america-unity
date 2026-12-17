@@ -22,7 +22,7 @@ using UnityEngine.EventSystems;
 // real sounds, no invisible walls/gaps, real water/elevation.
 // Standing decisions: MORE+ panel kept, no MAX+, no cockpit view,
 // no crash cam, no police. Big phone touch controls.
-public class GameBootstrap : MonoBehaviour {
+public partial class GameBootstrap : MonoBehaviour { // next29 Sites import partial
   readonly Dictionary<string, Vector3> cityPos = new Dictionary<string, Vector3>();
   readonly List<GameObject> cityGroups = new List<GameObject>();
   readonly List<Vector3> cityGroupPos = new List<Vector3>();
@@ -327,6 +327,8 @@ public class GameBootstrap : MonoBehaviour {
     chase.resolveFn = ResolveCameraPos;
     chase.groundFn = GroundHeightAt;
     chase.SnapBehind();
+    InitSitesSystems(); // next29 import entire Sites version
+    if (vehicleIdx != 0 || paintIdx != 0) ApplyVehicleBody();
 
     SafeBuild("BuildTraffic", () => BuildTraffic(world));
     // initial distance cull before first frame: 12 real downtowns
@@ -1083,6 +1085,7 @@ public class GameBootstrap : MonoBehaviour {
     // Hudson/East River drivable blue void around NYC. Only
     // actual decks below (bridge/connector/interstate/grid
     // street bands) cross water.
+    if (OnPortalIsland(p)) return false; // next29 island pads
     if (!PointInWaterWorld(p)) return false;
     if (OnBridgeDeck(p)) return false;
     if (DistToConnectors(p) < 17f) return false; // next26 big avenue
@@ -1107,6 +1110,7 @@ public class GameBootstrap : MonoBehaviour {
     return true;
   }
   float GroundHeightAt(Vector3 p) {
+    if (OnPortalIsland(p)) return 0.34f; // next29 island grid deck
     // NEVER below the road surface (Max: "don't go through the
     // roads"): deck heights come from the same polylines the road
     // models are placed on; bridge decks interpolate endpoint Y.
@@ -4459,17 +4463,27 @@ public class GameBootstrap : MonoBehaviour {
     cityBigText = cityBig;
     cityBig.gameObject.SetActive(false); // next27 Sites city in plate
     // --- MORE+ panel (Sites .panel-card) ---
-    morePanel = Plate(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
-                      new Vector2(-12, -566), new Vector2(316, 316)); // next27 below MORE+
-    MakeText(morePanel.transform, "ROAD TRIP MORE+", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-             new Vector2(0, -10), new Vector2(300, 34), TextAnchor.MiddleCenter, 25, Color.white);
-    string[] mb = { "📷 CAMERA (C)", "🌗 DAY / NIGHT", "⟲ RESET TAXI", "🔊 SOUND: ON", "✕ CLOSE" };
+    // next29: MORE+ = entire Sites systems menu, centered panel
+    morePanel = Plate(hudRoot.transform, new Vector2(0.5f, 0.5f),
+                      new Vector2(0.5f, 0.5f), Vector2.zero,
+                      new Vector2(620, 660));
+    MakeText(morePanel.transform, "★ ROAD TRIP MORE+", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+             new Vector2(0, -10), new Vector2(560, 34), TextAnchor.MiddleCenter, 27, GoldText);
+    string[] mb = { "🚶 WALK", "📦 CARGO", "🗽 TOUR", "🛣 ROUTE 66",
+      "✈ PORTALS", "🌦 RADAR", "🌸 SEASON", "🚗 VEHICLE",
+      "🎨 PAINT", "✨ UNDERGLOW", "🏢 EMPIRE", "📅 DAILY",
+      "🛣 EZPASS", "📷 CAMERA", "🌗 DAY/NIGHT", "⟲ RESET",
+      "💾 SAVE CODE", "🎓 TUTORIAL", "🔊 SOUND", "✕ CLOSE" };
     for (int i = 0; i < mb.Length; i++) {
       int idx = i;
-      var b = MakeClickButton(morePanel.transform, mb[i], new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                    new Vector2(0, -54 - i * 52), new Vector2(284, 46), 20,
-                    new Color(1f, 1f, 1f, 0.08f), () => MoreButton(idx));
-      if (i == 3) soundBtnText = b.GetComponentInChildren<Text>();
+      var b = MakeClickButton(morePanel.transform, mb[i],
+                    new Vector2(0.5f, 1), new Vector2(0.5f, 1),
+                    new Vector2(i % 2 == 0 ? -152 : 152,
+                                -56 - (i / 2) * 58),
+                    new Vector2(292, 50), 20,
+                    new Color(1f, 1f, 1f, 0.08f),
+                    () => MoreButton(idx));
+      if (i == 18) soundBtnText = b.GetComponentInChildren<Text>();
     }
     morePanel.SetActive(false);
 
@@ -4725,11 +4739,31 @@ public class GameBootstrap : MonoBehaviour {
   }
 
   void MoreButton(int idx) {
-    if (idx == 0) chase.ToggleMode();
-    else if (idx == 1) ToggleDayNight();
-    else if (idx == 2) ResetTaxi();
-    else if (idx == 3) ToggleMute();
-    else if (idx == 4) morePanel.SetActive(false);
+    // next29 Sites systems menu
+    if (idx == 0) ToggleWalk();
+    else if (idx == 1) StartCargo();
+    else if (idx == 2) NextTourStop();
+    else if (idx == 3) NextR66();
+    else if (idx == 4) NextPortal();
+    else if (idx == 5) WeatherRadar();
+    else if (idx == 6) CycleSeason();
+    else if (idx == 7) CycleVehicle();
+    else if (idx == 8) CyclePaint();
+    else if (idx == 9) ToggleUnderglow();
+    else if (idx == 10) EmpireUpgrade();
+    else if (idx == 11) DailyChallenge();
+    else if (idx == 12) {
+      ezPass = !ezPass; SaveSites();
+      ShowToast(ezPass ? "🛣 EZPASS ON" : "🛣 EZPASS OFF");
+    }
+    else if (idx == 13) chase.ToggleMode();
+    else if (idx == 14) ToggleDayNight();
+    else if (idx == 15) ResetTaxi();
+    else if (idx == 16) SaveCode();
+    else if (idx == 17) Tutorial();
+    else if (idx == 18) ToggleMute();
+    else if (idx == 19) morePanel.SetActive(false);
+    if (idx != 19 && idx != 0) morePanel.SetActive(false);
   }
 
   void CycleRadio() {
@@ -4744,7 +4778,9 @@ public class GameBootstrap : MonoBehaviour {
       photoFlash.SetActive(true);
       photoFlash.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.9f);
     }
-    ShowToast("📸 POSTCARD SNAPPED!");
+    SitesPhoto(); // next29 postcard album + photo rally
+    ShowToast("📸 POSTCARD SNAPPED!",
+              postcards.Count + " in your album");
   }
 
   string CareerRank() {
@@ -4759,7 +4795,7 @@ public class GameBootstrap : MonoBehaviour {
     if (!logStats) return;
     logStats.text =
       "Cash  $" + cash + "\nTrips done  " + trips +
-      "\n\nCAREER — " + CareerRank() +
+      "\n\nCAREER — " + CareerRank() + SitesLogExtra() +
       "\n\nFuel  " + Mathf.RoundToInt(fuel) + "%" +
       "\nDamage  " + Mathf.RoundToInt(damage) + "%" +
       "\nClock  " + ClockText() +
@@ -4784,7 +4820,7 @@ public class GameBootstrap : MonoBehaviour {
     taxi.turboMph = 98f + turboLvl * 7f;
     taxi.cruiseMph = 72f + engineLvl * 3f;
     if (garageText) garageText.text =
-      "Engine Lv" + engineLvl + "  •  Tires Lv" + gripLvl +
+      VehNames[vehicleIdx] + "  •  Engine Lv" + engineLvl + "  •  Tires Lv" + gripLvl +
       "  •  Turbo Lv" + turboLvl + "\nCash $" + cash;
   }
   void BuyUpgrade(int kind) {
@@ -4949,7 +4985,7 @@ public class GameBootstrap : MonoBehaviour {
     }
     if (fareTo == fareFrom) fareTo = (fareFrom + 1) % CityData.Cities.Length;
     fareMiles = CityData.MilesBetween(cityGroupPos[fareFrom], cityGroupPos[fareTo]);
-    farePay = Mathf.RoundToInt((25f + fareMiles * 2.2f) * (gameMode == 3 ? 1.5f : 1f)); // deliveries pay more
+    farePay = Mathf.RoundToInt((25f + fareMiles * 2.2f) * (gameMode == 3 ? 1.5f : 1f) * (RushHour() ? 1.5f : 1f)); // next29 rush surge x1.5, deliveries x1.5
     // par time at a 55 MPH average, in real seconds (55 game-miles
     // per game-hour = 55 miles per real minute)
     farePar = fareMiles / 55f * 60f + 20f;
@@ -5265,6 +5301,7 @@ public class GameBootstrap : MonoBehaviour {
     }
 
     if (!started) return;
+    SitesTick(Time.deltaTime); // next29 Sites systems
     taxi.offroad = !IsOnRoadOrPad(taxi.transform.position);
     // Sites parity systems: fuel drains with miles, turbo meter,
     // damage from bumps; stopping in a city refuels + repairs free.
@@ -5338,7 +5375,7 @@ public class GameBootstrap : MonoBehaviour {
         fareTimer = 0f;
         PlaySfx(doorClip, 0.8f, 1f); // door close thump
         ShowToast("Passenger in! → " + CityData.Cities[fareTo].n + ", " + CityData.Cities[fareTo].s,
-        "Beat the clock for a speed tip!");
+        PassengerLines[Random.Range(0, PassengerLines.Length)]); // next29 personalities
         UpdateBeacon();
       } else {
         int tip = fareTimer < farePar
@@ -5350,6 +5387,16 @@ public class GameBootstrap : MonoBehaviour {
         PlayerPrefs.Save();
         PlaySfx(softClip, 0.9f, 1.25f);
         ShowToast("Delivered! +$" + farePay, tip > 0 ? "+ $" + tip + " speed tip 🎉" : "");
+        if (gameMode == 2 && coastStartT > 0f) {
+          float elapsed = Time.time - coastStartT;
+          if (ghostBest <= 0f || elapsed < ghostBest) {
+            ghostBest = elapsed; SaveSites();
+            ShowToast("👻 NEW GHOST BEST!",
+              Mathf.FloorToInt(elapsed / 60f) + "m " +
+              Mathf.FloorToInt(elapsed % 60f) + "s NYC→LA");
+          }
+          coastStartT = -1f;
+        }
         NewFare();
         UpdateBeacon();
       }

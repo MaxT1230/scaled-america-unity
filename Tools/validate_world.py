@@ -844,6 +844,23 @@ def main():
         fails.append("next28 terrain normals missing in model")
     print("next28: corridor asphalt, lead-ins, guidance 120u, "
           "alive traffic/peds/parked/density, terrain biomes+normals")
+    # --- next29: import entire Sites version ---
+    _si = open(os.path.join(ROOT, "Assets/Scripts/SitesImport.cs")).read()
+    for token in ("IMPORT ENTIRE GOOGLE SITES VERSION", "ToggleWalk",
+                  "NextPortal", "CycleVehicle", "CyclePaint",
+                  "WeatherRadar", "CycleSeason", "StartCargo",
+                  "NextTourStop", "NextR66", "DailyChallenge",
+                  "EmpireUpgrade", "PassengerLines", "statesGot",
+                  "postcards", "RushHour", "OnPortalIsland"):
+        if token not in _si:
+            fails.append(f"next29 SitesImport missing {token}")
+    for token in ("partial class GameBootstrap", "InitSitesSystems",
+                  "SitesTick", "MORE+ = entire Sites systems"):
+        if token not in gb:
+            fails.append(f"next29 hook missing {token}")
+    print("next29: Sites systems import (walk/portals/vehicles/"
+          "style/seasons/weather/cargo/tour/R66/daily/empire/"
+          "states/postcards/passport/tolls/rush/ghost)")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
