@@ -407,7 +407,7 @@ public class GameBootstrap : MonoBehaviour {
       {"asphalt", new Color(0.10f,0.10f,0.12f)}, {"asphalt2", new Color(0.16f,0.16f,0.18f)},
       {"median", new Color(0.19f,0.40f,0.20f)}, {"guardrail", new Color(0.70f,0.72f,0.76f)},
       {"lane", new Color(0.97f,0.97f,0.95f)}, {"lance", new Color(0.99f,0.81f,0.18f)},
-      {"water", new Color(0.05f,0.42f,0.85f)} // next21 real better water bright blue glossy, {"forest", new Color(0.14f,0.35f,0.18f)}, {"forest2", new Color(0.20f,0.43f,0.21f)},
+      {"water", new Color(0.05f,0.42f,0.85f)}, {"forest", new Color(0.14f,0.35f,0.18f)}, {"forest2", new Color(0.20f,0.43f,0.21f)},
       {"plains", new Color(0.48f,0.54f,0.28f)}, {"desert", new Color(0.76f,0.59f,0.37f)},
       {"farm1", new Color(0.32f,0.50f,0.24f)}, {"farm2", new Color(0.63f,0.58f,0.31f)},
       {"canada", new Color(0.52f,0.66f,0.50f)}, {"mexico", new Color(0.80f,0.66f,0.40f)},
