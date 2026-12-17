@@ -1441,7 +1441,6 @@ public class GameBootstrap : MonoBehaviour {
           var stop = SpawnModel(cityT, "stop_sign", tp,
                      Vector3.one * 2.1f, 180f, Color.white, false);
           if (stop) {
-                         Color.white, 0.20f);
             AddSolidCircle(tp, 0.55f);
           }
         }
