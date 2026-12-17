@@ -104,6 +104,17 @@ public class TaxiController : MonoBehaviour {
     float cap = CityData.MphToUps(capMph);
     Vector3 fwd = transform.forward; fwd.y = 0f; fwd.Normalize();
     speed = Vector3.Dot(vel, fwd);
+    // real grade physics: sample deck height ahead/behind; climbs
+    // bleed speed + need more throttle, descents roll the car.
+    float grade = 0f;
+    if (groundFn != null) {
+      Vector3 pp = transform.position;
+      grade = Mathf.Clamp((groundFn(pp + fwd * 16f) -
+                           groundFn(pp - fwd * 16f)) / 32f,
+                          -0.12f, 0.12f);
+      if (canDrive && !handbrake)
+        vel -= fwd * grade * CityData.MphToUps(26f) * dt;
+    }
 
     if (handbrake) {
       // handbrake: shed forward speed, keep sliding (drift)
@@ -118,7 +129,8 @@ public class TaxiController : MonoBehaviour {
       float gear = 1f - 0.10f * Mathf.Abs(Mathf.Sin(
         Mathf.Max(0f, CityData.UpsToMph(speed)) / 17f * Mathf.PI));
       float accelMph = (6.5f + 14.5f * headroom) * gear * Mathf.Abs(gas) *
-                       (turbo ? 1.32f : 1f);
+                       (turbo ? 1.32f : 1f) *
+                       Mathf.Clamp(1f - grade * 2.4f, 0.5f, 1.3f);
       if (speed < cap) vel += fwd * CityData.MphToUps(accelMph) * dt;
     } else if (gas < 0f) {
       // brake hard while rolling forward, then reverse slowly (max 14 MPH)
@@ -203,14 +215,15 @@ public class TaxiController : MonoBehaviour {
                        Mathf.Sign(speed == 0f ? 1f : speed);
     float accel = (speed - prevSpeed) / Mathf.Max(dt, 0.001f);
     prevSpeed = speed;
-    float targetPitch = Mathf.Clamp(-accel * 0.055f, -2.6f, 2.6f);
+    float targetPitch = Mathf.Clamp(-accel * 0.055f, -2.6f, 2.6f) - grade * 31f;
     roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-6f * dt));
     pitch = Mathf.Lerp(pitch, targetPitch, 1f - Mathf.Exp(-5f * dt));
     if (bodyRoot)
       bodyRoot.localRotation = Quaternion.Euler(pitch, 0f, roll);
     // sound state: RPM from speed+load, screech from drift slip
     rpm01 = Mathf.Clamp01(0.16f + Mathf.Abs(mphNow) / 105f +
-            (gas > 0f ? 0.20f : 0f) + (turbo ? 0.10f : 0f));
+            (gas > 0f ? 0.20f : 0f) + (turbo ? 0.10f : 0f) +
+            Mathf.Max(0f, grade) * 1.6f); // engine works harder uphill
     Vector3 latVel = vel - fwd * Vector3.Dot(vel, fwd);
     drift01 = Mathf.Clamp01((latVel.magnitude - 2.2f) / 9f) *
               Mathf.Clamp01(Mathf.Abs(mphNow) / 22f);

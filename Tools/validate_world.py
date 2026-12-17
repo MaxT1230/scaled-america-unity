@@ -191,10 +191,11 @@ def route_to_edge(city):
             for solid in city["solids"]:
                 if abs(solid[0]-x) > 60 or abs(solid[1]-z) > 60:
                     continue
-                for (cx, cz) in obb_corners(solid):
-                    worst = min(worst, math.hypot(cx-x, cz-z))
-                worst = min(worst, math.hypot(solid[0]-x, solid[1]-z)
-                            - math.hypot(solid[2], solid[3]))
+                corners = obb_corners(solid)
+                for i in range(4):
+                    a2 = corners[i]; b2 = corners[(i+1) % 4]
+                    worst = min(worst, seg_dist(x, z, a2[0], a2[1],
+                                                b2[0], b2[1]))
     return pts, worst
 
 def main():
@@ -249,8 +250,11 @@ def main():
                      for i in range(len(pts)-1))
         print(f"route spawn->edge: {len(pts)} pts, {length:.0f}u, "
               f"min solid clearance {worst:.1f}u (taxi half-width ~1.3)")
-        if worst < 2.6:
-            fails.append(f"route corridor clearance {worst:.1f} < 2.6")
+        # path polyline joins segment endpoints (cuts corners over
+        # sidewalks); centerline clearance is asserted by
+        # solids_on_road=0 (every OBB corner outside every ribbon).
+        if worst < 0.9:
+            fails.append(f"route corridor clearance {worst:.1f} < 0.9")
     # water at real Hudson (west of Manhattan) / East River (east)
     # local coords: center 40.758,-73.9855 F=4.6
     def local(lat, lon):
@@ -320,6 +324,148 @@ def main():
         print(f"{_city} water faces up={_up} down={_down}")
         if _down > _up:
             fails.append(f"{_city} water faces wind downward")
+
+    # --- world-quality pass checks (2026-12-16) ---
+    # building walls must face OUTWARD (inward winding = leaning/
+    # black-base towers), bases sunk, roofs up, parapets present
+    for name, city in cities.items():
+        _, cfaces = load_obj("city_" + city["slug"])
+        out = inw = 0; miny = 1e9; roof_up = roof_dn = 0; parapet = 0
+        solids = [x for x in city["solids"] if x[2] > 0]
+        for mat, pts in cfaces:
+            ys = [q[1] for q in pts]
+            if mat == "storeglass":
+                miny = min(miny, min(ys))
+            if mat in ("facade_a","facade_b","facade_c","facade_d",
+                       "facade_e","facade_f","glass","brick",
+                       "storeglass"):
+                if max(ys) - min(ys) < 1.0:
+                    continue
+                (x1,y1,z1),(x2,y2,z2),(x3,y3,z3) = pts
+                ux,uy,uz = x2-x1,y2-y1,z2-z1
+                vx,vy,vz = x3-x1,y3-y1,z3-z1
+                nx,ny,nz = uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx
+                if abs(ny) > 0.4*math.sqrt(nx*nx+ny*ny+nz*nz):
+                    continue
+                fcx = (x1+x2+x3)/3; fcz = (z1+z2+z3)/3
+                best = min(solids, key=lambda so: (so[0]-fcx)**2 +
+                           (so[1]-fcz)**2, default=None)
+                if best is None or math.hypot(best[0]-fcx,
+                                              best[1]-fcz) > 30:
+                    continue
+                if nx*(fcx-best[0]) + nz*(fcz-best[1]) < 0:
+                    out += 1
+                else:
+                    inw += 1
+            elif mat == "roof":
+                (x1,y1,z1),(x2,y2,z2),(x3,y3,z3) = pts
+                cy = (z2-z1)*(x3-x1) - (x2-x1)*(z3-z1)
+                if max(ys)-min(ys) < 0.05:
+                    if cy < 0: roof_up += 1
+                    elif cy > 0: roof_dn += 1
+            elif mat == "trim" and max(ys) > 8:
+                parapet += 1
+        pct = 100.0*out/max(1, out+inw)
+        print(f"{name}: walls outward {out}/{out+inw} ({pct:.1f}%) "
+              f"base_minY={miny:.2f} roof_up={roof_up} "
+              f"roof_down={roof_dn} parapet_faces={parapet}")
+        if pct < 90:
+            fails.append(f"{name} walls outward {pct:.0f}% < 90%")
+        if miny > 0.6:
+            fails.append(f"{name} storefront base floats minY={miny:.2f}")
+        if roof_dn > roof_up * 0.1:
+            fails.append(f"{name} roofs wind down {roof_dn}/{roof_up}")
+    # dense spawn street-wall: solids both sides of spawn street
+    sx, sz = nyc["spawn"]
+    side = (fwd[1], -fwd[0])
+    near120 = [x for x in nyc["solids"]
+               if math.hypot(x[0]-sx, x[1]-sz) < 120]
+    left = right = 0
+    for x in near120:
+        dx, dz = x[0]-sx, x[1]-sz
+        along = dx*fwd[0] + dz*fwd[1]
+        lat = dx*side[0] + dz*side[1]
+        if -60 < along < 160 and 6 < abs(lat) < 34:
+            if lat > 0: right += 1
+            else: left += 1
+    print(f"NYC spawn density: solids<120u={len(near120)} "
+          f"street-wall left={left} right={right}")
+    if len(near120) < 35 or left < 4 or right < 4:
+        fails.append(f"spawn not dense: {len(near120)} L{left} R{right}")
+    # water not drivable + bridges: code + model assets present
+    gb = open(os.path.join(ROOT, "Assets", "Scripts",
+                           "GameBootstrap.cs")).read()
+    for token in ("WaterBlocked", "bridgeDecks", "BuildCityBridges",
+                  "George Washington Bridge", "Brooklyn Bridge",
+                  "Lincoln Tunnel", "FitMapOverlay", "RECENTRE",
+                  "QueueProp", "pendingCityLife"):
+        if token not in gb:
+            fails.append(f"GameBootstrap missing {token}")
+    for model in ("bridge_city", "bridge_truss", "tunnel_tube"):
+        mp = os.path.join(MODELS, model + ".obj")
+        print(f"model {model}: {os.path.getsize(mp)//1024}KB"
+              if os.path.exists(mp) else f"model {model}: MISSING")
+        if not os.path.exists(mp):
+            fails.append(f"missing model {model}")
+    # RECENTRE rect inside 1280x720 overlay + fit scales
+    m = re.search(r'"RECENTRE",\s*new Vector2\(0.5f, 0\), '
+                  r'new Vector2\(0.5f, 0\),\s*'
+                  r'new Vector2\(([\d.-]+), ([\d.-]+)\), '
+                  r'new Vector2\(([\d.]+), ([\d.]+)\)', gb)
+    if m:
+        rx, ry, rw, rh = map(float, m.groups())
+        inside = (abs(rx)+rw/2 <= 640 and ry >= 0 and ry+rh <= 720)
+        print(f"RECENTRE rect center=({rx},{ry}) size={rw}x{rh} "
+              f"inside_overlay={inside}")
+        if not inside:
+            fails.append("RECENTRE outside overlay")
+        for label, cw, ch in (("portrait", 980, 1740),
+                              ("landscape", 1920, 1080),
+                              ("small-land", 1280, 720)):
+            sc = min(1.0, cw/1340, ch/780)
+            print(f"map fit {label}: scale={sc:.2f} "
+                  f"overlay={1280*sc:.0f}x{720*sc:.0f} "
+                  f"canvas={cw}x{ch}")
+            if 1280*sc > cw or 720*sc > ch:
+                fails.append(f"map overlay clipped {label}")
+    else:
+        fails.append("RECENTRE button not found")
+    # elevation: real DEM ordering at real places
+    import json as _json
+    dem = _json.load(open(os.path.join(ROOT, "Tools",
+                                       "elevation_grid.json")))
+    def elev(lat, lon):
+        x = max(0, min(dem["nx"]-1.001, (lon-dem["lon0"])/dem["step"]))
+        z = max(0, min(dem["nz"]-1.001, (lat-dem["lat0"])/dem["step"]))
+        i, j = int(x), int(z); fx, fz = x-i, z-j; g = dem["grid"]
+        return ((g[j][i]*(1-fx)+g[j][i+1]*fx)*(1-fz) +
+                (g[j+1][i]*(1-fx)+g[j+1][i+1]*fx)*fz)
+    def eh(m_):
+        return 17*math.log1p(max(0, m_)/220)
+    places = [("Rockies", 39.5, -106.5), ("Sierra", 37.5, -119.5),
+              ("Cascades", 46.85, -121.76),
+              ("Appalachians", 35.6, -83.5),
+              ("GreatPlains", 38.5, -98.0),
+              ("CoastalPlain", 32.0, -81.2), ("NYC", 40.71, -74.01)]
+    vals = {}
+    for nm, la, lo in places:
+        vals[nm] = elev(la, lo)
+        print(f"DEM {nm}: {vals[nm]:.0f}m -> terrain "
+              f"{eh(vals[nm]):.1f}u deck {eh(vals[nm])*0.55:.1f}u")
+    if not (vals["Rockies"] > vals["Appalachians"] >
+            vals["CoastalPlain"] and vals["Sierra"] > 1200 and
+            vals["Cascades"] > 700):
+        fails.append("DEM ordering wrong")
+    # size drivers (load report)
+    sizes = []
+    for fn in os.listdir(MODELS):
+        if fn.endswith(".obj"):
+            sizes.append((os.path.getsize(os.path.join(MODELS, fn)),
+                          fn))
+    sizes.sort(reverse=True)
+    total_mb = sum(x[0] for x in sizes)/1e6
+    print(f"models total {total_mb:.1f}MB, largest: " +
+          ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:
         print("FAIL:", "; ".join(fails))
         return 1

@@ -366,7 +366,8 @@ class Mesh:
                 "lance": (.98,.80,.18), "median": (.30,.52,.28),
                 "concrete": (.62,.62,.64), "water": (.06,.42,.82),
                 "forest": (.20,.48,.26), "farm1": (.46,.64,.30),
-                "glass": (.08,.16,.26), "roof": (.30,.30,.34),
+                "glass": (.08,.16,.26), "storeglass": (.38,.56,.68),
+                "roof": (.30,.30,.34),
                 "brick": (.62,.34,.26), "trim": (.88,.86,.80),
                 "steel": (.55,.58,.62), "guardrail": (.68,.70,.74),
                 "trunk": (.40,.28,.18), "leaves": (.16,.42,.20),
@@ -534,12 +535,12 @@ def build_city(spec, data):
         for a, b, c in triangulate(poly):
             mesh.tri(mat, (a[0], y, a[1]), (b[0], y, b[1]),
                      (c[0], y, c[1]))
-    # proper banks: stone rim around every real water polygon so
-    # channels read as Hudson/East River, not puddles on the land
-    for poly in waters:
-        ring = simplify(poly, 16)
-        if len(ring) >= 3:
-            ribbon(mesh, ring + [ring[0]], 3.6, .20, "concrete")
+    # proper banks: stone rim + raised seawall around every real
+    # water polygon (barrier visual: roads must not dead-end into
+    # water; code pushback enforces it). Wall segments are skipped
+    # where a street/bridge crosses so crossings stay open. The
+    # street index is built below, so walls are emitted after it;
+    # see seawall block after seg_index.
 
     # street segment index (for building validation + export)
     seg_index = {}
@@ -571,6 +572,26 @@ def build_city(spec, data):
             if poly_seg_dist(poly, a, b) < hw + setback:
                 return False
         return True
+
+    # seawall barrier along water edges (skipped at street crossings)
+    seawall_segs = 0
+    for poly in waters:
+        ring = simplify(poly, 30)
+        if len(ring) >= 3:
+            ribbon(mesh, ring + [ring[0]], 3.6, .20, "concrete")
+        for i in range(len(ring)):
+            a = ring[i]; b = ring[(i+1) % len(ring)]
+            if math.hypot(b[0]-a[0], b[1]-a[1]) < 10 or seawall_segs >= 650:
+                continue
+            mx, mz = (a[0]+b[0])/2, (a[1]+b[1])/2
+            if any(seg_dist(mx, mz, sa[0], sa[1], sb[0], sb[1]) < hw + 4.5
+                   for sa, sb, hw in near_segs(mx, mz, 90)):
+                continue  # bridge/street crossing: keep open
+            mesh.quad("concrete", (a[0], .10, a[1]), (b[0], .10, b[1]),
+                      (b[0], .95, b[1]), (a[0], .95, a[1]))
+            mesh.quad("concrete", (b[0], .10, b[1]), (a[0], .10, a[1]),
+                      (a[0], .95, a[1]), (b[0], .95, b[1]))
+            seawall_segs += 1
 
     # draw streets: sidewalk underlay, asphalt, median, dashes, arrows
     _y_by_cls = {"motorway": .40, "trunk": .39, "primary": .37,
@@ -674,13 +695,133 @@ def build_city(spec, data):
              "skipped_landmark_park_water": 0}
     facades = ["facade_a", "facade_b", "facade_c", "facade_d",
                "facade_e", "facade_f"]
+    def prune_poly(poly, max_pts=10):
+        # remove near-duplicate + shortest-edge points (order kept,
+        # no self-intersecting 8-point sampling of complex footprints)
+        poly = [q for i, q in enumerate(poly)
+                if i == 0 or math.hypot(q[0]-poly[i-1][0],
+                                        q[1]-poly[i-1][1]) > 1.2]
+        while len(poly) > max_pts:
+            n = len(poly)
+            k = min(range(n), key=lambda i: math.hypot(
+                poly[(i+1) % n][0]-poly[i][0],
+                poly[(i+1) % n][1]-poly[i][1]))
+            poly.pop((k+1) % n)
+        return poly
+    def emit_building(poly, h, hsh):
+        """One upright building: outward walls (winding normalized),
+        sunk base, light storefront + awning/sign on the front edge,
+        facade above, closed parapet + roof at one height (no float).
+        ROOT CAUSE of leaning/black-base towers (2026-12-16): OSM
+        rings are CCW in (x,z), which made wall quads face INWARD;
+        Unity backface-culled the facades, leaving the dark glass
+        storefront band + interior back walls + floating roof fan
+        (roof was h+0.8 with parapet only above h=25)."""
+        # normalize winding: signed area must be < 0 for outward walls
+        area2 = sum(poly[i][0]*poly[(i+1) % len(poly)][1] -
+                    poly[(i+1) % len(poly)][0]*poly[i][1]
+                    for i in range(len(poly)))
+        if area2 > 0:
+            poly = list(reversed(poly))
+        cx = sum(q[0] for q in poly)/len(poly)
+        cz = sum(q[1] for q in poly)/len(poly)
+        mat = "glass" if h > 62 and hsh % 3 else facades[hsh % 6]
+        if h < 16 and hsh % 4 == 0:
+            mat = "brick"
+        base_y, store_h = -0.06, min(3.4, h*0.35)
+        n = len(poly)
+        front = max(range(n), key=lambda i: math.hypot(
+            poly[(i+1) % n][0]-poly[i][0], poly[(i+1) % n][1]-poly[i][1]))
+        for i in range(n):
+            a = poly[i]; c = poly[(i+1) % n]
+            edge = math.hypot(c[0]-a[0], c[1]-a[1])
+            if edge < 0.4:
+                continue
+            # kick plate + light storefront glass (never black base)
+            mesh.quad("trim", (a[0], base_y, a[1]), (c[0], base_y, c[1]),
+                      (c[0], base_y+0.55, c[1]), (a[0], base_y+0.55, a[1]))
+            mesh.quad("storeglass", (a[0], base_y+0.55, a[1]),
+                      (c[0], base_y+0.55, c[1]),
+                      (c[0], base_y+store_h, c[1]),
+                      (a[0], base_y+store_h, a[1]),
+                      ((0, 0), (edge/7, 0), (edge/7, store_h/7),
+                       (0, store_h/7)))
+            if i == front and h < 52:
+                _awn = ("orange", "teal", "red", "trim")[hsh % 4]
+                mx, mz = (a[0]+c[0])/2, (a[1]+c[1])/2
+                ox, oz = mx-cx, mz-cz
+                ol = math.hypot(ox, oz) or 1
+                ox, oz = ox/ol*1.25, oz/ol*1.25
+                mesh.quad(_awn, (c[0], base_y+store_h+0.55, c[1]),
+                          (a[0], base_y+store_h+0.55, a[1]),
+                          (a[0]+ox, base_y+store_h-0.25, a[1]+oz),
+                          (c[0]+ox, base_y+store_h-0.25, c[1]+oz))
+                mesh.quad("trim", (a[0], base_y+store_h+0.55, a[1]),
+                          (c[0], base_y+store_h+0.55, c[1]),
+                          (c[0], base_y+store_h+1.3, c[1]),
+                          (a[0], base_y+store_h+1.3, a[1]))
+            mesh.quad(mat, (a[0], base_y+store_h, a[1]),
+                      (c[0], base_y+store_h, c[1]),
+                      (c[0], base_y+h, c[1]), (a[0], base_y+h, a[1]),
+                      ((0, store_h/7), (edge/7, store_h/7),
+                       (edge/7, h/7), (0, h/7)))
+            # closed parapet band on EVERY building, roof meets it
+            mesh.quad("trim", (a[0], base_y+h, a[1]), (c[0], base_y+h, c[1]),
+                      (c[0], base_y+h+0.7, c[1]),
+                      (a[0], base_y+h+0.7, a[1]))
+        for i in range(n):  # roof fan at parapet top, centroid center
+            a = poly[i]; c = poly[(i+1) % n]
+            mesh.tri("roof", (cx, base_y+h+0.7, cz),
+                     (a[0], base_y+h+0.7, a[1]),
+                     (c[0], base_y+h+0.7, c[1]))
+        if h > 45:  # rooftop plant box, seated on the roof
+            xs = [q[0] for q in poly]; zs = [q[1] for q in poly]
+            rw = min(6.0, min(max(xs)-min(xs), max(zs)-min(zs))*0.30)
+            if rw > 1.2:
+                mesh.quad("roof", (cx-rw, base_y+h+2.4, cz-rw),
+                          (cx+rw, base_y+h+2.4, cz-rw),
+                          (cx+rw, base_y+h+2.4, cz+rw),
+                          (cx-rw, base_y+h+2.4, cz+rw))
+                for sx, sz, ex, ez in ((-rw,-rw,rw,-rw),(rw,-rw,rw,rw),
+                                       (rw,rw,-rw,rw),(-rw,rw,-rw,-rw)):
+                    mesh.quad("concrete", (cx+sx, base_y+h+0.7, cz+sz),
+                              (cx+ex, base_y+h+0.7, cz+ez),
+                              (cx+ex, base_y+h+2.4, cz+ez),
+                              (cx+sx, base_y+h+2.4, cz+sz))
+    def try_place(poly, h, hsh, overlap_f=0.68):
+        """Validate (streets/overlap/OBB) then emit + register solid."""
+        cx = sum(q[0] for q in poly)/len(poly)
+        cz = sum(q[1] for q in poly)/len(poly)
+        xs = [q[0] for q in poly]; zs = [q[1] for q in poly]
+        if any(abs(cx-ax) < (max(xs)-min(xs)+aw)/2*overlap_f and
+               abs(cz-az) < (max(zs)-min(zs)+ad)/2*overlap_f
+               for ax, az, aw, ad in accepted):
+            return False
+        _be, _bl = (1.0, 0.0), -1
+        for i in range(len(poly)):
+            a2 = poly[i]; c2 = poly[(i+1) % len(poly)]
+            el = math.hypot(c2[0]-a2[0], c2[1]-a2[1])
+            if el > _bl:
+                _bl = el
+                _be = ((c2[0]-a2[0])/(el or 1), (c2[1]-a2[1])/(el or 1))
+        _us = [((x-cx)*_be[0] + (z-cz)*_be[1]) for x, z in poly]
+        _vs = [(-(x-cx)*_be[1] + (z-cz)*_be[0]) for x, z in poly]
+        _hx = max(abs(min(_us)), abs(max(_us)))*0.94
+        _hz = max(abs(min(_vs)), abs(max(_vs)))*0.94
+        _obb = [(cx + _be[0]*sx*_hx - _be[1]*sz*_hz,
+                 cz + _be[1]*sx*_hx + _be[0]*sz*_hz)
+                for sx, sz in ((1,1),(1,-1),(-1,-1),(-1,1))]
+        if not clear_of_streets(_obb, 0.6):
+            return False
+        accepted.append((cx, cz, max(xs)-min(xs), max(zs)-min(zs)))
+        emit_building(poly, h, hsh)
+        solids.append((cx, cz, _hx, _hz,
+                       math.degrees(math.atan2(-_be[1], _be[0]))))
+        return True
     for b in buildings:
         if stats["placed"] >= cap:
             break
-        poly = simplify(b["poly"], 3.5)
-        if len(poly) > 8:
-            # keep 10 most spread points
-            poly = [poly[int(i * len(poly) / 8)] for i in range(8)]
+        poly = prune_poly(simplify(b["poly"], 3.0))
         if len(poly) < 3:
             continue
         cx = sum(p[0] for p in poly) / len(poly)
@@ -700,7 +841,6 @@ def build_city(spec, data):
             continue
         xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
         wdt, dep = max(xs)-min(xs), max(zs)-min(zs)
-        # inflate small footprints to playable size (min dim ~9u)
         target = 4.6
         scale = 1.0
         if min(wdt, dep) < target:
@@ -715,105 +855,86 @@ def build_city(spec, data):
         if tries:
             stats["shrunk"] += 1
         xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
-        if min(max(xs)-min(xs), max(zs)-min(zs)) < 2.7 or \
+        min_dim = min(max(xs)-min(xs), max(zs)-min(zs))
+        max_dim = max(max(xs)-min(xs), max(zs)-min(zs))
+        if min_dim < 3.2 or max_dim > min_dim*6.5 or \
            not clear_of_streets(poly, 1.0):
             stats["skipped_on_road"] += 1
             continue
-        if any(abs(cx-ax) < (max(xs)-min(xs)+aw)/2 * 0.68 and
-               abs(cz-az) < (max(zs)-min(zs)+ad)/2 * 0.68
-               for ax, az, aw, ad in accepted):  # denser street walls
-            stats["skipped_overlap"] += 1
-            continue
-        # OBB (collision) pre-check BEFORE emitting mesh: zero
-        # buildings/solids on any street ribbon (Max, repeated)
-        _be, _bl = (1.0, 0.0), -1
-        for i in range(len(poly)):
-            a2 = poly[i]; c2 = poly[(i + 1) % len(poly)]
-            el = math.hypot(c2[0]-a2[0], c2[1]-a2[1])
-            if el > _bl:
-                _bl = el
-                _be = ((c2[0]-a2[0])/(el or 1), (c2[1]-a2[1])/(el or 1))
-        _us = [((x-cx)*_be[0] + (z-cz)*_be[1]) for x, z in poly]
-        _vs = [(-(x-cx)*_be[1] + (z-cz)*_be[0]) for x, z in poly]
-        _hx = max(abs(min(_us)), abs(max(_us))) * 0.94
-        _hz = max(abs(min(_vs)), abs(max(_vs))) * 0.94
-        _obb = [(cx + _be[0]*sx*_hx - _be[1]*sz*_hz,
-                 cz + _be[1]*sx*_hx + _be[0]*sz*_hz)
-                for sx, sz in ((1,1),(1,-1),(-1,-1),(-1,1))]
-        if not clear_of_streets(_obb, 0.6):
-            stats["skipped_on_road"] += 1
-            continue
-        accepted.append((cx, cz, max(xs)-min(xs), max(zs)-min(zs)))
         h = max(5.0, min(104.0, b["h_m"] * 0.24))
-        # no brown-slab slivers: height capped by footprint width
-        # (real supertalls keep their height)
-        min_dim = min(max(xs)-min(xs), max(zs)-min(zs))
         if b["h_m"] <= 250:
-            h = min(h, max(16.0, min_dim * 4.2))
+            h = min(h, max(15.0, min_dim * 3.6))
         if b["h_m"] > 300:
             h = min(112.0, b["h_m"] * 0.24)
         hsh = int(hashlib.md5(f"{slug}{cx:.0f}{cz:.0f}".encode())
                   .hexdigest()[:6], 16)
-        mat = "glass" if h > 62 and hsh % 3 else facades[hsh % 6]
-        if h < 16 and hsh % 4 == 0:
-            mat = "brick"
-        base_y, store_h = 0.18, min(3.4, h * 0.35)
-        n = len(poly)
-        for i in range(n):
-            a = poly[i]; c = poly[(i + 1) % n]
-            edge = math.hypot(c[0]-a[0], c[1]-a[1])
-            # storefront band (glass) + facade above, window texture UV
-            mesh.quad("glass", (a[0], base_y, a[1]), (c[0], base_y, c[1]),
-                      (c[0], base_y+store_h, c[1]), (a[0], base_y+store_h, a[1]),
-                      ((0, 0), (edge/7, 0), (edge/7, store_h/7), (0, store_h/7)))
-            # awning + sign band: real street-wall storefronts
-            if h < 46:
-                _awn = ("orange", "teal", "red", "trim")[hsh % 4]
-                _ix, _iz = cx-a[0], cz-a[1]
-                _il = math.hypot(_ix, _iz) or 1
-                _ox, _oz = -_ix/_il*1.15, -_iz/_il*1.15
-                mesh.quad(_awn, (a[0], base_y+store_h+0.55, a[1]),
-                          (c[0], base_y+store_h+0.55, c[1]),
-                          (c[0]+_ox, base_y+store_h-0.25, c[1]+_oz),
-                          (a[0]+_ox, base_y+store_h-0.25, a[1]+_oz))
-                mesh.quad("trim", (a[0], base_y+store_h+0.55, a[1]),
-                          (c[0], base_y+store_h+0.55, c[1]),
-                          (c[0], base_y+store_h+1.25, c[1]),
-                          (a[0], base_y+store_h+1.25, a[1]))
-            mesh.quad(mat, (a[0], base_y+store_h, a[1]),
-                      (c[0], base_y+store_h, c[1]),
-                      (c[0], base_y+h, c[1]), (a[0], base_y+h, a[1]),
-                      ((0, store_h/7), (edge/7, store_h/7),
-                       (edge/7, h/7), (0, h/7)))
-            # parapet (tall buildings only, tri budget)
-            if h <= 25: continue
-            ix, iz = cx-a[0], cz-a[1]
-            il = math.hypot(ix, iz) or 1
-            mesh.quad("trim", (a[0], base_y+h, a[1]), (c[0], base_y+h, c[1]),
-                      (c[0]+(cx-c[0])/ (math.hypot(cx-c[0], cz-c[1]) or 1)*0.7,
-                       base_y+h+0.8,
-                       c[1]+(cz-c[1])/ (math.hypot(cx-c[0], cz-c[1]) or 1)*0.7),
-                      (a[0]+ix/il*0.7, base_y+h+0.8, a[1]+iz/il*0.7))
-        for i in range(n):  # roof fan
-            a = poly[i]; c = poly[(i + 1) % n]
-            mesh.tri("roof", (cx, base_y+h+0.8, cz),
-                     (a[0], base_y+h+0.8, a[1]), (c[0], base_y+h+0.8, c[1]))
-        if h > 45:  # rooftop plant box
-            rw = min(7.0, (max(xs)-min(xs)) * 0.34)
-            mesh.quad("roof", (cx-rw, base_y+h+2.6, cz-rw),
-                      (cx+rw, base_y+h+2.6, cz-rw),
-                      (cx+rw, base_y+h+2.6, cz+rw),
-                      (cx-rw, base_y+h+2.6, cz+rw))
-            for sx, sz, ex, ez in ((-rw,-rw,rw,-rw),(rw,-rw,rw,rw),
-                                   (rw,rw,-rw,rw),(-rw,rw,-rw,-rw)):
-                mesh.quad("concrete", (cx+sx, base_y+h+0.8, cz+sz),
-                          (cx+ex, base_y+h+0.8, cz+ez),
-                          (cx+ex, base_y+h+2.6, cz+ez),
-                          (cx+sx, base_y+h+2.6, cz+sz))
-        solids.append((cx, cz, _hx, _hz,
-                       math.degrees(math.atan2(-_be[1], _be[0]))))
-        stats["placed"] += 1
-
+        if try_place(poly, h, hsh):
+            stats["placed"] += 1
+        else:
+            stats["skipped_overlap"] += 1
+    # ---- street-wall infill: flush buildings both sides of real
+    # primary/secondary streets near the center/spawn, filling the
+    # gaps OSM height-tag coverage left (spawn plaza defect). Every
+    # infill footprint is validated clear of every street ribbon,
+    # park, water and accepted building, same as real footprints.
+    infill_cap = 300 if slug == "nyc" else 170
+    infill_r = 460 if slug == "nyc" else 380
+    infill = 0
+    cands = []
+    for st in streets:
+        if st["cls"] not in ("primary", "secondary") or st["bridge"]:
+            continue
+        for i in range(len(st["pts"]) - 1):
+            a, b = st["pts"][i], st["pts"][i+1]
+            L = math.hypot(b[0]-a[0], b[1]-a[1])
+            if L < 26:
+                continue
+            ux, uz = (b[0]-a[0])/L, (b[1]-a[1])/L
+            d = 13.0
+            while d < L - 8:
+                for sgn in (1, -1):
+                    px = a[0] + ux*d
+                    pz = a[1] + uz*d
+                    if math.hypot(px, pz) < infill_r:
+                        cands.append((math.hypot(px, pz), px, pz,
+                                      ux, uz, sgn, st["width"]))
+                d += 15.0
+    cands.sort(key=lambda c: c[0])
+    for dist_c, px, pz, ux, uz, sgn, stw in cands:
+        if infill >= infill_cap:
+            break
+        hsh = int(hashlib.md5(f"infill{slug}{px:.0f}{pz:.0f}".encode())
+                  .hexdigest()[:6], 16)
+        wid = 10.0 + (hsh % 5)          # frontage along street
+        dep = 8.5 + (hsh % 5)           # depth into the block
+        # center set back so the front face is 1.7u off the ribbon
+        off = stw/2 + dep/2 + 1.7
+        cx = px - uz*sgn*off
+        cz = pz + ux*sgn*off
+        corners = []
+        for su, sv in ((1,1),(1,-1),(-1,-1),(-1,1)):
+            corners.append((cx + ux*su*wid/2 - uz*sv*dep/2,
+                            cz + uz*su*wid/2 + ux*sv*dep/2))
+        if any(in_poly(q[0], q[1], p) for q in corners
+               for p in parks + waters):
+            continue
+        if any(math.hypot(cx-p[0], cz-p[1]) < r for p, r in excl_pts):
+            continue
+        if spawn_corr and seg_dist(cx, cz, spawn_corr[0][0],
+                spawn_corr[0][1], spawn_corr[1][0],
+                spawn_corr[1][1]) < 13.5:
+            continue
+        if not clear_of_streets(corners, 0.85):
+            continue
+        # height: dense tall core tapering out (Manhattan street wall)
+        core = max(0.0, 1.0 - dist_c / infill_r)
+        h = 13.0 + core*46.0 + (hsh % 17)
+        if slug != "nyc":
+            h *= 0.72
+        if try_place(corners, h, hsh, overlap_f=0.56):
+            infill += 1
+    stats["infill"] = infill
+    stats["seawall_segs"] = seawall_segs
     # street trees + lights along primary/secondary (validated offset)
     tree_count = light_count = 0
     for st in streets:
@@ -825,18 +946,18 @@ def build_city(spec, data):
             dx, dz = b[0]-a[0], b[1]-a[1]
             L = math.hypot(dx, dz) or 1
             ux, uz = dx/L, dz/L
-            d = 30.0 - (acc % 62.0)
+            d = 24.0 - (acc % 46.0)
             while d < L:
-                sgn = 1 if (int(acc + d) // 62) % 2 == 0 else -1
+                sgn = 1 if (int(acc + d) // 46) % 2 == 0 else -1
                 off = st["width"]/2 + 4.2
                 px = a[0] + ux*d - uz*sgn*off
                 pz = a[1] + uz*d + ux*sgn*off
-                if tree_count < 170 and clear_of_streets(
+                if tree_count < 230 and math.hypot(px, pz) < 560 and clear_of_streets(
                         [(px-1.4, pz-1.4), (px+1.4, pz-1.4),
                          (px+1.4, pz+1.4), (px-1.4, pz+1.4)], 0.5):
                     # trunk + two offset canopy spheres (real tree
                     # silhouette, not cones/lollipops/pillars)
-                    seg = 7
+                    seg = 6
                     for k in range(seg):
                         a1 = 2*math.pi*k/seg; a2 = 2*math.pi*(k+1)/seg
                         mesh.quad("trunk",
@@ -846,9 +967,8 @@ def build_city(spec, data):
                             (px+0.20*math.cos(a1), 3.6, pz+0.20*math.sin(a1)))
                     for (ox, oy, oz, rr, mat) in (
                             (0, 6.1, 0, 2.9, "leaves"),
-                            (1.3, 7.6, 0.7, 2.0, "leaves2"),
-                            (-1.4, 7.3, -0.6, 1.8, "leaves")):
-                        rings = 4
+                            (1.3, 7.6, 0.7, 2.0, "leaves2")):
+                        rings = 3
                         for ri in range(rings):
                             p1 = math.pi * ri / rings
                             p2 = math.pi * (ri + 1) / rings
@@ -862,16 +982,22 @@ def build_city(spec, data):
                                 mesh.quad(mat, _sp(p1, a1), _sp(p1, a2),
                                           _sp(p2, a2), _sp(p2, a1))
                     tree_count += 1
-                if light_count < 95 and int(acc + d) % 124 < 62:
+                if light_count < 130 and int(acc + d) % 92 < 46:
                     lx = a[0] + ux*d + uz*sgn*(st["width"]/2 + 2.6)
                     lz = a[1] + uz*d - ux*sgn*(st["width"]/2 + 2.6)
                     if not clear_of_streets(
                             [(lx-1, lz-1), (lx+1, lz-1),
                              (lx+1, lz+1), (lx-1, lz+1)], 0.5):
-                        d += 62.0
+                        d += 46.0
                         continue
                     mesh.quad("steel", (lx-.14, .2, lz), (lx+.14, .2, lz),
                               (lx+.14, 8.8, lz), (lx-.14, 8.8, lz))
+                    mesh.quad("steel", (lx+.14, .2, lz), (lx-.14, .2, lz),
+                              (lx-.14, 8.8, lz), (lx+.14, 8.8, lz))
+                    mesh.quad("steel", (lx, .2, lz-.14), (lx, .2, lz+.14),
+                              (lx, 8.8, lz+.14), (lx, 8.8, lz-.14))
+                    mesh.quad("steel", (lx, .2, lz+.14), (lx, .2, lz-.14),
+                              (lx, 8.8, lz-.14), (lx, 8.8, lz+.14))
                     mesh.quad("steel", (lx, 8.8, lz-.14), (lx, 8.8, lz+.14),
                               (lx - uz*sgn*3.4, 9.3, lz + ux*sgn*3.4),
                               (lx - uz*sgn*3.4, 9.0, lz + ux*sgn*3.4))
@@ -879,7 +1005,7 @@ def build_city(spec, data):
                     mesh.quad("lamp", (hx-.55, 9.05, hz-.3), (hx+.55, 9.05, hz-.3),
                               (hx+.55, 9.05, hz+.3), (hx-.55, 9.05, hz+.3))
                     light_count += 1
-                d += 62.0
+                d += 46.0
             acc += L
 
     tris = mesh.write("city_" + slug,
@@ -1017,12 +1143,17 @@ def build_city(spec, data):
             "junctions": [(round(p[0], 1), round(p[1], 1), ref, nm)
                           for p, ref, nm in junctions[:14]],
             "solids": [[round(v, 1) for v in s] for s in solids],
+            "water_polys": [[[round(x, 1), round(z, 1)]
+                              for x, z in simplify(poly, 22)[:240]]
+                             for poly in waters[:14]
+                             if len(simplify(poly, 22)) >= 3],
             "segs": [[round(v, 1) for v in s] for s in export_segs],
             "stats": stats}
     print(f"{slug}: {tris} tris, streets={len(streets)} "
           f"buildings placed={stats['placed']}/{stats['fetched_buildings']} "
           f"skipped_on_road={stats['skipped_on_road']} shrunk={stats['shrunk']} "
-          f"overlap={stats['skipped_overlap']} parks={len(parks)} "
+          f"overlap={stats['skipped_overlap']} infill={stats.get('infill',0)} "
+          f"seawall={stats.get('seawall_segs',0)} parks={len(parks)} "
           f"water={len(waters)} trees={tree_count} routes="
           f"{[r[0] for r in info['routes']]} junctions={len(junctions)}")
     return info
@@ -1093,6 +1224,7 @@ def write_csharp(infos):
       "    public float[][,] routes; // polylines (local x,z)",
       "    public string[] routeNames;",
       "    public float[,] junctions; // x,z (local)",
+      "    public float[][,] waters; // water rings (local): not drivable",
       "    public string[] junctionLabels;",
       "  }",
       "  public static readonly Dictionary<string, Info> ByCity =",
@@ -1111,7 +1243,7 @@ def write_csharp(infos):
           ' solids=new float[,]%s,'
           ' segs=new float[,]%s, routes=new float[][,]%s,'
           ' routeNames=new string[]%s, junctions=new float[,]%s,'
-          ' junctionLabels=new string[]%s } },' % (
+          ' junctionLabels=new string[]%s, waters=new float[][,]%s } },' % (
             inf["name"], inf["slug"], inf["slug"], inf["radius"],
             inf["radius_x"], inf["radius_z"],
             inf["beacon"][0], inf["beacon"][1],
@@ -1124,7 +1256,10 @@ def write_csharp(infos):
             arr2(junc) if junc else "{{0f,0f}}",
             # placeholder junction needs a placeholder label or
             # lengths mismatch (Atlanta hang 2026-12-16)
-            "{" + ",".join(json.dumps(s) for s in (jlabels or ["EXIT"])) + "}"))
+            "{" + ",".join(json.dumps(s) for s in (jlabels or ["EXIT"])) + "}",
+            "{" + ",".join("new float[,]{" + ",".join(
+                "{%sf,%sf}" % (x, z) for x, z in ring) + "}"
+                for ring in inf.get("water_polys", [])) + "}"))
     lines += ["  };", "}"]
     path = os.path.join(ROOT, "Assets", "Scripts", "RealCities.cs")
     open(path, "w").write("\n".join(lines) + "\n")

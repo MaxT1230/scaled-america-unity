@@ -1448,7 +1448,17 @@ def elev_m(lat,lon):
     return ((g[j][i]*(1-fx)+g[j][i+1]*fx)*(1-fz)+
             (g[j+1][i]*(1-fx)+g[j+1][i+1]*fx)*fz)
 def elev_height(m):
-    return 14.0*math.log1p(max(0.0,m)/180.0)
+    # log-compressed DEM -> game units (honest exaggeration: true
+    # scale is 34u/mile, so a 3000m peak would be ~63u tall; this
+    # gives ~46u. Rockies ~46u, Appalachians ~26u, plains ~20u,
+    # coastal plain ~1u -- real relative order/locations, compressed
+    # vertical so roads stay drivable. Mirrored in GameBootstrap.)
+    return 17.0*math.log1p(max(0.0,m)/220.0)
+def deck_height(m):
+    # graded road deck: follows the DEM at 55% of terrain height so
+    # passes climb (I-70 Eisenhower, Sierra/Cascade crossings) with
+    # capped grades in code, never a wall through the road.
+    return elev_height(m)*0.55
 def write_elevation_cs():
     """Downsampled DEM (0.5 deg) for runtime prop grounding."""
     d=_elev_grid()
@@ -1507,10 +1517,17 @@ def make_terrain():
                 d_road = min(_dist_seg(x, z, a[0], a[1], b[0], b[1])
                              for a, b in segs)
                 d_city = min(math.hypot(x-cx, z-cz) for cx, cz in city_pts)
-                # flatten wide near roads/cities (graded corridors):
-                # terrain must never bury a deck or a city pad
-                damp = _smooth(900, 3400, min(d_road, d_city*1.4))
-                y = -0.08 + (roll + mtn) * damp
+                # Graded corridors: terrain blends to the ROAD DECK
+                # height (55% DEM) near roads and to flat near city
+                # pads, then rises to full DEM height away from them.
+                # Old code damped to flat for 900-3400u (~100mi) around
+                # every road = flat world. Now 200-1500u, to deck height.
+                deck = deck_height(elev_m(lat, lon))
+                full = roll + mtn + min(7.0, mtn*0.16) * \
+                    abs(math.sin(lon*3.1+lat*1.7))  # ridge detail
+                y_road = -0.08 + deck + (full-deck) * _smooth(200, 1500, d_road)
+                y = y_road * _smooth(260, 1300, d_city)
+                damp = _smooth(200, 1500, min(d_road, d_city))
                 # Grand Canyon: carve the Colorado River gorge (DEM
                 # grid is too coarse to show it) -- real location,
                 # rock walls via biome below
@@ -1731,6 +1748,109 @@ def make_bridge():
             if prev: cable.tube(prev, p, 0.30, seg=7)
             if i % 2 == 0: cable.tube(p, (sx*14.8, 6.9, z), 0.12, seg=6)
             prev = p
+    return m
+
+def _city_deck(m, length=260.0, width=19.0):
+    """Shared city-bridge deck: top y=0.45 flush with city streets,
+    2 lanes each way, median, rails, sidewalk strips, piers."""
+    asp = m.part("deck", "asphalt"); lane = m.part("dashes", "lane")
+    conc = m.part("piers", "concrete"); rail = m.part("guardrail", "guardrail")
+    walk = m.part("sidewalks", "sidewalk")
+    asp.box(0, 0.0, 0, width, 0.9, length)          # top 0.45
+    conc.box(0, 0.85, 0, 1.1, 0.8, length)          # median barrier
+    for sx in (-1, 1):
+        walk.box(sx*(width/2-1.1), 0.52, 0, 2.2, 0.16, length)
+        lane.box(sx*4.6, 0.49, 0, 0.34, 0.05, length)
+        lane.box(sx*(width/2-2.6), 0.49, 0, 0.32, 0.05, length)
+        rail.box(sx*(width/2-0.25), 1.25, 0, 0.22, 0.85, length)
+        rail.box(sx*(width/2-0.25), 1.95, 0, 0.16, 0.30, length)
+        for z in range(int(-length/2)+14, int(length/2), 26):
+            rail.box(sx*(width/2-0.25), 1.15, z, 0.30, 1.5, 0.30)
+    for tz in (-length*0.30, length*0.30):
+        conc.cylinder(0, -4.5, tz, 5.5, 7.0, 9.0, seg=12)
+    return asp
+
+def make_bridge_city():
+    """Suspension city bridge (George Washington / Brooklyn style):
+    260u deck flush at y=0.45, twin towers, main cables, suspenders.
+    Placed/scaled by code at real crossings; deck is drivable."""
+    m = Model("bridge_city")
+    _city_deck(m)
+    steel = m.part("towers", "steel"); cable = m.part("cables", "white")
+    for tz in (-72, 72):
+        for sx in (-1, 1):
+            steel.bevel_box(sx*9.0, 24, tz, 2.6, 48, 2.6, 0.35)
+        steel.box(0, 46, tz, 20.5, 2.8, 2.8)
+        steel.box(0, 30, tz, 20.5, 2.2, 2.2)
+        steel.box(0, 14, tz, 20.5, 2.0, 2.0)
+    for sx in (-1, 1):
+        prev = None
+        for i in range(25):
+            t = i/24; z = -130 + 260*t
+            y = 3.0 + 45.0*(abs(2*t-1)**1.8)
+            p = (sx*9.0, y, z)
+            if prev: cable.tube(prev, p, 0.32, seg=7)
+            if i % 2 == 0 and abs(z) < 118:
+                cable.tube(p, (sx*9.0, 1.4, z), 0.11, seg=6)
+            prev = p
+    return m
+
+def make_bridge_truss():
+    """Cantilever/truss city bridge (Queensboro style): deck flush
+    at y=0.45, riveted truss sides + portal frames, drivable."""
+    m = Model("bridge_truss")
+    _city_deck(m)
+    steel = m.part("truss", "steel")
+    for sx in (-1, 1):
+        x = sx*9.2
+        steel.box(x, 10.5, 0, 0.55, 0.55, 252)   # top chord
+        steel.box(x, 2.2, 0, 0.55, 0.55, 252)    # bottom chord
+        prev_top = None
+        for i in range(15):
+            z = -126 + i*18
+            steel.box(x, 6.3, z, 0.45, 8.6, 0.45)  # verticals
+            if prev_top is not None:
+                steel.tube((x, 2.2, prev_top), (x, 10.5, z), 0.20, seg=6)
+                steel.tube((x, 10.5, prev_top), (x, 2.2, z), 0.20, seg=6)
+            prev_top = z
+    for tz in (-90, -45, 0, 45, 90):
+        steel.box(0, 11.2, tz, 19.5, 0.6, 0.6)   # portal beams
+        steel.tube((-9.2, 10.5, tz), (0, 12.6, tz), 0.18, seg=6)
+        steel.tube((9.2, 10.5, tz), (0, 12.6, tz), 0.18, seg=6)
+    return m
+
+def make_tunnel_tube():
+    """Drivable tunnel bore (Lincoln/Holland style): deck flush at
+    y=0.45 inside a lit concrete tube with portal faces both ends.
+    Interior is open (no end caps) so the taxi drives through."""
+    m = Model("tunnel_tube")
+    asp = m.part("deck", "asphalt"); lane = m.part("dashes", "lane")
+    conc = m.part("tube", "concrete"); dark = m.part("lining", "black")
+    lamp = m.part("lamps", "lamp"); trim = m.part("trim", "trim")
+    L = 260.0
+    asp.box(0, 0.0, 0, 17, 0.9, L)
+    conc.box(0, 0.85, 0, 1.0, 0.8, L)
+    for sx in (-1, 1):
+        lane.box(sx*4.4, 0.49, 0, 0.34, 0.05, L)
+        lane.box(sx*7.4, 0.49, 0, 0.32, 0.05, L)
+    # arched shell: half-cylinder segments, outside + inside lining
+    seg = 12; R = 10.5
+    for i in range(seg):
+        a0 = math.pi*i/seg; a1 = math.pi*(i+1)/seg
+        def pt(a, r, z):
+            return (r*math.cos(a), 0.4 + r*math.sin(a)*0.82, z)
+        conc.quad(pt(a0, R, -L/2), pt(a1, R, -L/2),
+                  pt(a1, R, L/2), pt(a0, R, L/2))
+        dark.quad(pt(a1, R-0.55, -L/2), pt(a0, R-0.55, -L/2),
+                  pt(a0, R-0.55, L/2), pt(a1, R-0.55, L/2))
+    for z in range(-110, 121, 22):  # ceiling light strips
+        lamp.box(0, 8.55, z, 2.6, 0.18, 3.2)
+    for sz in (-1, 1):  # portal faces: frame around the opening
+        z = sz*L/2
+        for sx in (-1, 1):
+            conc.box(sx*10.6, 4.6, z, 3.4, 9.6, 1.6)
+        conc.box(0, 10.6, z, 24.5, 3.2, 1.6)
+        trim.box(0, 9.15, z + sz*0.85, 18.5, 0.5, 0.18)
     return m
 
 def make_gantry():
@@ -2078,14 +2198,36 @@ def make_sun_disc():
     return m
 
 def main():
+    import sys
     folder_meta()
+    only = [a for a in sys.argv[1:] if not a.startswith("-")]
+    builders = {
+        "bridge_city": make_bridge_city, "bridge_truss": make_bridge_truss,
+        "tunnel_tube": make_tunnel_tube, "bridge": make_bridge,
+        "terrain_america": None, "avenue_100": make_avenue,
+        "highway_1000": make_highway, "sign_gantry": make_gantry,
+        "shield": make_shield,
+    }
+    if only:
+        total = 0
+        for name in only:
+            if name == "terrain_america":
+                total += make_terrain()
+            elif name == "rivers":
+                total += make_rivers()
+            elif name in builders and builders[name]:
+                total += builders[name]().write()
+            else:
+                print("unknown model", name)
+        print(f"TOTAL {total} tris (filtered {only})")
+        return
     models=[make_tower(),make_brick(),
             make_glass(),make_house(),make_gas(),make_diner(),
             make_passenger(),make_beacon(),make_roadsign(),make_mountain(),
             make_liberty(),make_goldengate(),make_arch(),
             make_needle(),make_whitehouse(),make_hollywood(),
             make_vegas(),make_highway(),make_ramp(),make_interchange(),
-            make_bridge(),make_city_grid(),make_shield(),make_gantry(),
+            make_bridge(),make_bridge_city(),make_bridge_truss(),make_tunnel_tube(),make_city_grid(),make_shield(),make_gantry(),
             make_overpass(),make_welcome_sign(),make_billboard(),make_flag(),
             make_rest_stop(),make_empire(),make_chrysler(),make_one_wtc(),make_willis(),make_transamerica(),make_washington_monument(),make_capitol(),make_la_tower(),make_stratosphere(),make_boa_atlanta(),make_reunion(),make_hancock(),make_miami_tower(),make_denver_tower(),make_avenue(),make_taxi_checker(),make_car_detail(),make_sea(),
             make_rock(),make_cloud(),make_bird(),make_turbine(),
