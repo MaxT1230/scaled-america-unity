@@ -2186,6 +2186,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       // geometry in scaled-america-road-trip-sites.html).
       // OSM curves, S-bends and bypass offsets removed.
       var rawLine = new List<Vector3> { a, b };
+      int chunks = 2;
+      var line = new List<Vector3>();
       float totalLen = 0f;
       for (int i = 0; i + 1 < rawLine.Count; i++)
         totalLen += Vector3.Distance(rawLine[i], rawLine[i+1]);
