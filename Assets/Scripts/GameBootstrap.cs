@@ -2541,7 +2541,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         // driver was on, leaving straight GAS driving on grass),
         // then bezier to the merge arriving along hwDir.
         Vector3 leadEnd = connStart + dirOut *
-          Mathf.Min(connLen * 0.80f, 1400f)); // next31 Sites straight
+          Mathf.Min(connLen * 0.80f, 1400f); // next31 Sites straight
         float bezLen = Vector3.Distance(leadEnd, merge);
         Vector3 c1 = leadEnd + dirOut * bezLen * 0.45f;
         Vector3 c2 = merge - hwDir * bezLen * 0.38f;
