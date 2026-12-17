@@ -15,6 +15,7 @@ public class TaxiController : MonoBehaviour {
   public bool turboHeld, driftHeld; // Sites DRIFT / TURBO pedals
   public bool boostOn, fuelEmpty, bumpedFlag; // set by GameBootstrap
   public bool offroad;                // set by GameBootstrap each frame
+  public float laneAssistDegPerSec;   // next34 lane-keep, no-steer only
   public Light headlight;
   // Solid-world collision: GameBootstrap resolves the taxi's two
   // body circles against buildings/props/traffic/barriers and
@@ -164,6 +165,16 @@ public class TaxiController : MonoBehaviour {
       fwd = transform.forward; fwd.y = 0f; fwd.Normalize();
     }
 
+    // next34 LANE-KEEP: no steer input + GAS on a highway deck
+    // (GameBootstrap sets the rate) eases heading to the lane
+    // point ahead; any steer input overrides instantly.
+    if (steer == 0f && gas > 0f && mphAbs > 15f &&
+        laneAssistDegPerSec != 0f) {
+      transform.Rotate(0f, laneAssistDegPerSec *
+        Mathf.Sign(speed) * dt, 0f);
+      fwd = transform.forward; fwd.y = 0f; fwd.Normalize();
+    }
+
     // grip: kill sideways velocity. Normal grip is high (planted),
     // handbrake grip is low (drift), offroad is loose.
     Vector3 lateral = vel - fwd * Vector3.Dot(vel, fwd);
@@ -212,8 +223,8 @@ public class TaxiController : MonoBehaviour {
     suspY = Mathf.Lerp(suspY, bump, 1f - Mathf.Exp(-10f * dt));
     if (float.IsNaN(groundY)) groundY = 0.34f;
     p.y = Mathf.Max(groundY + suspY, -1.5f);
-    p.x = Mathf.Clamp(p.x, -56000f - CityData.WorldOffset.x, 56000f - CityData.WorldOffset.x);
-    p.z = Mathf.Clamp(p.z, -38000f - CityData.WorldOffset.z, 30000f - CityData.WorldOffset.z);
+    p.x = Mathf.Clamp(p.x, -520000f, 520000f); // next29 portals (Guam/Saipan)
+    p.z = Mathf.Clamp(p.z, -220000f, 220000f); // next29 portals
     transform.position = p;
 
     // body dynamics: roll from lateral load, pitch from

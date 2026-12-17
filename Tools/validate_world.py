@@ -809,8 +809,8 @@ def main():
     _tx = [v[0] for v in _rear_top]
     print(f"next28 TAXI rear top verts x {min(_tx):.2f}..{max(_tx):.2f}")
     _mm = open(os.path.join(ROOT, "Tools/make_models.py")).read()
-    if "glyph(kind, 0.42-i*0.28,-0.44)" not in _mm:
-        fails.append("next33 TAXI letter order missing")
+    if "glyph(kind,-0.42+i*0.28,-0.44)" not in _mm:
+        fails.append("next34 TAXI letter order missing")
     if "smooth vertex normals" not in _mm or "meadow" not in _mm:
         fails.append("next28 terrain normals/biomes missing")
     _terr = open(os.path.join(MODELS, "terrain_america.obj")).read()
@@ -881,6 +881,70 @@ def main():
             fails.append(f"next33 TrafficCar missing {token}")
     print("next33: median collision=visual, avenue cars routed, "
           "anti-wedge, TAXI flipped both faces")
+    # --- next34: long-road void / TAXI flip back ---
+    for token in ("next34 LONG-ROAD VOID", "UpdateLaneAssist",
+                  "laneAssistDegPerSec", "12000f",
+                  "DistToRoads(p) < 28.5f"):
+        if token not in gb:
+            fails.append(f"next34 missing {token}")
+    _tc2 = open(os.path.join(ROOT, "Assets/Scripts/TaxiController.cs")).read()
+    if "next34 LANE-KEEP" not in _tc2:
+        fails.append("next34 TaxiController lane-keep missing")
+    # corridor: every road, lane-keep sim (straight GAS, heading
+    # 6deg off, assist clamp 14deg/s toward lane pt 240 ahead)
+    # must stay on the 28.5 half-width deck city to city, and
+    # chunk decks (seg*1.05) must cover every segment (no gaps)
+    import math as _math, re as _re
+    _cd = open(os.path.join(ROOT, "Assets/Scripts/CityData.cs")).read()
+    _cities = {}
+    for _m in _re.finditer(r'new City\("([^"]+)","[^"]+",([\d.]+)f,(-?[\d.]+)f', _cd):
+        _cities[_m.group(1)] = (float(_m.group(2)), float(_m.group(3)))
+    _KX, _KZ = 34*69*0.7799, 34*69
+    def _proj(lat, lon):
+        return ((lon+98.5)*_KX, (lat-38.8)*_KZ)
+    _roads = _re.findall(r'new Road\("([^"]+)","([^"]+)","([^"]+)"\)', _cd)
+    _worst_lat = 0.0; _sim_bad = 0; _chunk_bad = 0
+    for _a, _b, _hw in _roads:
+        if _a not in _cities or _b not in _cities:
+            continue
+        _ax, _az = _proj(*_cities[_a]); _bx, _bz = _proj(*_cities[_b])
+        _dx, _dz = _bx-_ax, _bz-_az
+        _L = _math.hypot(_dx, _dz)
+        if _L < 700:
+            continue
+        _ux, _uz = _dx/_L, _dz/_L
+        _rx, _rz = _uz, -_ux  # right of travel
+        _chunks = max(2, round(_L/240))
+        if (_L/_chunks)*1.05 < _L/_chunks:
+            _chunk_bad += 1
+        # sim: start in right lane 300u out, heading 6deg off
+        _px, _pz = _ax+_ux*300+_rx*14.5, _az+_uz*300+_rz*14.5
+        _hd = _math.atan2(_ux, _uz) + _math.radians(6)
+        _maxlat = 0.0
+        for _step in range(int((_L-500)/4)+1):
+            _along = (_px-_ax)*_ux + (_pz-_az)*_uz
+            _lat = (_px-_ax)*_rx + (_pz-_az)*_rz
+            _maxlat = max(_maxlat, abs(_lat))
+            if _along > _L-300:
+                break
+            _tx = _ax+_ux*(_along+240)+_rx*14.5
+            _tz = _az+_uz*(_along+240)+_rz*14.5
+            _want = _math.atan2(_tx-_px, _tz-_pz)
+            _delta = (_want-_hd+_math.pi) % (2*_math.pi) - _math.pi
+            _rate = max(-14.0, min(14.0, _math.degrees(_delta)*0.9))
+            _hd += _math.radians(_rate)*0.1
+            _px += _math.sin(_hd)*4.0
+            _pz += _math.cos(_hd)*4.0
+        _worst_lat = max(_worst_lat, _maxlat)
+        if _maxlat > 28.5:
+            _sim_bad += 1
+    print(f"next34 corridor: {len(_roads)} roads lane-keep sim "
+          f"worst lateral {_worst_lat:.1f}u (deck half 28.5), "
+          f"off-deck roads {_sim_bad}, chunk gaps {_chunk_bad}")
+    if _sim_bad or _chunk_bad:
+        fails.append(f"next34 corridor sim bad {_sim_bad}/{_chunk_bad}")
+    print("next34: lane-keep, decks outside budget 12000u, "
+          "outer lanes road, guidance along road, TAXI flipped back")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +

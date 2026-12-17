@@ -8,6 +8,11 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next34 LONG-ROAD VOID/TAXI: lane-keep assist on highway
+// decks (straight GAS stays asphalt city to city), decks
+// spawn outside the prop budget at 12000u, outer lanes are
+// road (not offroad), guidance fallback aims along the
+// road, TAXI letters flipped back (rear read IXAT).
 // next33 MEDIAN/WEDGED/TAXI: median collision matches visual
 // (exempt only inside stripped grid), avenue cars actually
 // routed on highways (were unrouted at origin = van wedge),
@@ -740,10 +745,17 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   void ProcessPendingProps(Vector3 tp, int budget) {
     ppCand.Clear(); ppCandD.Clear(); ppOrder.Clear();
     ppChosen.Clear(); ppChosenIdx.Clear();
-    float r2 = 9000f * 9000f; // next30 decks spawn far ahead, no green void
+    // next34 LONG-ROAD VOID: decks spawn at 12000u and never
+    // count against the prop budget, so roadside density props
+    // can never starve the asphalt ahead on a long GAS run.
     for (int i = 0; i < pendingProps.Count; i++) {
       float d2 = (pendingProps[i].pos - tp).sqrMagnitude;
-      if (d2 <= r2) { ppCand.Add(i); ppCandD.Add(d2); }
+      string m34 = pendingProps[i].model;
+      bool deck34 = m34 == "highway_1000" || m34 == "avenue_100" ||
+                    m34 == "road_joint" || m34 == "bridge" ||
+                    m34 == "ramp_wedge";
+      float r34 = deck34 ? 12000f : 9000f;
+      if (d2 <= r34 * r34) { ppCand.Add(i); ppCandD.Add(d2); }
     }
     for (int i = 0; i < ppCand.Count; i++) ppOrder.Add(i);
     Vector3 aheadDir = taxi ? taxi.transform.forward : Vector3.forward;
@@ -766,8 +778,17 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         Mathf.Max(0f, Vector3.Dot((b.pos - tp).normalized, aheadDir));
       return sa.CompareTo(sb);
     });
-    for (int i = 0; i < ppOrder.Count && ppChosen.Count < budget; i++) {
+    int nonDeck34 = 0;
+    for (int i = 0; i < ppOrder.Count; i++) {
       int idx = ppCand[ppOrder[i]];
+      string mm34 = pendingProps[idx].model;
+      bool isDeck34 = mm34 == "highway_1000" || mm34 == "avenue_100" ||
+                      mm34 == "road_joint" || mm34 == "bridge" ||
+                      mm34 == "ramp_wedge";
+      if (!isDeck34) {
+        if (nonDeck34 >= budget) continue;
+        nonDeck34++;
+      }
       ppChosen.Add(pendingProps[idx]); ppChosenIdx.Add(idx);
     }
     if (ppChosen.Count > 0) {
@@ -4234,7 +4255,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   // taxi is offroad (slow, loose grip). Checked against the 69 road
   // segments and 122 city pads.
   bool IsOnRoadOrPad(Vector3 p) {
-    if (DistToRoads(p) < 18.5f) return true;      // divided highway
+    if (DistToRoads(p) < 28.5f) return true; // next34 big deck half-width, outer lanes are road
     if (DistToConnectors(p) < 13.5f) return true; // connector avenue
     int near = NearestCity(p);
     var c = CityData.Cities[near];
@@ -4253,6 +4274,50 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       if (Mathf.Abs(d.x - o) < 15f || Mathf.Abs(d.z - o) < 15f)
         return true;
     return false;
+  }
+
+  // next34 LANE-KEEP: on a highway deck with GAS held and no
+  // steer input, gently aim the cab at the right-lane point
+  // 240u ahead on the nearest interstate. Straight driving
+  // then stays asphalt indefinitely city to city instead of
+  // diverging across grass at crossings/city edges where the
+  // guardrail visual (and its collision) is stripped. Any
+  // steer input overrides it instantly (TaxiController).
+  void UpdateLaneAssist() {
+    taxi.laneAssistDegPerSec = 0f;
+    if (!started || taxi.Mph < 15f) return;
+    Vector3 p = taxi.transform.position; p.y = 0f;
+    if (DistToCities(p) < 240f) return; // city grid: free steer
+    Vector3 fwd = taxi.transform.forward; fwd.y = 0f;
+    if (fwd.sqrMagnitude < 0.01f) return;
+    fwd.Normalize();
+    float bestD = 1e18f; Vector3 bestQ = Vector3.zero;
+    Vector3 bestDir = Vector3.forward;
+    foreach (var line in roadLines) {
+      if (LineFar(line, p, 60f)) continue;
+      for (int i = 0; i + 1 < line.Count; i++) {
+        Vector3 a = line[i]; a.y = 0f;
+        Vector3 ab = line[i+1] - line[i]; ab.y = 0f;
+        float seg2 = ab.sqrMagnitude;
+        if (seg2 < 1f) continue;
+        float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / seg2);
+        Vector3 q = a + ab * t;
+        float d = Vector3.Distance(p, q);
+        if (d < bestD) { bestD = d; bestQ = q;
+                         bestDir = ab.normalized; }
+      }
+    }
+    if (bestD > 30f) return; // not on a deck
+    float align = Vector3.Dot(fwd, bestDir);
+    if (Mathf.Abs(align) < 0.82f) return; // crossing, not driving it
+    Vector3 dir = align >= 0f ? bestDir : -bestDir;
+    Vector3 lanePt = bestQ + dir * 240f +
+      new Vector3(dir.z, 0f, -dir.x) * 14.5f;
+    Vector3 toLane = lanePt - p; toLane.y = 0f;
+    float wantYaw = Mathf.Atan2(toLane.x, toLane.z) * Mathf.Rad2Deg;
+    float delta = Mathf.DeltaAngle(taxi.transform.eulerAngles.y,
+                                   wantYaw);
+    taxi.laneAssistDegPerSec = Mathf.Clamp(delta * 0.9f, -14f, 14f);
   }
 
   void ResetTaxi() {
@@ -4604,6 +4669,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     if (!started) return;
     SitesTick(Time.deltaTime); // next29 Sites systems
     taxi.offroad = !IsOnRoadOrPad(taxi.transform.position);
+    UpdateLaneAssist(); // next34 straight GAS stays on asphalt
     // Sites parity systems: fuel drains with miles, turbo meter,
     // damage from bumps; stopping in a city refuels + repairs free.
     float milesNow = taxi.Mph * Time.deltaTime / 60f;
@@ -4895,6 +4961,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
           // aim at the nearest point on ANY connector/interstate
           if (!aimed) {
             float fbD = 1e18f; Vector3 fbPt = Vector3.zero;
+            Vector3 fbDir = Vector3.forward; // next34 segment dir
             foreach (var lines in new[] { connectorLines, roadLines })
               foreach (var line in lines) {
                 if (LineFar(line, taxi.transform.position, 2600f))
@@ -4908,7 +4975,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                   Vector3 q = line[j] + ab * t;
                   float d = Vector3.Distance(
                     taxi.transform.position, q);
-                  if (d < fbD) { fbD = d; fbPt = q; }
+                  if (d < fbD) { fbD = d; fbPt = q;
+                    fbDir = ab.normalized; } // next34
                 }
               }
             if (fbD < 1e17f && fbD > 24f) {
@@ -4922,12 +4990,15 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
               aim = fbPt - taxi.transform.position;
             }
             else if (fbD < 1e17f) {
-              // next28: on asphalt already -- aim along the road
-              // toward the beacon side, never straight off-road
-              Vector3 along = beaconPos - fbPt; along.y = 0f;
-              if (along.sqrMagnitude > 1f)
-                aim = fbPt + along.normalized * 320f -
-                      taxi.transform.position;
+              // next34: on asphalt already -- aim ALONG the road
+              // segment (signed toward the beacon) at the right
+              // lane, never diagonally across grass (void cause)
+              Vector3 toB2 = beaconPos - fbPt; toB2.y = 0f;
+              Vector3 dir34 = fbDir;
+              if (Vector3.Dot(dir34, toB2) < 0f) dir34 = -dir34;
+              Vector3 lane34 = fbPt + dir34 * 320f +
+                new Vector3(dir34.z, 0f, -dir34.x) * 14.5f;
+              aim = lane34 - taxi.transform.position;
             }
           }
         }
