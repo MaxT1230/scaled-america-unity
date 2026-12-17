@@ -719,7 +719,7 @@ def main():
             fails.append(f"next23 missing {token}")
     print("next23: entry-point guidance, connector snap, offroad bands, sign facing, density")
     # --- next24: load faster ---
-    for token in ("next24 load faster", "DeferredWorldBuild", "next24 green highway", "next24 camera clipped", "next24 floating signs"):
+    for token in ("next24 load faster", "DeferredWorldBuild", "next36 ROAD COLOR/TAXI", "next24 camera clipped", "next24 floating signs"):
         if token not in gb:
             fails.append(f"next24 missing {token}")
     import glob as _glob, re as _re
@@ -809,8 +809,8 @@ def main():
     _tx = [v[0] for v in _rear_top]
     print(f"next28 TAXI rear top verts x {min(_tx):.2f}..{max(_tx):.2f}")
     _mm = open(os.path.join(ROOT, "Tools/make_models.py")).read()
-    if "glyph(kind,-0.42+i*0.28,-0.44)" not in _mm:
-        fails.append("next34 TAXI letter order missing")
+    if "glyph(kind, 0.42-i*0.28,-0.44)" not in _mm:
+        fails.append("next36 TAXI letter order missing")
     if "smooth vertex normals" not in _mm or "meadow" not in _mm:
         fails.append("next28 terrain normals/biomes missing")
     _terr = open(os.path.join(MODELS, "terrain_america.obj")).read()
@@ -1032,6 +1032,31 @@ def main():
         fails.append(f"next35 spawn sim off={_off} maxd={_maxd:.1f}")
     print("next35: Sites highway spawn, junction lane assist, "
           "trees/props clear of decks")
+    # --- next36: road surface color / rear TAXI ---
+    for token in ("next36 ROAD COLOR/TAXI", "am36", "_Cull",
+                  "deck clear of terrain/water"):
+        if token not in gb:
+            fails.append(f"next36 missing {token}")
+    if 'Mat(new Color(0.09f,0.09f,0.10f))' in gb:
+        fails.append("next36 blue-tinted asphalt still present")
+    # shipped taxi_checker rear letter order (file-x, vert counts
+    # T=72 A=180 X=144 I=108) must read TAXI left to right
+    import collections as _col
+    _parts = _col.defaultdict(list); _cur = None
+    for _ln in open(os.path.join(MODELS, "taxi_checker.obj")):
+        _p = _ln.split()
+        if not _p: continue
+        if _p[0] == "o": _cur = _p[1]
+        elif _p[0] == "v": _parts[_cur].append(tuple(map(float, _p[1:4])))
+    _names = {72: "T", 180: "A", 144: "X", 108: "I"}
+    _sel = [v for v in _parts["taxiletters_black"] if abs(v[2] + 0.44) < 0.1]
+    _order = "".join(_names.get(len([v for v in _sel
+                     if abs(v[0] - cx) < 0.14]), "?")
+                     for cx in (-0.42, -0.14, 0.14, 0.42))
+    print(f"next36 TAXI rear file-x order {_order}")
+    if _order != "TAXI":
+        fails.append(f"next36 TAXI rear order {_order}")
+    print("next36: neutral double-sided asphalt, deck lift, TAXI rear")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +

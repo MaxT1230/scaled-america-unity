@@ -8,6 +8,12 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next36 ROAD COLOR/TAXI: asphalt early-return bypassed
+// the double-sided fix (culled deck showed blue water/green
+// terrain) and blue/green ambient tinted near-black asphalt;
+// neutral dark double-sided asphalt + higher deck lift.
+// Rear TAXI read IXAT live: letter order swapped both faces
+// and taxi_checker regenerated so the flip actually ships.
 // next35 LONG VOID/TREE: ROOT CAUSE -- spawn faced EAST on the
 // grid street, but no highway leaves NYC east (I-95 Boston is
 // NE 35deg, I-95 Philly SW, I-87 north); east GAS crossed the
@@ -534,6 +540,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   }
 
   static Material PaletteMat(string key, Color paint) {
+    key = (key ?? "").Trim().ToLowerInvariant()
+      .Replace(" (instance)", ""); // next36 exact key match
     // imported real models: baked color materials k_<rrggbb>
     if (key.Length == 8 && key.StartsWith("k_")) {
       int r = System.Convert.ToInt32(key.Substring(2, 2), 16);
@@ -544,8 +552,17 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     // FLAT-COLOR presentation like the reference video: no PBR
     // textures, clean solid surfaces (Max: stop making it how
     // it is, make it like the game I sent).
-    if (key == "asphalt") return Mat(new Color(0.09f,0.09f,0.10f));
-    if (key == "asphalt2") return Mat(new Color(0.13f,0.13f,0.14f));
+    if (key == "asphalt" || key == "asphalt2") {
+      // next36: neutral dark (no blue tint for ambient to amplify)
+      // and DOUBLE-SIDED here -- the old early return bypassed
+      // the _Cull fix below, so culled deck faces showed the
+      // blue water / green terrain underneath (Max screenshot).
+      var am36 = Mat(key == "asphalt" ? new Color(0.075f,0.075f,0.075f)
+                                      : new Color(0.11f,0.11f,0.11f));
+      if (am36.HasProperty("_Cull")) am36.SetFloat("_Cull", 0f);
+      if (am36.HasProperty("_Glossiness")) am36.SetFloat("_Glossiness", 0f);
+      return am36;
+    }
     if (key == "sidewalk") return Mat(new Color(0.72f,0.71f,0.67f));
     if (key == "urbanground") return Mat(new Color(0.23f,0.24f,0.27f)); // next22 natural grass: no neon
     if (key == "median" || key == "farm1") return Mat(new Color(0.25f,0.45f,0.21f));
@@ -588,11 +605,6 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     if (key == "glass") return Mat(new Color(0.07f,0.15f,0.26f), false, 1);
     if (key == "chrome" || key == "hub" || key == "guardrail")
       return Mat(new Color(0.74f,0.76f,0.80f), false, 1);
-    if (key == "asphalt" || key == "asphalt2") {
-      var am = Mat(palette[key], false, 2);                // wet-look roads
-      if (am.HasProperty("_Cull")) am.SetFloat("_Cull", 0f); // next24 green highway: asphalt never culled away
-      return am;
-    }
     if (key.StartsWith("sky_") || key == "cloud" || key == "cloudshade")
       return Mat(palette[key], true);                      // unlit sky/clouds
     Color c;
@@ -2315,7 +2327,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (!stripHw) visibleBarrierSegs.Add(
           new Vector4(p0.x, p0.z, p1.x, p1.z)); // next26 visible only
         QueueProp(chunk.transform, "highway_1000",
-                  mid + Vector3.up * (0.18f + (i % 2) * 0.008f),
+                  mid + Vector3.up * (0.50f + (i % 2) * 0.008f) // next36 deck clear of terrain/water,
                   new Vector3(1f, 1f, segLen / 1000f * 1.05f), ang, // next26 BIG 4-lane model
                   false, pitch, stripHw);
                   // next17: 14% overlap + wider deck seals gaps;

@@ -1271,11 +1271,12 @@ def make_taxi_checker():
             letters.box(cx,y,cz,t,0.32,d)
             letters.box(cx,y-0.13,cz,0.16,t,d)
     for i,kind in enumerate("TAXI"):
-        # next34: live next33 rear read IXAT, so flip BOTH
-        # faces back to the next30 order. Glyphs T/A/X/I are
-        # symmetric; only letter order can mirror.
-        glyph(kind,-0.42+i*0.28,-0.44)  # rear reads TAXI
-        glyph(kind, 0.42-i*0.28, 0.14)  # front reads TAXI
+        # Glyphs T/A/X/I are symmetric; only order can mirror.
+        # next36: live rear read IXAT with the order above, so
+        # swap BOTH faces; regenerated obj verified by validator
+        # (file-x rear order must be T,A,X,I left to right).
+        glyph(kind, 0.42-i*0.28,-0.44)  # rear reads TAXI
+        glyph(kind,-0.42+i*0.28, 0.14)  # front reads TAXI
     return m
 
 def make_car_detail():
