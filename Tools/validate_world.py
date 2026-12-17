@@ -489,12 +489,12 @@ def main():
     print(f"generic lots={len(lots)} footprint-on-street={len(bad_lots)} {bad_lots[:4]}")
     if bad_lots:
         fails.append(f"generic lots on street: {bad_lots[:4]}")
-    for token in ("city + dirOut * 108f", "SPAWN STREET",
+    for token in ("next32 JUST SITES CODE", "SPAWN STREET",
                   "pedSide.Add(k % 2 == 0 ? 11.5f : -11.5f)"):
         if token not in gb:
             fails.append(f"GameBootstrap missing {token}")
     # next13: continuity / hitboxes / minimap / real audio
-    for token in ("BuildExitAvenues(roads)", "ModelHalf(bm)",
+    for token in ("next32 JUST SITES CODE", "ModelHalf(bm)",
                   "tc.halfW", "DrawLocalSeg", "avenue planted-median",
                   "lat < 1.99f", "Resources.Load<AudioClip>"):
         if token not in gb:
@@ -586,8 +586,8 @@ def main():
                            "TrafficCar.cs")).read()
     tx = open(os.path.join(ROOT, "Assets", "Scripts",
                            "TaxiController.cs")).read()
-    for token in ("road_joint", "merge deck flush",
-                  "ALWAYS build cardinal exits",
+    for token in ("road_joint", "next32 JUST SITES CODE",
+                  "next32 JUST SITES CODE",
                   "road decks FIRST", "next26 ZERO INVISIBLE WALLS",
                   "slide along the wall", "31.35f"):
         if token not in gb:
@@ -695,11 +695,11 @@ def main():
     # --- next22: guardrails/overlaps/grass/signs, HUD untouched ---
     for token in ("next22 guardrails never through road/taxi",
                   "ChunkCrossesRoadSeg(p0, p1, line)",
-                  "ChunkCrossesRoadSeg(p0, p1, conn)",
+                  "next32 JUST SITES CODE",
                   "next22 natural grass: no neon",
                   "visibleBarrierSegs.Add",
-                  "next22 highway signs visible on route from spawn",
-                  "AvenueRouteSigns(roads, conn",
+                  "next32 JUST SITES CODE",
+                  "next32 JUST SITES CODE",
                   "next22 invisible wall around highway junction",
                   "NearCrossing(pos, 95f)"):
         if token not in gb:
@@ -711,7 +711,7 @@ def main():
     for token in ("next23 ROUTE ALWAYS ON ASPHALT",
                   "aim at its nearest ENTRY point",
                   "never aim straight across grass/water",
-                  "snap onto the nearest",
+                  "next32 JUST SITES CODE",
                   "Only street bands are road",
                   "next23 floating I-95 labels",
                   "next23 denser interstate"):
@@ -734,9 +734,9 @@ def main():
                 ROOT, f"Assets/Resources/Models/{_u}.obj")):
             fails.append(f"next24 unused model ships: {_u}")
     # --- next25: highway in ground + actual highway system ---
-    for token in ("next25 HIGHWAY IN GROUND", "next25 actual highway system",
+    for token in ("next25 HIGHWAY IN GROUND", "next32 JUST SITES CODE",
                   "ramp_wedge", "next25 denser roadside",
-                  "next25 deck above ground"):
+                  "next32 JUST SITES CODE"):
         if token not in gb:
             fails.append(f"next25 missing {token}")
     _mm = open(os.path.join(ROOT, "Tools/make_models.py")).read()
@@ -750,7 +750,7 @@ def main():
     # --- next26: REAL REAL BIG highways, zero invisible walls ---
     for token in ("next26 ZERO INVISIBLE WALLS", "visibleBarrierSegs",
                   "visibleMedianSegs", "next26 BIG 4-lane model",
-                  "next26 BIG ramp", "next26 4 lanes"):
+                  "next32 JUST SITES CODE", "next26 4 lanes"):
         if token not in gb:
             fails.append(f"next26 missing {token}")
     if "foreach (var line in roadLines) {\n          if (LineFar(line, center, 24f))" in gb:
@@ -777,11 +777,11 @@ def main():
         fails.append("next27 Sites plates still hidden")
     print("next27: Sites HUD/features restored bigger, DF minimal HUD off")
     # --- next28: green-void continuity + alive + terrain ---
-    for token in ("next28 GREEN VOID", "straight lead-in",
+    for token in ("next28 GREEN VOID", "next32 JUST SITES CODE",
                   "decks AHEAD of the taxi", "dist > 120f",
                   "next28 no start gate", "PlaceAvenueTraffic",
                   "next28 ALIVE", "next28 alive: every city",
-                  "meadow", "scrub", "Avenue Exit",
+                  "meadow", "scrub", "next32 JUST SITES CODE",
                   '"Highway " + r.hw'):
         if token not in gb:
             fails.append(f"next28 missing {token}")
@@ -858,6 +858,15 @@ def main():
         if bad in gb:
             fails.append(f"next31 non-Sites still present {bad}")
     print("next31: non-Sites stripped, exact Sites map/world bigger")
+    # --- next32: JUST Sites code ---
+    for token in ("next32 JUST SITES CODE", "START DRIVING"):
+        if token not in gb:
+            fails.append(f"next32 missing {token}")
+    for bad in ("RealRoads", "BuildExitAvenues(roads)", "AvenueRouteSigns(roads",
+                "connectorLines.Add", "bend1", "hasReal"):
+        if bad in gb:
+            fails.append(f"next32 non-Sites still present {bad}")
+    print("next32: straight Sites highways, avenues/OSM deleted")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +

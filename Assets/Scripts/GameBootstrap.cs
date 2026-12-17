@@ -2181,46 +2181,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       Vector3 dir = (b - a).normalized;
       Vector3 perp = new Vector3(dir.z, 0f, -dir.x);
       float len = Vector3.Distance(a, b);
-      // bypass offset + gentle curve so highways feel driven, not ruled
-      Vector3 a2 = a + perp * 165f, b2 = b + perp * 165f;
-      // real TURNS: sweeping S-curves through the terrain, not
-      // straight lines. Two sine bends under a sin(pi t) envelope
-      // so the route still lands on both city bypass points.
-      float seed = a.x * 0.0013f + b.z * 0.0017f;
-      float bend1 = Mathf.Min(430f, len * 0.055f) *
-        (Mathf.Sin(seed) > 0 ? 1f : -1f);
-      float bend2 = Mathf.Min(300f, len * 0.038f) *
-        (Mathf.Cos(seed * 1.7f) > 0 ? 1f : -1f);
-      float phase = seed * 3.1f;
-      int chunks = Mathf.Max(2, Mathf.RoundToInt(len / 430f));
-      var line = new List<Vector3>();
-      // REAL OpenStreetMap geometry where baked (I-95 DC-Boston,
-      // I-87 NYC-Albany); procedural S-curves elsewhere.
-      float[,] realPts;
-      bool hasReal = RealRoads.Routes.TryGetValue(r.a + "|" + r.b, out realPts);
-      bool realRev = false;
-      if (!hasReal) {
-        hasReal = RealRoads.Routes.TryGetValue(r.b + "|" + r.a, out realPts);
-        realRev = hasReal;
-      }
-      // CONTINUITY: every route runs city-center to city-center so
-      // street -> ramp -> divided highway never ends in terrain.
-      var rawLine = new List<Vector3> { a };
-      if (hasReal) {
-        for (int i = 0; i < realPts.GetLength(0); i++) {
-          int idx = realRev ? realPts.GetLength(0) - 1 - i : i;
-          rawLine.Add(CityData.Proj(realPts[idx, 0], realPts[idx, 1]));
-        }
-      } else {
-        int steps = Mathf.Max(8, chunks * 2);
-        for (int i = 0; i <= steps; i++) {
-          float t = (float)i / steps;
-          float env = Mathf.Sin(t * Mathf.PI);
-          rawLine.Add(Vector3.Lerp(a2, b2, t) + perp *
-            (env * bend1 + env * Mathf.Sin(t * Mathf.PI * 2f + phase) * bend2));
-        }
-      }
-      rawLine.Add(b);
+      // next32 JUST SITES CODE: Sites highways are straight
+      // city-center to city-center segments (merged strip
+      // geometry in scaled-america-road-trip-sites.html).
+      // OSM curves, S-bends and bypass offsets removed.
+      var rawLine = new List<Vector3> { a, b };
       float totalLen = 0f;
       for (int i = 0; i + 1 < rawLine.Count; i++)
         totalLen += Vector3.Distance(rawLine[i], rawLine[i+1]);
@@ -2267,33 +2232,9 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       int drawn = 0;
       for (int i = 0; i < chunks; i++) {
         Vector3 p0 = line[i], p1 = line[i+1];
-        // CLEAN CITY ENTRY: never draw divided-highway chunks (or
-        // their guardrails/props) through the city street grid --
-        // that overlap was the chaotic crisscross at NYC spawn.
-        // Clip the chunk to the part outside both city pads; the
-        // city grid + ramp carry the last stretch visually.
-        {
-          float t0 = 0f, t1 = 1f;
-          foreach (var endC in new[] { (a, r.a), (b, r.b) }) {
-            Vector3 cc = endC.Item1;
-            float d0 = Vector3.Distance(p0, cc);
-            float d1 = Vector3.Distance(p1, cc);
-            // divided highway starts outside the downtown; the
-            // connector avenue (below) carries traffic through it
-            Vector3 clipDir = (p0 - cc); clipDir.y = 0f;
-            if (clipDir.sqrMagnitude > 1f) clipDir.Normalize();
-            float padR = DowntownDirRadius(endC.Item2, clipDir) - 30f;
-            if (d0 < padR && d1 >= padR)
-              t0 = Mathf.Max(t0, (padR - d0) / Mathf.Max(1f, d1 - d0));
-            if (d1 < padR && d0 >= padR)
-              t1 = Mathf.Min(t1, 1f - (padR - d1) / Mathf.Max(1f, d0 - d1));
-            if (d0 < padR && d1 < padR) { t0 = 1f; t1 = 0f; }
-          }
-          if (t1 - t0 < 0.04f) continue;
-          Vector3 q0 = Vector3.Lerp(p0, p1, t0);
-          Vector3 q1 = Vector3.Lerp(p0, p1, t1);
-          p0 = q0; p1 = q1;
-        }
+        // next32 JUST SITES CODE: highway drawn full length
+        // into the city grid like Sites merged strips, so
+        // street -> highway is continuous asphalt, no gap.
         drawn++;
         Vector3 mid = (p0 + p1) / 2f;
         float segLen = Vector3.Distance(p0, p1);
@@ -2307,7 +2248,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
           Mathf.Max(1f, Vector3.Distance(
             new Vector3(p0.x,0,p0.z), new Vector3(p1.x,0,p1.z)))) *
           Mathf.Rad2Deg;
-        bool stripHw = ChunkCrossesRoadSeg(p0, p1, line);
+        bool stripHw = ChunkCrossesRoadSeg(p0, p1, line) || InsideDowntown(mid, 30f); // next32 no rails/walls in grid
         if (!stripHw) visibleBarrierSegs.Add(
           new Vector4(p0.x, p0.z, p1.x, p1.z)); // next26 visible only
         QueueProp(chunk.transform, "highway_1000",
@@ -2468,227 +2409,10 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         }
         RegisterCull(chunk, mid, 8400f);
       }
-      // CONNECTOR AVENUES: city center -> merge point on the
-      // interstate, so streets CONNECT to highways with no gap,
-      // dead-end or offroad stretch. Avenue chunks follow a smooth
-      // curve whose end tangent matches the highway direction.
-      foreach (var end in new[] { (a, r.a, false), (b, r.b, true) }) {
-        Vector3 city = end.Item1;
-        Vector3 dirOut0 = (TrafficCar.PointAt(rawLine,
-          end.Item3 ? totalLen - 400f : 400f) - city);
-        dirOut0.y = 0f; dirOut0.Normalize();
-        float dirR = DowntownDirRadius(end.Item2, dirOut0);
-        float mergeDist = Mathf.Min(totalLen * 0.42f, dirR + 330f);
-        Vector3 merge = TrafficCar.PointAt(rawLine,
-                          end.Item3 ? totalLen - mergeDist : mergeDist);
-        Vector3 ahead = TrafficCar.PointAt(rawLine,
-                          end.Item3 ? totalLen - mergeDist - 120f
-                                    : mergeDist + 120f);
-        Vector3 hwDir = (ahead - merge); hwDir.y = 0f;
-        if (end.Item3) hwDir = -hwDir;
-        hwDir.Normalize();
-        Vector3 dirOut = (merge - city); dirOut.y = 0f;
-        dirOut.Normalize();
-        bool realCity = RealCities.ByCity.ContainsKey(end.Item2);
-        // Avenue starts ON a real street: snap the desired edge
-        // point to the nearest real street segment point in the
-        // merge direction, so street -> avenue -> interstate is one
-        // continuous drivable surface (validated in validate_world).
-        Vector3 connStart = realCity
-          ? city + dirOut * Mathf.Max(60f, dirR - 78f)
-          : city + dirOut * 108f; // generic grid edge (streets end 120)
-        if (!realCity) {
-          // next23: diagonal start at 108u sits BETWEEN grid
-          // streets on a grass block -- snap onto the nearest
-          // grid street so street -> avenue is continuous asphalt
-          float[] offs = { -300f,-180f,-60f,0f,60f,180f,300f };
-          Vector3 rel = connStart - city; float bd2 = 1e18f;
-          Vector3 snapped = connStart;
-          foreach (float o in offs) {
-            Vector3 cand = city + new Vector3(o, 0f,
-              Mathf.Clamp(rel.z, -430f, 430f));
-            float d = Vector3.Distance(connStart, cand);
-            if (d < bd2) { bd2 = d; snapped = cand; }
-            cand = city + new Vector3(
-              Mathf.Clamp(rel.x, -430f, 430f), 0f, o);
-            d = Vector3.Distance(connStart, cand);
-            if (d < bd2) { bd2 = d; snapped = cand; }
-          }
-          connStart = snapped;
-        }
-        if (realCity) {
-          var info = RealCities.ByCity[end.Item2];
-          float bestD = 1e18f; Vector3 bestPt = connStart;
-          for (int i = 0; i < info.segs.GetLength(0); i++) {
-            Vector3 sa = city + new Vector3(info.segs[i,0], 0f,
-                                            info.segs[i,1]);
-            Vector3 sb = city + new Vector3(info.segs[i,2], 0f,
-                                            info.segs[i,3]);
-            Vector3 ab = sb - sa; ab.y = 0f;
-            float t = Mathf.Clamp01(Vector3.Dot(connStart - sa, ab) /
-                                    Mathf.Max(1f, ab.sqrMagnitude));
-            Vector3 q = sa + ab * t;
-            float d = Vector3.Distance(connStart, q);
-            // prefer outer streets (avenue leaves town, not downtown)
-            if (Vector3.Distance(q, city) < dirR * 0.45f) d += 400f;
-            if (d < bestD) { bestD = d; bestPt = q; }
-          }
-          if (bestD < 520f) connStart = bestPt;
-        }
-        float connLen = Vector3.Distance(connStart, merge);
-        // next28 GREEN VOID: straight lead-in along dirOut first
-        // (the old pure bezier curved away from the street the
-        // driver was on, leaving straight GAS driving on grass),
-        // then bezier to the merge arriving along hwDir.
-        Vector3 leadEnd = connStart + dirOut *
-          Mathf.Min(connLen * 0.80f, 1400f); // next31 Sites straight
-        float bezLen = Vector3.Distance(leadEnd, merge);
-        Vector3 c1 = leadEnd + dirOut * bezLen * 0.45f;
-        Vector3 c2 = merge - hwDir * bezLen * 0.38f;
-        var conn = new List<Vector3>();
-        int leadSteps = Mathf.Max(1, Mathf.RoundToInt(
-          Vector3.Distance(connStart, leadEnd) / 58f));
-        for (int k = 0; k < leadSteps; k++)
-          conn.Add(Vector3.Lerp(connStart, leadEnd,
-                                (float)k / leadSteps));
-        int cSteps = Mathf.Max(6, Mathf.RoundToInt(bezLen / 58f));
-        for (int k = 0; k <= cSteps; k++) {
-          float t = (float)k / cSteps, u = 1f - t;
-          Vector3 pt = u*u*u*leadEnd + 3*u*u*t*c1 + 3*u*t*t*c2 +
-                   t*t*t*merge;
-          // graded avenue deck: flat in town, DEM deck at merge
-          Vector3 mp = pt + CityData.WorldOffset;
-          float mlon = mp.x / CityData.KX + CityData.CLON;
-          float mlat = mp.z / CityData.KZ + CityData.CLAT;
-          pt.y = ElevHeight(ElevMeters(mlat, mlon)) * 0.60f *
-                 Smooth01(0.25f, 0.95f, t);
-          conn.Add(pt);
-        }
-        for (int k = 1; k < conn.Count; k++) {
-          float segH = Vector3.Distance(
-            new Vector3(conn[k].x,0,conn[k].z),
-            new Vector3(conn[k-1].x,0,conn[k-1].z));
-          float maxDy = segH * 0.055f + 1.5f;
-          float dy = Mathf.Clamp(conn[k].y - conn[k-1].y,
-                                 -maxDy, maxDy);
-          conn[k] = new Vector3(conn[k].x, conn[k-1].y + dy,
-                                conn[k].z);
-        }
-        // merge deck flush with the interstate deck (avenue DEM
-        // height vs graded highway height differed by units in
-        // high cities = step/gap at the merge)
-        {
-          float md; float mergeY = NearestLineY(roadLines, merge, out md);
-          for (int k = 0; k < conn.Count; k++) {
-            float t = (float)k / (conn.Count - 1);
-            float w = Smooth01(0.55f, 1f, t);
-            conn[k] = new Vector3(conn[k].x,
-              Mathf.Lerp(conn[k].y, mergeY, w), conn[k].z);
-          }
-        }
-        connectorLines.Add(conn);
-        connectorCity.Add(CityIndex(end.Item2));
-        for (int k = 0; k + 1 < conn.Count; k++) {
-          Vector3 p0 = conn[k], p1 = conn[k+1];
-          Vector3 mid = (p0 + p1) / 2f;
-          float segLen = Vector3.Distance(p0, p1);
-          float ang = Mathf.Atan2(p1.x - p0.x, p1.z - p0.z) *
-                      Mathf.Rad2Deg;
-          var chunk = new GameObject("Avenue " + r.hw);
-          chunk.transform.SetParent(roads);
-          chunk.transform.position = mid;
-          float pitch = -Mathf.Atan2(p1.y - p0.y,
-            Mathf.Max(1f, Vector3.Distance(
-              new Vector3(p0.x,0,p0.z), new Vector3(p1.x,0,p1.z)))) *
-            Mathf.Rad2Deg;
-          // raised deck inside the city grid so avenue asphalt
-          // never z-fights / doubles markings with grid streets
-          float lift = DistToCities(mid) < 448f ? 0.24f // next24 green highway: deck clear of city pad
-                       : 0.16f + (k % 2) * 0.008f; // next25 deck above ground
-          bool stripAv = ChunkCrossesRoadSeg(p0, p1, conn);
-          if (!stripAv) visibleMedianSegs.Add(
-            new Vector4(p0.x, p0.z, p1.x, p1.z)); // next26 visible only
-          QueueProp(chunk.transform, "avenue_100",
-                    mid + Vector3.up * lift,
-                    new Vector3(1.4f, 1f, segLen / 100f * 1.07f), ang, // next26 big avenue
-                    false, pitch, stripAv);
-          if (k > 0)
-            QueueProp(chunk.transform, "road_joint",
-                      p0 + Vector3.up * (lift + 0.01f),
-                      new Vector3(1.1f, 1f, 1.1f), ang, false, pitch); // next26
-          RegisterCull(chunk, mid, 8400f);
-        }
-        // next25 actual highway system: merge + exit ramp wedges
-        // (gore asphalt + guardrail + chevrons, model file
-        // ramp_wedge) and an overhead gantry AT the merge so the
-        // route reads divided highway / ramps / exits / signs.
-        {
-          float mAng0 = Mathf.Atan2(hwDir.x, hwDir.z) * Mathf.Rad2Deg;
-          Vector3 mSide0 = new Vector3(hwDir.z, 0f, -hwDir.x);
-          float mergeDeckY; float md0;
-          mergeDeckY = NearestLineY(roadLines, merge, out md0);
-          Vector3 mergePos = merge; mergePos.y = mergeDeckY;
-          // on-ramp acceleration wedge downstream of the merge
-          QueueProp(roads, "ramp_wedge",
-            mergePos + hwDir * 95f + mSide0 * 24f +
-              Vector3.up * 0.16f,
-            new Vector3(1.9f, 1f, 1.7f), mAng0, false, 0f, false); // next26 BIG ramp
-          // off-ramp exit wedge upstream, mirrored
-          QueueProp(roads, "ramp_wedge",
-            mergePos - hwDir * 190f + mSide0 * 24f +
-              Vector3.up * 0.16f,
-            new Vector3(-1.9f, 1f, -1.7f), mAng0, false, 0f, false); // next26 BIG exit
-          var mg = SpawnModel(roads, "sign_gantry",
-            mergePos + hwDir * 40f,
-            new Vector3(1.65f, 0.85f, 0.85f), mAng0 + 180f, // next26 big gantry
-            Color.white, false);
-          if (mg) {
-            foreach (int sgn in new[] { 1, -1 })
-              AddSolidCircle(mergePos + hwDir * 40f +
-                mSide0 * sgn * 31.35f, 0.5f, 9f); // next26
-            SignTextBoth(mg.transform, r.hw.Split('·')[0] + "  " +
-              CityData.Cities[CityIndex(end.Item3 ? r.a : r.b)].n
-                .ToUpper(),
-              new Vector3(14f, 9.6f, 0f), 0.40f, Color.white, 0.62f);
-            SignTextBoth(mg.transform, "EXIT  " +
-              CityData.Cities[CityIndex(end.Item2)].n.ToUpper(),
-              new Vector3(-14f, 9.6f, 0f), 0.40f, Color.white, 0.62f);
-          }
-        }
-        AvenueRouteSigns(roads, conn, r.hw.Split('·')[0],
-          CityData.Cities[CityIndex(end.Item3 ? r.a : r.b)].n);
-        // (avenue gantry removed: giant sign filled the screen)
-        // merge signage: shield + green guide sign at the ramp
-        Vector3 mSide = new Vector3(hwDir.z, 0f, -hwDir.x);
-        Vector3 signPos = merge - hwDir * 90f + mSide * 36f; // next26
-        float mAng = Mathf.Atan2(hwDir.x, hwDir.z) * Mathf.Rad2Deg;
-        var shield = SpawnModel(roads, "shield", signPos,
-                                Vector3.one * 2.4f, mAng + 180f,
-                                Color.white, false);
-        if (shield) SignTextBoth(shield.transform, r.hw.Split('·')[0],
-                             new Vector3(0, 5.05f, 0f), 0.52f,
-                             Color.white, 0.30f);
-        Vector3 guidePos = city + dirOut * (dirR + 60f) +
-                           new Vector3(dirOut.z, 0f, -dirOut.x) * 21f;
-        var guide = SpawnModel(roads, "roadsign", guidePos,
-                               Vector3.one * 1.9f, mAng + 180f,
-                               Color.white, false);
-        if (guide) SignTextBoth(guide.transform,
-          r.hw.Split('·')[0] + " " +
-          CityData.Cities[CityIndex(end.Item3 ? r.a : r.b)].n.ToUpper(),
-          new Vector3(0, 5.3f, 0f), 0.40f, Color.white);
-      }
-    }
-    BuildExitAvenues(roads);
-    foreach (var c in CityData.Cities) {
-      if (c.pop < 4.5f || RealCities.ByCity.ContainsKey(c.n)) continue;
-      Vector3 p = cityPos[c.n] + new Vector3(330f, 0f, 330f);
-      if (DistToRoads(p) < 210f || DistToConnectors(p) < 210f ||
-          InsideDowntown(p, 120f)) continue;
-      var inter = SpawnModel(roads, "interchange", p,
-        Vector3.one * 1.7f, 24f, Color.white, false); // next26 BIG interchange
-      if (inter) RegisterCull(inter, p, 5800f);
-    }
+      // next32 JUST SITES CODE: connector avenues deleted.
+      // Sites has no connector/exit avenues; straight highways
+      // meet the city grid directly.
+    // next32 exit avenues deleted (not in Sites)
     // Bridges at real crossings, aligned ON the nearest interstate
     // centerline with the deck flush to the highway (no floating
     // decorative bridges beside the road).
@@ -2698,226 +2422,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   // CONTINUITY (Max screenshot 2026-12-17): every city street must
   // continue avenue -> interstate in ALL directions. Existing
   // connectors only cover directions with a named route (NYC had
-  // none east/south -> pale void dead-end). Add cardinal exit
-  // avenues for uncovered directions, merging onto the nearest
-  // interstate, with shields/guide signs, bridge decks over water
-  // and roadside buildings/trees so the city never just vanishes.
-  // next22 highway signs visible on route from spawn: shields +
-  // green guide signs along the avenue itself, so drivers see
-  // them before reaching the interstate (next21 test drive
-  // found no highway furniture beyond spawn).
-  void AvenueRouteSigns(Transform roads, List<Vector3> conn,
-                        string hw, string dest) {
-    if (conn.Count < 4) return;
-    foreach (float frac in new[] { 0.12f, 0.30f, 0.62f, 0.88f }) { // next28 alive signs
-      int k = Mathf.Clamp(Mathf.RoundToInt(frac * (conn.Count - 1)),
-                          1, conn.Count - 2);
-      Vector3 p = conn[k];
-      Vector3 dir = conn[k+1] - conn[k-1]; dir.y = 0f;
-      if (dir.sqrMagnitude < 1f) continue;
-      dir.Normalize();
-      Vector3 side = new Vector3(dir.z, 0f, -dir.x);
-      float ang = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-      foreach (int sgn in new[] { 1, -1 }) {
-        Vector3 sp = p + side * sgn * 26f; // next26 sp.y = p.y;
-        if (DistToRoads(sp) < 31f || DistToConnectors(sp) < 20f) continue; // next26
-        var shield = SpawnModel(roads, "shield", sp,
-          Vector3.one * 2.7f, ang + (sgn > 0 ? 180f : 0f),
-          Color.white, false);
-        if (shield) {
-          SignTextBoth(shield.transform, hw,
-            new Vector3(0, 5.05f, 0f), 0.52f, Color.white, 0.30f);
-          AddSolidCircle(sp, 0.32f, 7f);
-        }
-        Vector3 gp = p - side * sgn * 26f; // next26 gp.y = p.y;
-        if (DistToRoads(gp) < 31f || DistToConnectors(gp) < 20f) continue; // next26
-        var guide = SpawnModel(roads, "roadsign", gp,
-          Vector3.one * 1.9f, ang + (sgn > 0 ? 0f : 180f),
-          Color.white, false);
-        if (guide) {
-          SignTextBoth(guide.transform, hw + " " + dest.ToUpper(),
-            new Vector3(0, 5.3f, 0f), 0.40f, Color.white);
-          AddSolidCircle(gp, 0.32f, 7f);
-        }
-      }
-    }
-  }
-  void BuildExitAvenues(Transform roads) {
-    Vector3[] cardinals = { Vector3.right, -Vector3.right,
-                            Vector3.forward, -Vector3.forward };
-    string[] dirNames = { "EAST", "WEST", "NORTH", "SOUTH" };
-    for (int ci = 0; ci < CityData.Cities.Length; ci++) {
-      var c = CityData.Cities[ci];
-      Vector3 city = cityPos[c.n];
-      var covered = new List<Vector3>();
-      for (int i = 0; i < connectorLines.Count; i++) {
-        if (connectorCity[i] != ci) continue;
-        Vector3 d = connectorLines[i][connectorLines[i].Count/2] - city;
-        d.y = 0f;
-        if (d.sqrMagnitude > 100f) covered.Add(d.normalized);
-      }
-      for (int di = 0; di < 4; di++) {
-        Vector3 dir = cardinals[di];
-        // ALWAYS build cardinal exits: a covered diagonal
-        // connector still left the cardinal street dead-ending
-        // in grass at the grid edge (road gap, Max next14)
-        bool isCovered = false;
-        foreach (var cd in covered)
-          if (Vector3.Dot(cd, dir) > 0.97f) isCovered = true;
-        if (isCovered) continue;
-        // nearest interstate point in this direction
-        Vector3 merge = city + dir * 760f; Vector3 hwDir = dir;
-        string hwName = "INTERSTATE"; float bestScore = 1e18f;
-        for (int li = 0; li < roadLines.Count; li++) {
-          var line = roadLines[li];
-          for (int j = 0; j + 1 < line.Count; j++) {
-            Vector3 a = line[j], ab = line[j+1] - a; ab.y = 0f;
-            if (ab.sqrMagnitude < 1f) continue;
-            float t = Mathf.Clamp01(Vector3.Dot(city + dir*620f - a, ab)
-                                    / ab.sqrMagnitude);
-            Vector3 q = a + ab * t;
-            Vector3 rel = q - city; rel.y = 0f;
-            float dc = rel.magnitude;
-            if (dc < 280f || dc > 1500f) continue;
-            if (Vector3.Dot(rel / dc, dir) < 0.45f) continue; // next28 merge ahead, not sideways
-            float rayDist = Vector3.Cross(rel, dir).magnitude;
-            float score = rayDist * 1.6f + dc * 0.30f; // next28
-            if (score < bestScore) {
-              bestScore = score; merge = q;
-              hwDir = ab.normalized;
-              if (Vector3.Dot(hwDir, rel) < 0f) hwDir = -hwDir;
-              hwName = roadNames[li].Split('·')[0];
-            }
-          }
-        }
-        if (bestScore > 1e17f) {
-          // no interstate in this direction: connect to the
-          // nearest highway point anyway (never end in terrain)
-          float bd = 1e18f;
-          for (int li = 0; li < roadLines.Count; li++)
-            foreach (var q in roadLines[li]) {
-              float d = Vector3.Distance(q, city);
-              if (d > 200f && d < bd) {
-                bd = d; merge = q; hwName = roadNames[li].Split('·')[0];
-              }
-            }
-          Vector3 hd = merge - city; hd.y = 0f;
-          if (hd.sqrMagnitude > 1f) hwDir = hd.normalized;
-        }
-        Vector3 start = city + dir * 84f; // ON the grid street
-        float len = Vector3.Distance(start, merge);
-        // next28 GREEN VOID root cause: cardinal street (z=0) ended
-        // at the grid edge x=430 while the exit avenue bezier had
-        // already curved away -- straight driving = flat green
-        // void, pickup distance growing. Straight lead-in along
-        // the cardinal street past the grid edge, THEN curve.
-        Vector3 leadEnd = start + dir * Mathf.Min(len * 0.85f, 1600f); // next31 straight like Sites
-        float bezLen = Vector3.Distance(leadEnd, merge);
-        Vector3 c1 = leadEnd + dir * bezLen * 0.45f;
-        Vector3 c2 = merge - hwDir * bezLen * 0.38f;
-        var conn = new List<Vector3>();
-        int leadSteps = Mathf.Max(1, Mathf.RoundToInt(
-          Vector3.Distance(start, leadEnd) / 58f));
-        for (int k = 0; k < leadSteps; k++)
-          conn.Add(Vector3.Lerp(start, leadEnd, (float)k / leadSteps));
-        int steps = Mathf.Max(7, Mathf.RoundToInt(bezLen / 58f));
-        for (int k = 0; k <= steps; k++) {
-          float t = (float)k / steps, u = 1f - t;
-          Vector3 pt = u*u*u*leadEnd + 3*u*u*t*c1 + 3*u*t*t*c2 +
-                   t*t*t*merge;
-          Vector3 mp = pt + CityData.WorldOffset;
-          float mlon = mp.x / CityData.KX + CityData.CLON;
-          float mlat = mp.z / CityData.KZ + CityData.CLAT;
-          pt.y = ElevHeight(ElevMeters(mlat, mlon)) * 0.60f *
-                 Smooth01(0.2f, 0.95f, t);
-          conn.Add(pt);
-        }
-        for (int k = 1; k < conn.Count; k++) {
-          float segH = Vector3.Distance(
-            new Vector3(conn[k].x,0,conn[k].z),
-            new Vector3(conn[k-1].x,0,conn[k-1].z));
-          float maxDy = segH * 0.055f + 1.5f;
-          float dy = Mathf.Clamp(conn[k].y - conn[k-1].y, -maxDy, maxDy);
-          conn[k] = new Vector3(conn[k].x, conn[k-1].y + dy, conn[k].z);
-        }
-        {
-          float md; float mergeY = NearestLineY(roadLines, merge, out md);
-          if (md < 60f)
-            for (int k = 0; k < conn.Count; k++) {
-              float t = (float)k / (conn.Count - 1);
-              float w = Smooth01(0.55f, 1f, t);
-              conn[k] = new Vector3(conn[k].x,
-                Mathf.Lerp(conn[k].y, mergeY, w), conn[k].z);
-            }
-        }
-        connectorLines.Add(conn); connectorCity.Add(ci);
-        for (int k = 0; k + 1 < conn.Count; k++) {
-          Vector3 p0 = conn[k], p1 = conn[k+1];
-          Vector3 mid = (p0 + p1) / 2f;
-          float segLen = Vector3.Distance(p0, p1);
-          float ang = Mathf.Atan2(p1.x-p0.x, p1.z-p0.z) * Mathf.Rad2Deg;
-          float pitch = -Mathf.Atan2(p1.y-p0.y, Mathf.Max(1f,
-            Vector3.Distance(new Vector3(p0.x,0,p0.z),
-                             new Vector3(p1.x,0,p1.z)))) * Mathf.Rad2Deg;
-          var chunk = new GameObject("Avenue Exit " + c.n); // next28 cull-exempt name
-          chunk.transform.SetParent(roads);
-          chunk.transform.position = mid;
-          float lift = DistToCities(mid) < 448f ? 0.24f // next24 green highway: deck clear of city pad
-                       : 0.16f + (k % 2) * 0.008f; // next25 deck above ground
-          bool stripAv2 = ChunkCrossesRoadSeg(p0, p1, conn);
-          if (!stripAv2) visibleMedianSegs.Add(
-            new Vector4(p0.x, p0.z, p1.x, p1.z)); // next26 visible only
-          QueueProp(chunk.transform, "avenue_100",
-                    mid + Vector3.up * lift,
-                    new Vector3(1.4f,1f,segLen/100f*1.07f), ang, false, pitch, // next26 big avenue
-                    stripAv2);
-          if (k > 0)
-            QueueProp(chunk.transform, "road_joint",
-                      p0 + Vector3.up * (lift + 0.01f),
-                      new Vector3(1.4f,1f,1.4f), ang, false, pitch); // next26
-          // bridge deck + rails where the avenue crosses water
-          Vector3 mp2 = mid + CityData.WorldOffset;
-          float mlon2 = mp2.x / CityData.KX + CityData.CLON;
-          float mlat2 = mp2.z / CityData.KZ + CityData.CLAT;
-          if (PointInWaterWorld(mid) || ElevMeters(mlat2, mlon2) < -8f) {
-            QueueProp(chunk.transform, "bridge",
-                      mid + new Vector3(0f,-6.3f,0f),
-                      new Vector3(0.62f,1f,segLen/240f*1.05f), ang,
-                      false, pitch);
-            bridgeDecks.Add(new BridgeDeck { a=p0, b=p1, half=13f });
-          }
-          RegisterCull(chunk, mid, 8400f);
-          // roadside density: BuildRoadsideDensity (validated
-          // against ALL lines, next16)
-        }
-        AvenueRouteSigns(roads, conn, hwName, c.n);
-        // shield + green guide sign where the street becomes avenue
-        Vector3 side0 = new Vector3(dir.z, 0f, -dir.x);
-        float sAng = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-        Vector3 shieldPos = city + dir * 196f + side0 * 20f;
-        var shield = SpawnModel(roads, "shield", shieldPos,
-                                Vector3.one*2.4f, sAng+180f,
-                                Color.white, false);
-        if (shield) {
-          SignTextBoth(shield.transform, hwName,
-                       new Vector3(0,5.05f,0), 0.52f, Color.white, 0.30f);
-          if (DistToConnectors(shieldPos) > 15f)
-            AddSolidCircle(shieldPos, 0.32f, 7f);
-        }
-        Vector3 guidePos = city + dir * 150f - side0 * 20f;
-        var guide = SpawnModel(roads, "roadsign", guidePos,
-                               Vector3.one*1.9f, sAng+180f,
-                               Color.white, false);
-        if (guide) {
-          SignTextBoth(guide.transform,
-            hwName + " " + dirNames[di],
-            new Vector3(0,5.3f,0), 0.40f, Color.white);
-          if (DistToConnectors(guidePos) > 15f)
-            AddSolidCircle(guidePos, 0.32f, 7f);
-        }
-      }
-    }
-  }
+  // next32 JUST SITES CODE: AvenueRouteSigns + BuildExitAvenues deleted (not in Sites)
 
   // DENSITY (next16, Max screenshot: empty neon fields, roads
   // crossing, no buildings/trees/city): line every avenue and
@@ -3467,7 +2972,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   }
   // next28: put an avenue car on the connector nearest the taxi
   void PlaceAvenueTraffic(TrafficCar tc) {
-    if (connectorLines.Count == 0) return;
+    // next32 JUST SITES CODE: no avenues; avenue cars drive highways
+    if (connectorLines.Count == 0) { PlaceTraffic(tc); return; }
     Vector3 tp = taxi ? taxi.transform.position : Vector3.zero;
     int best = 0; float bestD = 1e18f, bestAcc = 0f;
     for (int i = 0; i < connectorLines.Count; i++) {
