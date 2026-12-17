@@ -49,6 +49,10 @@ public class GameBootstrap : MonoBehaviour {
   readonly System.Collections.Generic.List<RectTransform> localLines =
     new System.Collections.Generic.List<RectTransform>();
   Transform localMapRoot; float localMapT;
+  readonly List<Transform> billboardTexts = new List<Transform>();
+  readonly List<Vector3> parkedSpots = new List<Vector3>();
+  readonly List<RectTransform> bigStreetLines = new List<RectTransform>();
+  int engineLvl, gripLvl, turboLvl; Text garageText;
   GameObject hudRoot, startRoot, morePanel, pauseLabel, offerPanel;
   GameObject logPanel, mapOverlay, garagePanel, pauseOverlay, photoFlash;
   bool offerPending;
@@ -181,6 +185,9 @@ public class GameBootstrap : MonoBehaviour {
   void Start() {
     Random.InitState(111403);
     cash = PlayerPrefs.GetInt("sart_cash", 100);
+    engineLvl = PlayerPrefs.GetInt("sart_engine", 0);
+    gripLvl = PlayerPrefs.GetInt("sart_grip", 0);
+    turboLvl = PlayerPrefs.GetInt("sart_turbo", 0);
     trips = PlayerPrefs.GetInt("sart_trips", 0);
     // Graphics push (WebGL/phone budget): soft shadows, AA, haze fog,
     // glossy paint/glass/wet asphalt via shared materials, sky dome +
@@ -434,13 +441,13 @@ public class GameBootstrap : MonoBehaviour {
     if (key == "brick") return TexMat("tex_brick", new Color(0.9f,0.85f,0.82f));
     // real-city building facades: procedural window-grid texture,
     // tinted per building family (UVs baked by make_real_cities.py)
-    if (key == "facade_a") return TexMat("tex_facade", new Color(0.98f,0.94f,0.86f));
+    if (key == "facade_a") return TexMat("tex_facade", new Color(1.08f,1.02f,0.92f));
     if (key == "facade_b") return TexMat("tex_facade", new Color(0.84f,0.78f,0.70f));
-    if (key == "facade_c") return TexMat("tex_facade", new Color(0.72f,0.80f,0.94f));
+    if (key == "facade_c") return TexMat("tex_facade", new Color(0.82f,0.90f,1.02f));
     if (key == "facade_d") return TexMat("tex_facade", new Color(0.94f,0.82f,0.70f));
     if (key == "facade_e") return TexMat("tex_facade", new Color(0.80f,0.70f,0.60f));
     if (key == "facade_f") return TexMat("tex_facade", new Color(0.92f,0.90f,0.85f));
-    if (key == "storeglass") return Mat(new Color(0.34f,0.54f,0.68f), false, 1);
+    if (key == "storeglass") return Mat(new Color(0.55f,0.72f,0.82f), false, 1);
     if (key == "water") return WaterMat(); // bright blue, double-sided
     if (key == "desert" || key == "sand")
       return TexMat("tex_grass", new Color(1.05f,0.88f,0.58f));
@@ -822,10 +829,20 @@ public class GameBootstrap : MonoBehaviour {
   // pairing verified on the exit signs.
   void SignTextBoth(Transform parent, string text, Vector3 localPos,
                     float size, Color c, float faceOff = 0.24f) {
-    SignText(parent, text,
-             new Vector3(localPos.x, localPos.y, faceOff), size, c, 180f);
-    SignText(parent, text,
-             new Vector3(localPos.x, localPos.y, -faceOff), size, c, 0f);
+    // ONE camera-facing text (billboard yaw in Update). Two fixed
+    // faces showed through each other mirrored/garbled live.
+    var g = new GameObject("SignText");
+    g.transform.SetParent(parent, false);
+    g.transform.localPosition = localPos;
+    var tm = g.AddComponent<TextMesh>();
+    var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    if (font) { tm.font = font;
+      var lr = g.GetComponent<MeshRenderer>();
+      if (lr && font.material) lr.material = font.material; }
+    tm.text = text; tm.fontSize = 64; tm.characterSize = size;
+    tm.anchor = TextAnchor.MiddleCenter;
+    tm.alignment = TextAlignment.Center; tm.color = c;
+    billboardTexts.Add(g.transform);
   }
 
 
@@ -1979,7 +1996,7 @@ public class GameBootstrap : MonoBehaviour {
           }
         if (!found) return; // never a tower in the street
       }
-      SpawnModel(world, model, lp, Vector3.one * scale, rotY, Color.white);
+      SpawnModel(world, model, lp, Vector3.one * scale * 1.4f, rotY, Color.white);
       if (ClearOfRoads(lp, halfFoot * scale, city))
         AddSolid(lp, halfFoot * scale, halfFoot * scale, rotY, 90f);
       Vector3 fp = lp + new Vector3(halfFoot * scale + 14f, 0f, 10f);
@@ -2136,6 +2153,7 @@ public class GameBootstrap : MonoBehaviour {
                                 false, (k + r) % 5);
           parked.transform.SetParent(world);
           parked.transform.position = curb + Vector3.up * 0.34f;
+          parkedSpots.Add(curb);
           parked.transform.rotation = Quaternion.Euler(0f,
             Mathf.Atan2(dirv.x, dirv.z) * Mathf.Rad2Deg, 0f);
           AddSolid(curb, 1.25f, 2.9f,
@@ -2200,6 +2218,7 @@ public class GameBootstrap : MonoBehaviour {
                                false, k % 5);
         parked3.transform.SetParent(world);
         parked3.transform.position = curb3 + Vector3.up * 0.34f;
+        parkedSpots.Add(curb3);
         parked3.transform.rotation = Quaternion.Euler(0f,
           Mathf.Atan2(fwd3.x, fwd3.z) * Mathf.Rad2Deg +
           (sgn3 > 0 ? 0f : 180f), 0f);
@@ -2296,6 +2315,7 @@ public class GameBootstrap : MonoBehaviour {
                              Vector3.one * wheelScale, 0f, Color.white);
       if (wheel) wheel.name = wNames[i];
     }
+    car.transform.localScale = Vector3.one * (isTaxi ? 1.18f : 1.12f);
     if (isTaxi) {
       // TAXI letters are model geometry on both roof-sign faces
       // (TextMesh rendered huge/mirrored/duplicated — removed).
@@ -2613,6 +2633,40 @@ public class GameBootstrap : MonoBehaviour {
         new Vector2(-tp.x * (mapZoom - 1f),
                     36f - tp.y * (mapZoom - 1f));
     }
+    RefreshBigMapStreets();
+  }
+  void RefreshBigMapStreets() {
+    foreach (var rt in bigStreetLines) if (rt) Destroy(rt.gameObject);
+    bigStreetLines.Clear();
+    if (!bigMapPlate || !taxi || mapZoom < 2.2f) return;
+    Vector3 p = taxi.transform.position; int drawn = 0;
+    foreach (var kv in RealCities.ByCity) {
+      var info = kv.Value;
+      if (Vector3.Distance(p, cityPos[kv.Key]) > info.radius + 600f)
+        continue;
+      for (int i = 0; i < info.segs.GetLength(0) && drawn < 260; i++) {
+        Vector3 a = cityPos[kv.Key] +
+          new Vector3(info.segs[i,0], 0f, info.segs[i,1]);
+        Vector3 b = cityPos[kv.Key] +
+          new Vector3(info.segs[i,2], 0f, info.segs[i,3]);
+        if (Vector3.Distance(p, (a + b) * 0.5f) > 1100f) continue;
+        Vector2 A = MapXY(a, 460f, 225f), B = MapXY(b, 460f, 225f);
+        var g = new GameObject("BigStreet");
+        g.transform.SetParent(bigMapPlate.transform, false);
+        var img = g.AddComponent<Image>();
+        img.color = new Color(1f, 1f, 1f, 0.85f);
+        img.raycastTarget = false;
+        var rt = g.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = (A + B) * 0.5f;
+        rt.sizeDelta = new Vector2(
+          Mathf.Max(1.5f, Vector2.Distance(A, B)), 1.6f / mapZoom + 0.6f);
+        rt.localRotation = Quaternion.Euler(0f, 0f,
+          Mathf.Atan2(B.y - A.y, B.x - A.x) * Mathf.Rad2Deg);
+        bigStreetLines.Add(rt); drawn++;
+      }
+    }
   }
   void SearchMapCity() {
     if (!mapSearch) return;
@@ -2708,6 +2762,28 @@ public class GameBootstrap : MonoBehaviour {
         localLines.Add(rt); drawn++;
       }
     }
+    DrawParkingIcons(p, cos, sin);
+  }
+  void DrawParkingIcons(Vector3 p, float cos, float sin) {
+    int n = 0;
+    foreach (var s in parkedSpots) {
+      if (n >= 8 || Vector3.Distance(p, s) > 230f) continue;
+      Vector2 q = LocalMapPt(s - p, cos, sin);
+      if (q.magnitude > 62f) continue;
+      var g = new GameObject("ParkP");
+      g.transform.SetParent(localMapRoot, false);
+      var tx = g.AddComponent<Text>();
+      tx.font = UiFont(); tx.text = "P"; tx.fontSize = 17;
+      tx.fontStyle = FontStyle.Bold;
+      tx.color = new Color(0.25f, 0.55f, 1f);
+      tx.alignment = TextAnchor.MiddleCenter;
+      tx.raycastTarget = false;
+      var rt = g.GetComponent<RectTransform>();
+      rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+      rt.pivot = new Vector2(0.5f, 0.5f);
+      rt.anchoredPosition = q; rt.sizeDelta = new Vector2(20, 20);
+      localLines.Add(rt); n++;
+    }
   }
   static Vector2 LocalMapPt(Vector3 d, float cos, float sin) {
     // heading-up: forward = +y on the minimap, 0.30 px per unit
@@ -2743,6 +2819,7 @@ public class GameBootstrap : MonoBehaviour {
     //     TURBO + DAMAGE minibars / weather / radio (Sites #hud-topleft)
     var left = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
                      new Vector2(12, -12), new Vector2(258, 352));
+    left.transform.localScale = Vector3.one * 0.84f;
     cityText = MakeText(left.transform, "NEW YORK CITY", new Vector2(0, 1), new Vector2(0, 1),
                    new Vector2(14, -8), new Vector2(224, 30), TextAnchor.UpperLeft, 25, Color.white);
     MakeText(left.transform, "C A S H", new Vector2(0, 1), new Vector2(0, 1),
@@ -2937,10 +3014,25 @@ public class GameBootstrap : MonoBehaviour {
     MakeText(garagePanel.transform, "THE GARAGE", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
              new Vector2(0, -16), new Vector2(520, 40), TextAnchor.MiddleCenter, 32, Color.white);
     MakeText(garagePanel.transform,
-             "🚕 NYC YELLOW CAB — DRIVING IT\n\nMore rides (cruiser, limo, sports car, RV,\nmonster truck) are on the Google Sites version.\nUnity version: bigger map, better graphics + sound!",
+             "🚕 NYC YELLOW CAB — DRIVING IT",
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -80),
              new Vector2(520, 190), TextAnchor.MiddleCenter, 22,
              new Color(0.725f, 0.796f, 0.867f, 1f));
+    garageText = MakeText(garagePanel.transform, "",
+             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -120),
+             new Vector2(520, 60), TextAnchor.MiddleCenter, 21, Color.white);
+    MakeClickButton(garagePanel.transform, "⚙ ENGINE $300",
+      new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-170, 150),
+      new Vector2(210, 58), 20, new Color(1f,1f,1f,0.14f),
+      () => BuyUpgrade(0));
+    MakeClickButton(garagePanel.transform, "🛞 TIRES $250",
+      new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(60, 150),
+      new Vector2(210, 58), 20, new Color(1f,1f,1f,0.14f),
+      () => BuyUpgrade(1));
+    MakeClickButton(garagePanel.transform, "🔥 TURBO $400",
+      new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-55, 82),
+      new Vector2(230, 58), 20, new Color(1f,1f,1f,0.14f),
+      () => BuyUpgrade(2));
     MakeClickButton(garagePanel.transform, "CLOSE", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
                     new Vector2(0, 20), new Vector2(200, 52), 20,
                     new Color(1f, 1f, 1f, 0.12f), () => garagePanel.SetActive(false));
@@ -3104,6 +3196,11 @@ public class GameBootstrap : MonoBehaviour {
                     new Vector2(300, 78), 26,
                     new Color(0.12f, 0.45f, 0.28f, 0.95f),
                     () => StartDrivingMode(2));
+    MakeClickButton(startRoot.transform, "📦 DELIVERIES (pay x1.5)",
+                    new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 186),
+                    new Vector2(380, 62), 24,
+                    new Color(0.45f, 0.25f, 0.55f, 0.95f),
+                    () => StartDrivingMode(3));
     MakeText(startRoot.transform,
              "A modeled-cab road trip by Max Tempelman • @max_111403 • Start: Times Square, NYC\nReal streets, cities + interstates (c) OpenStreetMap contributors (ODbL) • Elevation: Terrarium DEM\nH = horn • C = camera • M = map",
              new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 48),
@@ -3141,7 +3238,7 @@ public class GameBootstrap : MonoBehaviour {
 
   void HudButton(int idx) {
     if (idx == 0) { logPanel.SetActive(!logPanel.activeSelf); RefreshLog(); }
-    else if (idx == 1) garagePanel.SetActive(!garagePanel.activeSelf);
+    else if (idx == 1) garagePanel.SetActive(!garagePanel.activeSelf); ApplyUpgrades();
     else if (idx == 2) Photo();
     else if (idx == 3) CycleRadio();
     else if (idx == 4) ToggleMap();
@@ -3203,6 +3300,31 @@ public class GameBootstrap : MonoBehaviour {
     ShowToast("Back in New York City!");
   }
 
+  void ApplyUpgrades() {
+    if (!taxi) return;
+    taxi.accelMul = 1f + engineLvl * 0.18f;
+    taxi.gripMul = 1f + gripLvl * 0.15f;
+    taxi.turboMph = 98f + turboLvl * 7f;
+    taxi.cruiseMph = 72f + engineLvl * 3f;
+    if (garageText) garageText.text =
+      "Engine Lv" + engineLvl + "  •  Tires Lv" + gripLvl +
+      "  •  Turbo Lv" + turboLvl + "\nCash $" + cash;
+  }
+  void BuyUpgrade(int kind) {
+    int cost = kind == 0 ? 300 : kind == 1 ? 250 : 400;
+    int lvl = kind == 0 ? engineLvl : kind == 1 ? gripLvl : turboLvl;
+    if (lvl >= 5) { ShowToast("Max level!"); return; }
+    if (cash < cost) { ShowToast("Need $" + cost, "finish fares first"); return; }
+    cash -= cost;
+    if (kind == 0) engineLvl++; else if (kind == 1) gripLvl++;
+    else turboLvl++;
+    PlayerPrefs.SetInt("sart_cash", cash);
+    PlayerPrefs.SetInt("sart_engine", engineLvl);
+    PlayerPrefs.SetInt("sart_grip", gripLvl);
+    PlayerPrefs.SetInt("sart_turbo", turboLvl);
+    PlayerPrefs.Save(); ApplyUpgrades();
+    ShowToast("Upgrade installed!");
+  }
   void AcceptFare() {
     if (!offerPending) return;
     offerPending = false;
@@ -3219,6 +3341,7 @@ public class GameBootstrap : MonoBehaviour {
   void StartDriving() { StartDrivingMode(0); }
   void StartDrivingMode(int mode) {
     gameMode = mode;
+    ApplyUpgrades();
     InitAudio(); // user gesture: safe to start WebGL audio now
     PlayClick();
     started = true;
@@ -3338,7 +3461,7 @@ public class GameBootstrap : MonoBehaviour {
     }
     if (fareTo == fareFrom) fareTo = (fareFrom + 1) % CityData.Cities.Length;
     fareMiles = CityData.MilesBetween(cityGroupPos[fareFrom], cityGroupPos[fareTo]);
-    farePay = Mathf.RoundToInt(25f + fareMiles * 2.2f); // pay scales with miles
+    farePay = Mathf.RoundToInt((25f + fareMiles * 2.2f) * (gameMode == 3 ? 1.5f : 1f)); // deliveries pay more
     // par time at a 55 MPH average, in real seconds (55 game-miles
     // per game-hour = 55 miles per real minute)
     farePar = fareMiles / 55f * 60f + 20f;
@@ -3458,6 +3581,15 @@ public class GameBootstrap : MonoBehaviour {
     if (started && Input.GetKeyDown(KeyCode.H)) PlaySfx(hornClip, 0.9f);
     if (!started && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)))
       StartDriving();
+    if (Camera.main) {
+      Vector3 cp = Camera.main.transform.position;
+      for (int i = 0; i < billboardTexts.Count; i++) {
+        var bt = billboardTexts[i]; if (!bt) continue;
+        Vector3 d = cp - bt.position; d.y = 0f;
+        if (d.sqrMagnitude > 90000f) continue;
+        bt.rotation = Quaternion.LookRotation(d.normalized);
+      }
+    }
     if (paused) return;
 
     // game clock: 1 game minute per real second (1 real minute =

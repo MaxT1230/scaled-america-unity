@@ -1267,8 +1267,8 @@ def make_taxi_checker():
     for i,kind in enumerate("TAXI"):
         # importer negates X: pre-mirror so BOTH faces read TAXI
         # in Unity (was IIXAT from behind, live test 2026-12-16)
-        glyph(kind, 0.42-i*0.28,-0.44)  # rear face
-        glyph(kind,-0.42+i*0.28, 0.14)  # front face
+        glyph(kind,-0.42+i*0.28,-0.44)  # rear: import X-flip -> TAXI
+        glyph(kind, 0.42-i*0.28, 0.14)  # front: import X-flip -> TAXI
     return m
 
 def make_car_detail():

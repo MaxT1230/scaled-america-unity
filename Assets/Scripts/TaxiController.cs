@@ -9,6 +9,7 @@ public class TaxiController : MonoBehaviour {
   public float speed;                 // forward speed, units/sec (signed)
   public float cruiseMph = 72f;       // normal top speed; 65 MPH cruise
   public float turboMph = 98f;        // Shift turbo top speed
+  public float accelMul = 1f, gripMul = 1f; // garage upgrades
   public bool canDrive;               // false until START tapped
   public bool gasHeld, brakeHeld, leftHeld, rightHeld; // touch buttons
   public bool turboHeld, driftHeld; // Sites DRIFT / TURBO pedals
@@ -129,7 +130,7 @@ public class TaxiController : MonoBehaviour {
       float gear = 1f - 0.10f * Mathf.Abs(Mathf.Sin(
         Mathf.Max(0f, CityData.UpsToMph(speed)) / 17f * Mathf.PI));
       float accelMph = (6.5f + 14.5f * headroom) * gear * Mathf.Abs(gas) *
-                       (turbo ? 1.32f : 1f) *
+                       (turbo ? 1.32f : 1f) * accelMul *
                        Mathf.Clamp(1f - grade * 2.4f, 0.5f, 1.3f);
       if (speed < cap) vel += fwd * CityData.MphToUps(accelMph) * dt;
     } else if (gas < 0f) {
@@ -162,7 +163,7 @@ public class TaxiController : MonoBehaviour {
     // grip: kill sideways velocity. Normal grip is high (planted),
     // handbrake grip is low (drift), offroad is loose.
     Vector3 lateral = vel - fwd * Vector3.Dot(vel, fwd);
-    float grip = handbrake ? 1.1f : (offroad ? 3.2f : 7.5f);
+    float grip = (handbrake ? 1.1f : (offroad ? 3.2f : 7.5f)) * gripMul;
     vel -= lateral * (1f - Mathf.Exp(-grip * dt));
 
     // hard caps (forward cap keeps turbo/offroad honest; total cap
