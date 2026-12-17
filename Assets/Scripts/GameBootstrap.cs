@@ -2327,7 +2327,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (!stripHw) visibleBarrierSegs.Add(
           new Vector4(p0.x, p0.z, p1.x, p1.z)); // next26 visible only
         QueueProp(chunk.transform, "highway_1000",
-                  mid + Vector3.up * (0.50f + (i % 2) * 0.008f) // next36 deck clear of terrain/water,
+                  mid + Vector3.up * (0.50f + (i % 2) * 0.008f), // next36 deck clear of terrain/water
                   new Vector3(1f, 1f, segLen / 1000f * 1.05f), ang, // next26 BIG 4-lane model
                   false, pitch, stripHw);
                   // next17: 14% overlap + wider deck seals gaps;
