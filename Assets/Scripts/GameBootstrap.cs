@@ -2413,7 +2413,7 @@ public class GameBootstrap : MonoBehaviour {
           foreach (int sgn in new[] { 1, -1, 2, -2 }) {
             int sgn2 = sgn > 0 ? 1 : -1;
             if (Random.value < 0.08f) continue;
-            Vector3 tp2 = mid + side * sgn2 * Random.Range(42f, 72f) // next26 +
+            Vector3 tp2 = mid + side * sgn2 * Random.Range(42f, 72f) + // next26
               new Vector3(p1.x - p0.x, 0f, p1.z - p0.z).normalized *
               Random.Range(-140f, 140f);
             if (InsideDowntown(tp2, 80f)) continue;
