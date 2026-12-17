@@ -269,9 +269,12 @@ public class GameBootstrap : MonoBehaviour {
       {"snow", new Color(0.97f,0.97f,0.99f)}, {"skin", new Color(0.96f,0.76f,0.60f)},
       {"shirt", new Color(0.20f,0.45f,0.95f)}, {"pants", new Color(0.18f,0.20f,0.32f)},
       {"hair", new Color(0.16f,0.10f,0.06f)}, {"suitcase", new Color(0.60f,0.35f,0.15f)},
-      {"signboard", new Color(0.08f,0.42f,0.24f)}, {"teal", new Color(0.10f,0.50f,0.52f)},
-      {"gold", new Color(0.95f,0.72f,0.20f)}, {"cream", new Color(0.92f,0.86f,0.72f)},
-      {"blue", new Color(0.14f,0.32f,0.68f)}, {"red", new Color(0.72f,0.18f,0.14f)}, {"pink", new Color(0.90f,0.20f,0.45f)},
+      // NOTE: no duplicate keys here — a duplicate in a static
+      // dictionary initializer throws at type load and the game
+      // hangs on the blue camera-clear screen with no UI.
+      {"signboard", new Color(0.08f,0.42f,0.24f)},
+      {"gold", new Color(0.95f,0.72f,0.20f)},
+      {"pink", new Color(0.90f,0.20f,0.45f)},
       {"sand", new Color(0.80f,0.68f,0.46f)},
       {"asphalt", new Color(0.10f,0.10f,0.12f)}, {"asphalt2", new Color(0.16f,0.16f,0.18f)},
       {"median", new Color(0.24f,0.46f,0.22f)}, {"guardrail", new Color(0.70f,0.72f,0.76f)},
