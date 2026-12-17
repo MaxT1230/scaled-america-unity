@@ -2541,7 +2541,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         // driver was on, leaving straight GAS driving on grass),
         // then bezier to the merge arriving along hwDir.
         Vector3 leadEnd = connStart + dirOut *
-          Mathf.Min(connLen * 0.45f, 460f);
+          Mathf.Min(connLen * 0.80f, 1400f) // next31 Sites straight roads;
         float bezLen = Vector3.Distance(leadEnd, merge);
         Vector3 c1 = leadEnd + dirOut * bezLen * 0.45f;
         Vector3 c2 = merge - hwDir * bezLen * 0.38f;
@@ -2811,7 +2811,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         // already curved away -- straight driving = flat green
         // void, pickup distance growing. Straight lead-in along
         // the cardinal street past the grid edge, THEN curve.
-        Vector3 leadEnd = start + dir * Mathf.Min(len * 0.55f, 560f);
+        Vector3 leadEnd = start + dir * Mathf.Min(len * 0.85f, 1600f); // next31 straight like Sites
         float bezLen = Vector3.Distance(leadEnd, merge);
         Vector3 c1 = leadEnd + dir * bezLen * 0.45f;
         Vector3 c2 = merge - hwDir * bezLen * 0.38f;
