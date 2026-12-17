@@ -320,7 +320,7 @@ public class GameBootstrap : MonoBehaviour {
       if (cullGroups[i]) cullGroups[i].SetActive(
         (spawnPos - cullCenters[i]).sqrMagnitude < cr0 * cr0);
     }
-    ProcessPendingProps(spawnPos, 300); // decks/buildings at spawn now
+    ProcessPendingProps(spawnPos, 140); // next19 load fast, spawn decks first
     chase.SnapBehind();
     BuildBeacon(world);
     BuildHud();
@@ -624,7 +624,7 @@ public class GameBootstrap : MonoBehaviour {
   void QueuePropSolid(Transform parent, string model, Vector3 pos,
                  Vector3 scale, float rotY, bool shadow, float pitch,
                  float halfX, float halfZ, float solidRot,
-                 float height, float radius, float immediateR = 2600f,
+                 float height, float radius, float immediateR = 1500f, // next19 load fast
                  bool stripBarriers = false) {
     var pp = new PendingProp { parent = parent, model = model,
       pos = pos, scale = scale, rotY = rotY, pitch = pitch,
@@ -982,7 +982,10 @@ public class GameBootstrap : MonoBehaviour {
     // city grid pad is built land over the river ribbons (Hudson
     // passes through NYC center under the pad): never block on
     // the pad, that read as an invisible wall on dry ground
-    if (DistToCities(p) < 448f) return false;
+    // next19: NO blanket city-pad exemption -- that made the
+    // Hudson/East River drivable blue void around NYC. Only
+    // actual decks below (bridge/connector/interstate/grid
+    // street bands) cross water.
     if (!PointInWaterWorld(p)) return false;
     if (OnBridgeDeck(p)) return false;
     if (DistToConnectors(p) < 12.5f) return false;
@@ -1045,7 +1048,7 @@ public class GameBootstrap : MonoBehaviour {
       pos = cityPos[c.n] + new Vector3(info.spawn.x, 0.34f, info.spawn.y);
       yaw = info.spawnYaw;
     } else {
-      pos = cityPos[c.n] + new Vector3(-34f, 0.34f, -4.2f);
+      pos = cityPos[c.n] + new Vector3(-96f, 0.34f, -4.2f); // next19 long daylight street view
       yaw = 90f;
     }
     // guaranteed open street view: if taxi/camera/ahead corridor
@@ -1562,8 +1565,7 @@ public class GameBootstrap : MonoBehaviour {
     foreach (var r in rivers)
       SpawnModel(world, r, Vector3.zero, Vector3.one, 0f, Color.white, false);
     // sky dome + sun disc models (follow the camera in Update)
-    skyDome = SpawnModel(world, "sky_dome", Vector3.zero, Vector3.one,
-                         0f, Color.white, false);
+    skyDome = null; // next19: dome read as dark/black wall at spawn; camera background is the sky
     sunDisc = SpawnModel(world, "sun_disc", new Vector3(0, 1800, 4200),
                          Vector3.one, 180f, Color.white, false);
     // (no floating country labels -- they read as clutter/mirrored)
@@ -1704,7 +1706,7 @@ public class GameBootstrap : MonoBehaviour {
       city.transform.SetParent(world);
       city.transform.position = p;
       cityGroups.Add(city); cityGroupPos.Add(p);
-      if (Vector3.Distance(p, spawnApprox) > 3000f) {
+      if (Vector3.Distance(p, spawnApprox) > 1800f) { // next19 load fast
         pendingCities.Add(ci);
         city.SetActive(false);
         continue;
@@ -4264,7 +4266,7 @@ public class GameBootstrap : MonoBehaviour {
     sRt.anchorMin = Vector2.zero; sRt.anchorMax = Vector2.one;
     sRt.sizeDelta = Vector2.zero; sRt.anchoredPosition = Vector2.zero;
     MakePanel(startRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-              Vector2.zero, new Vector2(1280, 720), new Color(0.015f, 0.04f, 0.085f, 0.30f)); // next18: daylight spawn visible
+              Vector2.zero, new Vector2(1280, 720), new Color(0.015f, 0.04f, 0.085f, 0.10f)); // next19: daylight spawn clearly visible
     MakePanel(startRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
               new Vector2(0, -218), new Vector2(560, 3), GoldCol);
     MakePanel(startRoot.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
@@ -5053,7 +5055,7 @@ public class GameBootstrap : MonoBehaviour {
             float dStart = DistToLines(
               new List<List<Vector3>>{cc2}, taxi.transform.position);
             float score2 = dStart - gain * 0.6f;
-            if (gain > 60f && score2 < bestConnScore) {
+            if (gain > -400f && score2 < bestConnScore) { // next19 route never water/void
               bestConnScore = score2; bestConn = i;
             }
           }
@@ -5066,7 +5068,7 @@ public class GameBootstrap : MonoBehaviour {
             // the hop city than we are
             if (Vector3.Distance(endPt, cityGroupPos[hop]) <
                 Vector3.Distance(taxi.transform.position,
-                                 cityGroupPos[hop]) - 60f &&
+                                 cityGroupPos[hop]) + 400f && // next19
                 Vector3.Distance(taxi.transform.position, conn[0]) <
                 cityRadius[CityData.Cities[fromCity].n] + 260f) {
               float acc = 0f, bestAcc = 0f, bestD = 1e18f, total = 0f;
