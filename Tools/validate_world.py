@@ -20,7 +20,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 MODELS = os.path.join(ROOT, "Assets", "Resources", "Models")
 
 def parse_cities():
-    s = open(os.path.join(ROOT, "Assets", "Scripts",
+    s = open(os.path.join(ROOT, "Assets", "Scripts", "Data",
                           "RealCities.cs")).read()
     cities = {}
     for m in re.finditer(r'\{ "([^"]+)", new Info \{ slug="([^"]+)", '
@@ -405,7 +405,7 @@ def main():
     if len(near120) < 35 or left < 4 or right < 4:
         fails.append(f"spawn not dense: {len(near120)} L{left} R{right}")
     # water not drivable + bridges: code + model assets present
-    gb = open(os.path.join(ROOT, "Assets", "Scripts",
+    gb = open(os.path.join(ROOT, "Assets", "Scripts", "Core",
                            "GameBootstrap.cs")).read()
     for token in ("WaterBlocked", "bridgeDecks", "BuildCityBridges",
                   "George Washington Bridge", "Brooklyn Bridge",
@@ -550,7 +550,7 @@ def main():
     if "-ang, 14f" in gb:
         fails.append("exit-avenue building solid rotation still -ang")
     # every city reachable via interstate network (one component)
-    cd = open(os.path.join(ROOT, "Assets", "Scripts",
+    cd = open(os.path.join(ROOT, "Assets", "Scripts", "Data",
                            "CityData.cs")).read()
     city_names = [c[0] for c in re.findall(
         r'new City\("([^"]+)","([^"]+)",([\d.]+)f,(-?[\d.]+)f,([\d.]+)f\)', cd)]
@@ -582,9 +582,9 @@ def main():
     print("corridor spawn->avenue->interstate: barrier-exempt "
           "at grid + connector merge + crossings")
     # --- next15: road gaps / invisible walls / traffic deadlock ---
-    tc = open(os.path.join(ROOT, "Assets", "Scripts",
+    tc = open(os.path.join(ROOT, "Assets", "Scripts", "Driving",
                            "TrafficCar.cs")).read()
-    tx = open(os.path.join(ROOT, "Assets", "Scripts",
+    tx = open(os.path.join(ROOT, "Assets", "Scripts", "Driving",
                            "TaxiController.cs")).read()
     for token in ("road_joint", "next32 JUST SITES CODE",
                   "next32 JUST SITES CODE",
@@ -821,7 +821,7 @@ def main():
     print("next28: corridor asphalt, lead-ins, guidance 120u, "
           "alive traffic/peds/parked/density, terrain biomes+normals")
     # --- next29: import entire Sites version ---
-    _si = open(os.path.join(ROOT, "Assets/Scripts/SitesImport.cs")).read()
+    _si = open(os.path.join(ROOT, "Assets/Scripts/Core/SitesImport.cs")).read()
     for token in ("IMPORT ENTIRE GOOGLE SITES VERSION", "ToggleWalk",
                   "NextPortal", "CycleVehicle", "CyclePaint",
                   "WeatherRadar", "CycleSeason", "StartCargo",
@@ -875,7 +875,7 @@ def main():
             fails.append(f"next33 missing {token}")
     if "DistToCities(pos) < 760f" in gb:
         fails.append("next33 median exempt 760 still present")
-    _tc = open(os.path.join(ROOT, "Assets/Scripts/TrafficCar.cs")).read()
+    _tc = open(os.path.join(ROOT, "Assets/Scripts/Driving/TrafficCar.cs")).read()
     for token in ("next33 ANTI-WEDGE", "taxiBehind", "stuckT > 2.2f"):
         if token not in _tc:
             fails.append(f"next33 TrafficCar missing {token}")
@@ -887,7 +887,7 @@ def main():
                   "DistToRoads(p) < 28.5f"):
         if token not in gb:
             fails.append(f"next34 missing {token}")
-    _tc2 = open(os.path.join(ROOT, "Assets/Scripts/TaxiController.cs")).read()
+    _tc2 = open(os.path.join(ROOT, "Assets/Scripts/Driving/TaxiController.cs")).read()
     if "next34 LANE-KEEP" not in _tc2:
         fails.append("next34 TaxiController lane-keep missing")
     # corridor: every road, lane-keep sim (straight GAS, heading
@@ -895,7 +895,7 @@ def main():
     # must stay on the 28.5 half-width deck city to city, and
     # chunk decks (seg*1.05) must cover every segment (no gaps)
     import math as _math, re as _re
-    _cd = open(os.path.join(ROOT, "Assets/Scripts/CityData.cs")).read()
+    _cd = open(os.path.join(ROOT, "Assets/Scripts/Data/CityData.cs")).read()
     _cities = {}
     for _m in _re.finditer(r'new City\("([^"]+)","[^"]+",([\d.]+)f,(-?[\d.]+)f', _cd):
         _cities[_m.group(1)] = (float(_m.group(2)), float(_m.group(3)))
@@ -1081,7 +1081,7 @@ def main():
             fails.append(f"next38 clutter still present {bad}")
     print("next38: clean signs/HUD/colors/setbacks/density/overlap")
     # --- next39: controls/cars/signs/glitch ---
-    _tc = open(os.path.join(ROOT, "Assets", "Scripts",
+    _tc = open(os.path.join(ROOT, "Assets", "Scripts", "Driving",
                             "TaxiController.cs")).read()
     for token in ("next39 CONTROLS/CARS/SIGNS/GLITCH", "SignClear",
                   "36.5f", "35.15f", "pointerIds",
@@ -1103,6 +1103,21 @@ def main():
             fails.append(f"next39 model missing {token}")
     print("next39: big multi-touch controls, detailed cars, "
           "signs roadside-only SignClear, anti-glitch")
+    # --- next40: from-scratch clean structure ---
+    for token in ("next40 FROM SCRATCH CLEAN STRUCTURE",
+                  'GameObject.Find("EditorPreview")'):
+        if token not in gb:
+            fails.append(f"next40 missing {token}")
+    for rel in ("Assets/Scripts/Core/GameBootstrap.cs",
+                "Assets/Scripts/Data/CityData.cs",
+                "Assets/Scripts/Driving/TaxiController.cs",
+                "Assets/Prefabs/README.txt",
+                "Assets/Editor/BakeWorldScene.cs"):
+        if not os.path.exists(os.path.join(ROOT, rel)):
+            fails.append(f"next40 structure missing {rel}")
+    if os.path.exists(os.path.join(ROOT, "Tools/unused_models")):
+        fails.append("next40 stale Tools/unused_models still present")
+    print("next40: clean structure Core/Data/Driving + Prefabs + editor preview")
     print("next36: neutral double-sided asphalt, deck lift, TAXI rear")
     print("next37: TAXI screen-order validator (OBJ double negation)")
     print(f"next24: deferred far build, mesh compression on "
