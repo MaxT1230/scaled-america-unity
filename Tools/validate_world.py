@@ -560,7 +560,7 @@ def main():
     if "LOAD HANG FIX" not in gb:
         fails.append("line-bounds load fix missing")
     # --- next14: no invisible walls / connect-all / minimap ---
-    for token in ("BuildCrossings", "NearCrossing(pos, 30f)",
+    for token in ("BuildCrossings", "NearCrossing(pos, 46f)",
                   "barrierExempt", "TRUE circle",
                   "post solids only",
                   "PoolLocalLine", "routeAimPos", "mapNorth",
@@ -599,7 +599,7 @@ def main():
     # drivable corridor spawn -> avenue -> interstate: barrier
     # exemption must cover the merge (connector proximity) and
     # city grid, per the constants in ResolveTaxiCollision
-    for token in ("DistToConnectors(pos) < 15f",
+    for token in ("DistToConnectors(pos) < 19f",
                   "DistToCities(pos) < 448f"):
         if token not in gb:
             fails.append(f"corridor exemption missing {token}")
@@ -638,6 +638,22 @@ def main():
             fails.append(f"next15 water/sign missing {token}")
     print("next15 water: Hudson/East River/Mississippi/Great Lakes/"
           "coasts blocked, bridges/grid streets cross")
+    # --- next16: density / invisible walls / daylight spawn ---
+    for token in ("BuildRoadsideDensity", "RoadsideClear",
+                  "ClearOfGridStreets", "OUTER BLOCKS",
+                  "edge trees along the city pad",
+                  "solid only once model is visible",
+                  "never block on",
+                  "spawn in daylight",
+                  "road never vanishes",
+                  "260u: no floating labels"):
+        if token not in gb:
+            fails.append(f"next16 missing {token}")
+    if "0.72f" in gb.split("barrier only applies")[1][:400] if "barrier only applies" in gb else False:
+        fails.append("barrier parallel threshold still 0.72")
+    print("next16: roadside density avenues+highways, outer city "
+          "blocks, natural grass, solids-on-spawn, water pad "
+          "exempt, daylight spawn, label cull")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:

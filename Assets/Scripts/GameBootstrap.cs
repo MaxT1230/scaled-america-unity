@@ -61,7 +61,12 @@ public class GameBootstrap : MonoBehaviour {
   // lazy visual props (far highway/avenue decks, scatter): queued at
   // Start, instantiated near the taxi -- load-time fix (60s live test)
   struct PendingProp { public Transform parent; public string model;
-    public Vector3 pos, scale; public float rotY, pitch; public bool shadow; }
+    public Vector3 pos, scale; public float rotY, pitch; public bool shadow;
+    // solid travels with the prop and is inserted only when the
+    // model spawns -- a queued model with a live solid is an
+    // invisible wall (Max, next15/next16)
+    public bool hasSolid; public float solidHalfX, solidHalfZ;
+    public float solidRot, solidHeight, solidRadius; }
   readonly List<PendingProp> pendingProps = new List<PendingProp>();
   readonly List<string> pendingCityLife = new List<string>();
   readonly List<int> pendingGenericLife = new List<int>();
@@ -255,6 +260,7 @@ public class GameBootstrap : MonoBehaviour {
     // blue/black/blue no-start-screen hang. Log and continue.
     spawnApproxPos = cityPos[CityData.Cities[0].n];
     SafeBuild("BuildRoads", () => BuildRoads(world));
+    SafeBuild("BuildRoadsideDensity", () => BuildRoadsideDensity(world));
     SafeBuild("BuildCrossings", BuildCrossings);
     // city bridges removed (warped ribbons over generic grid)
     SafeBuild("BuildCities", () => BuildCities(world));
@@ -362,7 +368,7 @@ public class GameBootstrap : MonoBehaviour {
       {"copper", new Color(0.30f,0.75f,0.65f)}, {"orange", new Color(0.85f,0.30f,0.12f)},
       {"red", new Color(0.78f,0.16f,0.14f)}, {"blue", new Color(0.16f,0.34f,0.72f)},
       {"cream", new Color(0.94f,0.88f,0.74f)}, {"teal", new Color(0.10f,0.55f,0.55f)},
-      {"green", new Color(0.28f,0.66f,0.32f)}, {"leaves", new Color(0.24f,0.60f,0.28f)}, {"leaves2", new Color(0.36f,0.70f,0.32f)},
+      {"green", new Color(0.22f,0.50f,0.26f)}, {"leaves", new Color(0.19f,0.47f,0.23f)}, {"leaves2", new Color(0.27f,0.55f,0.26f)},
       {"trunk", new Color(0.40f,0.28f,0.18f)}, {"rock", new Color(0.50f,0.48f,0.50f)},
       {"snow", new Color(0.97f,0.97f,0.99f)}, {"skin", new Color(0.96f,0.76f,0.60f)},
       {"shirt", new Color(0.20f,0.45f,0.95f)}, {"pants", new Color(0.18f,0.20f,0.32f)},
@@ -377,18 +383,18 @@ public class GameBootstrap : MonoBehaviour {
       {"pink", new Color(0.90f,0.20f,0.45f)},
       {"sand", new Color(0.80f,0.68f,0.46f)},
       {"asphalt", new Color(0.10f,0.10f,0.12f)}, {"asphalt2", new Color(0.16f,0.16f,0.18f)},
-      {"median", new Color(0.24f,0.46f,0.22f)}, {"guardrail", new Color(0.70f,0.72f,0.76f)},
+      {"median", new Color(0.19f,0.40f,0.20f)}, {"guardrail", new Color(0.70f,0.72f,0.76f)},
       {"lane", new Color(0.97f,0.97f,0.95f)}, {"lance", new Color(0.99f,0.81f,0.18f)},
-      {"water", new Color(0.07f,0.32f,0.62f)}, {"forest", new Color(0.16f,0.40f,0.20f)}, {"forest2", new Color(0.24f,0.50f,0.24f)},
-      {"plains", new Color(0.55f,0.60f,0.30f)}, {"desert", new Color(0.80f,0.62f,0.38f)},
-      {"farm1", new Color(0.38f,0.58f,0.26f)}, {"farm2", new Color(0.70f,0.64f,0.32f)},
+      {"water", new Color(0.07f,0.32f,0.62f)}, {"forest", new Color(0.14f,0.35f,0.18f)}, {"forest2", new Color(0.20f,0.43f,0.21f)},
+      {"plains", new Color(0.48f,0.54f,0.28f)}, {"desert", new Color(0.76f,0.59f,0.37f)},
+      {"farm1", new Color(0.32f,0.50f,0.24f)}, {"farm2", new Color(0.63f,0.58f,0.31f)},
       {"canada", new Color(0.52f,0.66f,0.50f)}, {"mexico", new Color(0.80f,0.66f,0.40f)},
       {"sidewalk", new Color(0.50f,0.50f,0.52f)}, {"shieldblue", new Color(0.10f,0.23f,0.62f)},
       {"urbanground", new Color(0.23f,0.24f,0.27f)}, {"plaza", new Color(0.60f,0.60f,0.58f)},
       {"cloudshade", new Color(0.78f,0.82f,0.90f)},
       {"shieldred", new Color(0.82f,0.15f,0.17f)}, {"cloud", new Color(0.98f,0.99f,1f)},
-      {"cactus", new Color(0.17f,0.55f,0.30f)}, {"pine", new Color(0.20f,0.58f,0.32f)},
-      {"palm", new Color(0.23f,0.65f,0.32f)}, {"barn", new Color(0.70f,0.23f,0.18f)},
+      {"cactus", new Color(0.16f,0.48f,0.28f)}, {"pine", new Color(0.17f,0.48f,0.27f)},
+      {"palm", new Color(0.20f,0.54f,0.28f)}, {"barn", new Color(0.70f,0.23f,0.18f)},
       {"whitewall", new Color(0.95f,0.95f,0.93f)}, {"dirt", new Color(0.56f,0.43f,0.30f)},
       {"sky_low", new Color(0.75f,0.88f,1.0f)}, {"sky_mid", new Color(0.30f,0.62f,0.98f)},
       {"df_tan", new Color(0.85f,0.72f,0.55f)}, {"df_cream", new Color(0.93f,0.88f,0.78f)},
@@ -561,14 +567,33 @@ public class GameBootstrap : MonoBehaviour {
   void QueueProp(Transform parent, string model, Vector3 pos,
                  Vector3 scale, float rotY, bool shadow = false,
                  float pitch = 0f) {
-    if (Vector3.Distance(pos, spawnApproxPos) < 6200f) {
+    QueuePropSolid(parent, model, pos, scale, rotY, shadow, pitch,
+                   0f, 0f, 0f, 0f, 0f, 6200f);
+  }
+  void QueuePropSolid(Transform parent, string model, Vector3 pos,
+                 Vector3 scale, float rotY, bool shadow, float pitch,
+                 float halfX, float halfZ, float solidRot,
+                 float height, float radius, float immediateR = 2600f) {
+    var pp = new PendingProp { parent = parent, model = model,
+      pos = pos, scale = scale, rotY = rotY, pitch = pitch,
+      shadow = shadow, hasSolid = height > 0f,
+      solidHalfX = halfX, solidHalfZ = halfZ, solidRot = solidRot,
+      solidHeight = height, solidRadius = radius };
+    if (Vector3.Distance(pos, spawnApproxPos) < immediateR) {
       SpawnModelPitch(parent, model, pos, scale, rotY, pitch,
                       Color.white, shadow);
+      AddPendingSolid(pp);
       return;
     }
-    pendingProps.Add(new PendingProp { parent = parent, model = model,
-      pos = pos, scale = scale, rotY = rotY, pitch = pitch,
-      shadow = shadow });
+    pendingProps.Add(pp);
+  }
+  void AddPendingSolid(PendingProp pp) {
+    if (!pp.hasSolid) return;
+    if (pp.solidRadius > 0f)
+      AddSolidCircle(pp.pos, pp.solidRadius, pp.solidHeight);
+    else
+      AddSolid(pp.pos, pp.solidHalfX, pp.solidHalfZ, pp.solidRot,
+               pp.solidHeight);
   }
   void ProcessPendingProps(Vector3 tp, int budget) {
     // road decks FIRST (a missing deck = gap in the road), then
@@ -596,9 +621,11 @@ public class GameBootstrap : MonoBehaviour {
       chosen.Add(pendingProps[cand[order[i]]]);
     foreach (var pp in chosen) pendingProps.Remove(pp);
     foreach (var pp in chosen)
-      if (pp.parent)
+      if (pp.parent) {
         SpawnModelPitch(pp.parent, pp.model, pp.pos, pp.scale,
                         pp.rotY, pp.pitch, Color.white, pp.shadow);
+        AddPendingSolid(pp); // solid only once model is visible
+      }
   }
   // ---------------- world: model instances only ----------------
   void RegisterCull(GameObject go, Vector3 center, float radius) {
@@ -653,6 +680,45 @@ public class GameBootstrap : MonoBehaviour {
     return best;
   }
   float DistToConnectors(Vector3 p) { return DistToLines(connectorLines, p); }
+  float DistToLinesExcept(List<List<Vector3>> lines, Vector3 p,
+                          List<Vector3> except) {
+    float best = 1e9f;
+    foreach (var line in lines) {
+      if (line == except) continue;
+      if (LineFar(line, p, best)) continue;
+      for (int i = 0; i + 1 < line.Count; i++) {
+        Vector3 a = line[i], ab = line[i+1] - a; ab.y = 0f;
+        float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) /
+                                Mathf.Max(1f, ab.sqrMagnitude));
+        float d = Vector3.Distance(p, a + ab * t);
+        if (d < best) best = d;
+      }
+    }
+    return best;
+  }
+  // True if p (with margin) clears every generic city grid street
+  // band, so roadside buildings never sit on a grid street.
+  bool ClearOfGridStreets(Vector3 p, float margin) {
+    int near = NearestCity(p);
+    Vector3 d = p - cityPos[CityData.Cities[near].n]; d.y = 0f;
+    if (Mathf.Abs(d.x) > 452f || Mathf.Abs(d.z) > 452f) return true;
+    foreach (float st in new[] { -300f,-180f,-60f,0f,60f,180f,300f })
+      if (Mathf.Abs(d.x - st) < margin ||
+          Mathf.Abs(d.z - st) < margin) return false;
+    return true;
+  }
+  // Roadside density placement rule (next16): clear of water, grid
+  // streets, every OTHER avenue and every highway (own line is
+  // the road being lined). No building on a road, ever.
+  bool RoadsideClear(Vector3 p, List<Vector3> own, bool isHighway) {
+    if (PointInWaterWorld(p)) return false;
+    if (!ClearOfGridStreets(p, 25f)) return false;
+    if (isHighway)
+      return DistToLinesExcept(connectorLines, p, null) > 31f &&
+             DistToLinesExcept(roadLines, p, own) > 42f;
+    return DistToLinesExcept(roadLines, p, null) > 42f &&
+           DistToLinesExcept(connectorLines, p, own) > 33f;
+  }
   // Distance to the nearest REAL street ribbon edge in a real city
   // (negative = on the street). Used for placement validation:
   // buildings/props must never sit on a road (Max, 2026-12-16).
@@ -844,6 +910,10 @@ public class GameBootstrap : MonoBehaviour {
   // Water is NOT drivable (taxi-on-river defect): only bridge/tunnel
   // decks, street ribbons over water, avenues and interstates cross.
   bool WaterBlocked(Vector3 p) {
+    // city grid pad is built land over the river ribbons (Hudson
+    // passes through NYC center under the pad): never block on
+    // the pad, that read as an invisible wall on dry ground
+    if (DistToCities(p) < 448f) return false;
     if (!PointInWaterWorld(p)) return false;
     if (OnBridgeDeck(p)) return false;
     if (DistToConnectors(p) < 12.5f) return false;
@@ -972,7 +1042,7 @@ public class GameBootstrap : MonoBehaviour {
     // fit ON the board: callers sized for a much smaller glyph
     // scale; full size floated huge across the junction (next14
     // screenshot I-95 PHILADELPHIA label spanning the screen)
-    tm.characterSize = size * 0.42f;
+    tm.characterSize = size * 0.30f;
     tm.anchor = TextAnchor.MiddleCenter;
     tm.alignment = TextAlignment.Center; tm.color = c;
     billboardTexts.Add(g.transform);
@@ -1200,9 +1270,9 @@ public class GameBootstrap : MonoBehaviour {
     // barriers do not apply at merges, intersections, on a
     // connector avenue crossing the interstate, or inside a city
     // street grid (grid streets cross the highway/avenue decks).
-    bool barrierExempt = NearCrossing(pos, 30f) ||
-      DistToConnectors(pos) < 15f || DistToCities(pos) < 448f;
-    bool medianExempt = barrierExempt || NearCrossing(pos, 22f);
+    bool barrierExempt = NearCrossing(pos, 46f) ||
+      DistToConnectors(pos) < 19f || DistToCities(pos) < 448f;
+    bool medianExempt = barrierExempt || NearCrossing(pos, 40f);
     for (int iter = 0; iter < 2; iter++) {
       for (int ci = -1; ci <= 1; ci += 2) {
         Vector3 center = pos + fwd * (ci * 1.65f);
@@ -1308,7 +1378,7 @@ public class GameBootstrap : MonoBehaviour {
             // highway. Crossing it (intersection, shallow merge)
             // must never wall off the road being driven -- the
             // 30u crossing exemption was too small at merge angles.
-            if (Mathf.Abs(Vector3.Dot(fwd, ab.normalized)) < 0.72f)
+            if (Mathf.Abs(Vector3.Dot(fwd, ab.normalized)) < 0.90f)
               continue;
             float t = Mathf.Clamp01(Vector3.Dot(center - a, ab) / seg2);
             Vector3 closest = a + ab * t;
@@ -1347,7 +1417,7 @@ public class GameBootstrap : MonoBehaviour {
           Vector3 a = line[i], ab = line[i+1] - a; ab.y = 0f;
           float seg2 = ab.sqrMagnitude;
           if (seg2 < 1f) continue;
-          if (Mathf.Abs(Vector3.Dot(fwd, ab.normalized)) < 0.72f)
+          if (Mathf.Abs(Vector3.Dot(fwd, ab.normalized)) < 0.90f)
             continue; // crossing an avenue: no median wall
           float t = Mathf.Clamp01(Vector3.Dot(center-a, ab)/seg2);
           Vector3 closest = a + ab * t;
@@ -1447,21 +1517,19 @@ public class GameBootstrap : MonoBehaviour {
         if (em < 850f) continue; // peaks only at real DEM height
         sc *= Mathf.Clamp(em / 2200f, 0.4f, 1.3f);
       }
-      QueueProp(cell, model, p,
+      // collider = measured trunk/footprint, never canopy/bounds;
+      // inserted only when the model spawns (no invisible walls)
+      float shx = 0f, shz = 0f, sheight = 0f, sradius = 0f;
+      if (model == "barn") { shx = 7.1f*sc; shz = 5.7f*sc; sheight = 10.6f*sc; }
+      else if (model == "silo" || model == "water_tower") {
+        sradius = (model == "silo" ? 3.2f : 5.6f) * sc; sheight = 22f*sc; }
+      else if (model == "rock") { sradius = 2.6f*sc; sheight = 3.4f*sc; }
+      else if (model == "cactus") { sradius = 0.85f*sc; sheight = 6f*sc; }
+      else if (model != "mountain") { sradius = 0.36f*sc; sheight = 9f*sc; }
+      QueuePropSolid(cell, model, p,
                 new Vector3(sc, sc * Random.Range(0.85f, 1.25f), sc),
-                Random.Range(0f, 360f), model == "mountain");
-      // collider = measured trunk/footprint, never canopy/bounds
-      if (model == "barn")
-        AddSolid(p, 7.1f * sc, 5.7f * sc, 0f, 10.6f * sc);
-      else if (model == "silo" || model == "water_tower")
-        AddSolidCircle(p, (model == "silo" ? 3.2f : 5.6f) * sc,
-                       22f * sc);
-      else if (model == "rock")
-        AddSolidCircle(p, 2.6f * sc, 3.4f * sc);
-      else if (model == "cactus")
-        AddSolidCircle(p, 0.85f * sc, 6f * sc);
-      else if (model != "mountain")
-        AddSolidCircle(p, 0.36f * sc, 9f * sc); // tree/pine/palm trunk
+                Random.Range(0f, 360f), model == "mountain", 0f,
+                shx, shz, 0f, sheight, sradius, 6200f);
     }
   }
   readonly Dictionary<string, Transform> propCells =
@@ -1725,6 +1793,58 @@ public class GameBootstrap : MonoBehaviour {
       SpawnModel(cityT, model, bp, new Vector3(dsx, hy, dsz),
                  faceRot, Color.white, false);
       AddSolid(bp, dh.x * dsx, dh.y * dsz, 0f, 16f * hy);
+    }
+    // OUTER BLOCKS (next16 density): streets run to +-430 but
+    // buildings only filled +-105, leaving empty neon fields
+    // (Max screenshot). Fill the outer block ring with validated
+    // lots: clear of highways/avenues so nothing sits on a road.
+    foreach (float bx in new[] { -240f,-120f,120f,240f })
+    foreach (float bz in new[] { -240f,-120f,120f,240f })
+    foreach (float ox in new[] { -30f, 30f })
+    foreach (float oz in new[] { -38f, 38f }) {
+      lotIdx++;
+      Vector3 bp = p + new Vector3(bx + ox, 0.26f, bz + oz);
+      if (DistToRoads(bp) < 44f || DistToConnectors(bp) < 37f)
+        continue; // avenue/highway crosses this lot: leave open
+      int pick2 = lotIdx % 6;
+      if (pick2 == 4) { // parking lot
+        SpawnModel(cityT, "df_parking", bp,
+                   new Vector3(0.83f, 1f, 0.67f), 0f,
+                   Color.white, false);
+        continue;
+      }
+      if (pick2 == 5) { // tree cluster
+        foreach (float tx in new[] { -9f, 0f, 9f }) {
+          Vector3 tp3 = bp + new Vector3(tx, 0f, (tx == 0f ? 4f : -3f));
+          SpawnModel(cityT, "df_tree", tp3, Vector3.one * 1.3f,
+                     (lotIdx * 41f + tx) % 360f, Color.white, false);
+          AddSolidCircle(tp3, 0.52f, 10f);
+        }
+        continue;
+      }
+      string om = "df_block_" + "abcdefgh"[lotIdx % 8];
+      float ohy = big ? 1.6f : mid ? 1.2f : 0.95f;
+      Vector2 oh = ModelHalf(om);
+      float osx = Mathf.Min(0.92f, 14.8f / oh.x);
+      float osz = Mathf.Min(0.92f, 7.9f / oh.y);
+      SpawnModel(cityT, om, bp, new Vector3(osx, ohy, osz),
+                 oz < 0f ? 180f : 0f, Color.white, false);
+      AddSolid(bp, oh.x * osx, oh.y * osz, 0f, 16f * ohy);
+    }
+    // edge trees along the city pad boundary: city never just
+    // ends in empty field
+    for (float t = -384f; t <= 384f; t += 64f) {
+      foreach (var ep in new[] {
+          p + new Vector3(t, 0.26f, -408f), p + new Vector3(t, 0.26f, 408f),
+          p + new Vector3(-408f, 0.26f, t), p + new Vector3(408f, 0.26f, t) }) {
+        if (DistToRoads(ep) < 24f || DistToConnectors(ep) < 21f)
+          continue;
+        string et = c.lat > 42f ? "pine" :
+          (c.s == "FL" || c.s == "CA") ? "palm" : "df_tree";
+        SpawnModel(cityT, et, ep, Vector3.one * 1.35f,
+                   (t * 7f) % 360f, Color.white, false);
+        AddSolidCircle(ep, 0.54f, 10f);
+      }
     }
     if (!big) {
       var lots = new[] {
@@ -2404,29 +2524,8 @@ public class GameBootstrap : MonoBehaviour {
             bridgeDecks.Add(new BridgeDeck { a=p0, b=p1, half=13f });
           }
           RegisterCull(chunk, mid, 8400f);
-          // roadside life beyond the grid: buildings/trees/lights
-          // offset clear of the avenue, so streets feel continuous
-          if (c.pop >= 0.9f && k % 2 == 0 &&
-              Vector3.Distance(mid, city) > 170f) {
-            Vector3 side = new Vector3(Mathf.Cos(ang*Mathf.Deg2Rad),0f,
-                                       -Mathf.Sin(ang*Mathf.Deg2Rad));
-            foreach (int sgn in new[]{1,-1}) {
-              Vector3 bp = mid + side * sgn * 27f; bp.y = mid.y + 0.1f;
-              if (DistToRoads(bp) < 36f) continue;
-              if ((k + (sgn>0?1:0)) % 3 == 2) {
-                SpawnModel(roads, "df_tree", bp, Vector3.one*1.25f,
-                           (k*53f)%360f, Color.white, false);
-                AddSolidCircle(bp, 0.5f, 10f);
-              } else {
-                string bm = "df_block_" + "abcdefgh"[(k+ci+(sgn>0?3:0))%8];
-                SpawnModel(roads, bm, bp, new Vector3(0.78f,1.25f,0.78f),
-                           ang + (sgn>0?180f:0f), Color.white, false);
-                Vector2 half = ModelHalf(bm);
-                AddSolid(bp, half.x*0.78f, half.y*0.78f,
-                         ang, 14f); // same yaw as visual (was -ang)
-              }
-            }
-          }
+          // roadside density: BuildRoadsideDensity (validated
+          // against ALL lines, next16)
         }
         // shield + green guide sign where the street becomes avenue
         Vector3 side0 = new Vector3(dir.z, 0f, -dir.x);
@@ -2451,6 +2550,103 @@ public class GameBootstrap : MonoBehaviour {
             new Vector3(0,5.3f,0), 0.40f, Color.white);
           if (DistToConnectors(guidePos) > 15f)
             AddSolidCircle(guidePos, 0.32f, 7f);
+        }
+      }
+    }
+  }
+
+  // DENSITY (next16, Max screenshot: empty neon fields, roads
+  // crossing, no buildings/trees/city): line every avenue and
+  // highway with buildings/trees/props, validated against ALL
+  // road lines + grid streets + water (nothing on a road).
+  // Lazy-queued model files; solids insert only on spawn.
+  void RoadsideBuilding(Transform parent, Vector3 bp, float ang,
+                        int seed, float hScale) {
+    string bm = "df_block_" + "abcdefgh"[seed % 8];
+    Vector2 half = ModelHalf(bm);
+    QueuePropSolid(parent, bm, bp, new Vector3(0.78f, hScale, 0.78f),
+                   ang, false, 0f, half.x * 0.78f, half.y * 0.78f,
+                   ang, 14f * hScale, 0f);
+  }
+  void RoadsideTree(Transform parent, Vector3 bp, int seed) {
+    string tm = seed % 3 == 2 ? "tree" : "df_tree";
+    QueuePropSolid(parent, tm, bp, Vector3.one * 1.35f,
+                   (seed * 53f) % 360f, false, 0f,
+                   0f, 0f, 0f, 10f, 0.54f);
+  }
+  void BuildRoadsideDensity(Transform world) {
+    // avenues: buildings/trees/parking both sides, city feel
+    for (int li = 0; li < connectorLines.Count; li++) {
+      var line = connectorLines[li];
+      for (int i = 0; i + 1 < line.Count; i++) {
+        Vector3 p0 = line[i], p1 = line[i+1];
+        Vector3 mid = (p0 + p1) / 2f;
+        if (DistToCities(mid) > 1550f) continue;
+        float ang = Mathf.Atan2(p1.x - p0.x, p1.z - p0.z) *
+                    Mathf.Rad2Deg;
+        Vector3 side = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), 0f,
+                                   -Mathf.Sin(ang * Mathf.Deg2Rad));
+        foreach (int sgn in new[] { 1, -1 }) {
+          Vector3 bp = mid + side * sgn * 27f;
+          bp.y = mid.y + 0.1f;
+          if (!RoadsideClear(bp, line, false)) continue;
+          int seed = li * 31 + i * 7 + (sgn > 0 ? 3 : 0);
+          var cell = PropCell(world, bp);
+          int pick = seed % 5;
+          if (pick == 3) RoadsideTree(cell, bp, seed);
+          else if (pick == 4)
+            QueueProp(cell, "df_parking", bp,
+                      new Vector3(0.83f, 1f, 0.67f),
+                      ang + (sgn > 0 ? 180f : 0f), false);
+          else
+            RoadsideBuilding(cell, bp, ang + (sgn > 0 ? 180f : 0f),
+                             seed, 1.25f);
+        }
+      }
+    }
+    // highways: tree rows everywhere; buildings near cities,
+    // farm/gas props in the country -- no empty void
+    for (int li = 0; li < roadLines.Count; li++) {
+      var line = roadLines[li];
+      for (int i = 0; i + 1 < line.Count; i++) {
+        Vector3 p0 = line[i], p1 = line[i+1];
+        Vector3 mid = (p0 + p1) / 2f;
+        float ang = Mathf.Atan2(p1.x - p0.x, p1.z - p0.z) *
+                    Mathf.Rad2Deg;
+        Vector3 side = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), 0f,
+                                   -Mathf.Sin(ang * Mathf.Deg2Rad));
+        Vector3 fwd = (p1 - p0); fwd.y = 0f;
+        if (fwd.sqrMagnitude > 1f) fwd.Normalize();
+        bool nearCity = DistToCities(mid) < 1650f;
+        foreach (int sgn in new[] { 1, -1 }) {
+          int seed = li * 17 + i * 5 + (sgn > 0 ? 2 : 0);
+          // tree row (staggered along the chunk)
+          Vector3 tp = mid + side * sgn * 31f +
+                       fwd * ((seed % 3) - 1) * 55f;
+          tp.y = TerrainY(tp) - 0.3f;
+          if (RoadsideClear(tp, line, true))
+            RoadsideTree(PropCell(world, tp), tp, seed);
+          // second row / building line
+          Vector3 bp = mid + side * sgn * 47f -
+                       fwd * ((seed % 2) * 70f - 35f);
+          bp.y = mid.y + 0.1f;
+          if (!RoadsideClear(bp, line, true)) continue;
+          var cell = PropCell(world, bp);
+          if (nearCity) {
+            if (seed % 4 == 3) RoadsideTree(cell, bp, seed + 1);
+            else RoadsideBuilding(cell, bp,
+                   ang + (sgn > 0 ? 180f : 0f), seed, 1.1f);
+          } else if (seed % 7 == 3) {
+            string pm = seed % 14 == 3 ? "building_gas" : "barn";
+            float psc = 1.3f;
+            QueuePropSolid(cell, pm, bp, Vector3.one * psc,
+              ang + (sgn > 0 ? 180f : 0f), false, 0f,
+              (pm == "barn" ? 7.1f : 8.0f) * psc,
+              (pm == "barn" ? 5.7f : 6.8f) * psc,
+              ang, 13f, 0f);
+          } else if (seed % 2 == 0) {
+            RoadsideTree(cell, bp, seed + 2);
+          }
         }
       }
     }
@@ -4180,6 +4376,10 @@ public class GameBootstrap : MonoBehaviour {
 
   void StartDriving() { StartDrivingMode(0); }
   void StartDrivingMode(int mode) {
+    // spawn in daylight (next15 dark/black spawn regression):
+    // a fresh start never begins at night
+    float startHour = clockMinutes / 60f;
+    if (startHour < 7f || startHour > 17f) clockMinutes = 9f * 60f;
     gameMode = mode;
     ApplyUpgrades();
     InitAudio(); // user gesture: safe to start WebGL audio now
@@ -4433,7 +4633,8 @@ public class GameBootstrap : MonoBehaviour {
       for (int i = 0; i < billboardTexts.Count; i++) {
         var bt = billboardTexts[i]; if (!bt) continue;
         Vector3 d = cp - bt.position; d.y = 0f;
-        bool near = d.sqrMagnitude < 160000f; // 400u: no floating labels
+        bool near = d.sqrMagnitude < 67600f && // 260u: no floating labels
+          bt.parent && bt.parent.gameObject.activeInHierarchy;
         if (bt.gameObject.activeSelf != near)
           bt.gameObject.SetActive(near);
         if (!near) continue;
@@ -4451,14 +4652,14 @@ public class GameBootstrap : MonoBehaviour {
     float daylight = Mathf.Clamp01(Mathf.Sin((hour - 6f) / 12f * Mathf.PI) * 1.6f + 0.22f);
     if (windowMat) windowMat.color = Color.Lerp(
       new Color(1f, 0.78f, 0.35f), new Color(0.16f, 0.30f, 0.48f), daylight);
-    sun.intensity = 0.10f + daylight * 1.45f;
+    sun.intensity = 0.22f + daylight * 1.38f;
     RenderSettings.ambientSkyColor = Color.Lerp(
-      new Color(0.10f, 0.14f, 0.30f), new Color(0.34f, 0.44f, 0.62f), daylight);
+      new Color(0.18f, 0.24f, 0.42f), new Color(0.48f, 0.60f, 0.82f), daylight);
     RenderSettings.ambientEquatorColor = Color.Lerp(
-      new Color(0.08f, 0.10f, 0.18f), new Color(0.40f, 0.44f, 0.38f), daylight);
+      new Color(0.14f, 0.16f, 0.26f), new Color(0.46f, 0.50f, 0.42f), daylight);
     RenderSettings.ambientGroundColor = Color.Lerp(
-      new Color(0.05f, 0.05f, 0.08f), new Color(0.24f, 0.22f, 0.16f), daylight);
-    var sky = Color.Lerp(new Color(0.03f, 0.05f, 0.14f),
+      new Color(0.10f, 0.10f, 0.14f), new Color(0.30f, 0.28f, 0.20f), daylight);
+    var sky = Color.Lerp(new Color(0.07f, 0.11f, 0.24f),
                          new Color(0.62f, 0.78f, 0.94f), daylight); // horizon haze
     Camera.main.backgroundColor = sky;
     RenderSettings.fogColor = sky;
@@ -4482,7 +4683,7 @@ public class GameBootstrap : MonoBehaviour {
           cullGroups[i].SetActive(show);
       }
       splashCooldown = Mathf.Max(0f, splashCooldown - 0.6f);
-      ProcessPendingProps(tp, 140); // lazy decks/scatter near taxi
+      ProcessPendingProps(tp, 300); // lazy decks first: road never vanishes
       // lazy-build far cities as the player approaches (1 per tick)
       for (int i = pendingCities.Count - 1; i >= 0; i--) {
         int ci = pendingCities[i];
