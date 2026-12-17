@@ -8,6 +8,12 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next27 START OVER GOOGLE SITES VERSION BIGGER: Sites UI/HUD/
+// features restored (dark start, left+destination plates, LOG/
+// GARAGE/PHOTO/RADIO/MAP/CAM/SOUND/pause, MORE+, fare card,
+// touch controls, modes, garage/deliveries) on the bigger Unity
+// world: 34u/mile, 1min=1hr, BIG real highways, models visuals,
+// real sounds, no invisible walls/gaps, real water/elevation.
 // Standing decisions: MORE+ panel kept, no MAX+, no cockpit view,
 // no crash cam, no police. Big phone touch controls.
 public class GameBootstrap : MonoBehaviour {
@@ -4147,8 +4153,8 @@ public class GameBootstrap : MonoBehaviour {
     //     TURBO + DAMAGE minibars / weather / radio (Sites #hud-topleft)
     var left = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
                      new Vector2(12, -12), new Vector2(258, 352));
-    left.transform.localScale = Vector3.one * 0.66f;
-    left.SetActive(false); // video HUD: no left plate
+    left.transform.localScale = Vector3.one * 0.92f; // next27 Sites plate, bigger
+    left.SetActive(true); // next27 Sites HUD restored
     cityText = MakeText(left.transform, "NEW YORK CITY", new Vector2(0, 1), new Vector2(0, 1),
                    new Vector2(14, -8), new Vector2(224, 30), TextAnchor.UpperLeft, 25, Color.white);
     MakeText(left.transform, "C A S H", new Vector2(0, 1), new Vector2(0, 1),
@@ -4198,7 +4204,7 @@ public class GameBootstrap : MonoBehaviour {
     // --- top-center destination plate (Sites #dest-plate) ---
     var dest = Plate(hudRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
                      new Vector2(30, -12), new Vector2(560, 72));
-    dest.SetActive(false); // video HUD: green signs carry guidance
+    dest.SetActive(true); // next27 Sites destination plate restored
     var arrowGo = MakeText(dest.transform, "▲", new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f),
                    new Vector2(30, 0), new Vector2(40, 40), TextAnchor.MiddleCenter, 30, GoldCol);
     destArrow = arrowGo.GetComponent<RectTransform>();
@@ -4280,25 +4286,29 @@ public class GameBootstrap : MonoBehaviour {
       dt.resizeTextForBestFit = true;
       dt.resizeTextMinSize = 15; dt.resizeTextMaxSize = 25;
       if (si == 0) dirSignText2 = dt; else dirSignText = dt;
+      dirSign.SetActive(false); // next27 Sites: dest plate, no DF signs
     }
     // cash top-right like the video (plate keeps the full HUD)
     cashTopText = MakeText(hudRoot.transform, "$" + cash,
       new Vector2(1, 1), new Vector2(1, 1), new Vector2(-330, -120),
       new Vector2(200, 52), TextAnchor.MiddleRight, 44, Color.white);
+    cashTopText.gameObject.SetActive(false); // next27 Sites cash in plate
     // left icon column: menu / camera / reset (video)
     string[] icons = { "☰", "📷", "⟲" };
     for (int i = 0; i < 3; i++) {
       int idx = i;
-      MakeClickButton(hudRoot.transform, icons[i], new Vector2(0, 1),
+      var iconBtn = MakeClickButton(hudRoot.transform, icons[i], new Vector2(0, 1),
         new Vector2(0, 1), new Vector2(16, -150 - i * 92),
         new Vector2(64, 64), 30, new Color(0f, 0f, 0f, 0.25f),
         () => { if (idx == 0) morePanel.SetActive(!morePanel.activeSelf);
                 else if (idx == 1) HudButton(5);
                 else MoreButton(2); });
+      iconBtn.SetActive(false); // next27 Sites buttons instead
     }
     // round speedometer dial, bottom-right above the pedals
-    Circle(hudRoot.transform, new Vector2(1, 0), new Vector2(1, 0),
+    var dialRing = Circle(hudRoot.transform, new Vector2(1, 0), new Vector2(1, 0),
            new Vector2(-18, 246), 154f, new Color(1f,1f,1f,0.9f));
+    dialRing.SetActive(false); // next27 Sites speed circle in plate
     var dial = Circle(hudRoot.transform, new Vector2(1, 0),
       new Vector2(1, 0), new Vector2(-21, 249), 148f,
       new Color(0.02f, 0.04f, 0.08f, 0.94f));
@@ -4316,6 +4326,7 @@ public class GameBootstrap : MonoBehaviour {
       new Color(0.95f, 0.30f, 0.65f, 1f));
     dialNeedle = needle.GetComponent<RectTransform>();
     dialNeedle.localRotation = Quaternion.Euler(0f, 0f, 120f);
+    dial.SetActive(false); // next27 Sites speed circle in plate
     dialText = MakeText(dial.transform, "0 MPH",
       new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
       new Vector2(0, -34), new Vector2(110, 28),
@@ -4325,22 +4336,16 @@ public class GameBootstrap : MonoBehaviour {
     for (int i = 0; i < hb.Length; i++) {
       int idx = i;
       var b = MakeClickButton(hudRoot.transform, hb[i], new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(-12 - (3 - (i % 4)) * 118, -230 - (i / 4) * 62),
-                    new Vector2(112, 56), 17, PlateCol, () => HudButton(idx));
+                    new Vector2(-12 - (3 - (i % 4)) * 118, -372 - (i / 4) * 62),
+                    new Vector2(112, 56), 17, PlateCol, () => HudButton(idx)); // next27 below minimap
       if (i == 6) soundHudText = b.GetComponentInChildren<Text>();
     }
     // ★ MORE+ gold button under the hud buttons (Sites pack bar)
     MakeClickButtonC(hudRoot.transform, "★ MORE+", new Vector2(1, 1), new Vector2(1, 1),
-                    new Vector2(-12, -362), new Vector2(226, 60), 25, PlateCol, GoldText,
+                    new Vector2(-12, -496), new Vector2(226, 60), 25, PlateCol, GoldText, // next27 MORE+ below buttons
                     () => morePanel.SetActive(!morePanel.activeSelf));
 
-    foreach (Transform ch in hudRoot.transform)
-      if (ch.name.StartsWith("Btn:LOG") || ch.name.StartsWith("Btn:GARAGE") ||
-          ch.name.StartsWith("Btn:PHOTO") || ch.name.StartsWith("Btn:RADIO") ||
-          ch.name.StartsWith("Btn:MAP") || ch.name.StartsWith("Btn:CAM") ||
-          ch.name.StartsWith("Btn:SOUND") || ch.name.StartsWith("Btn:|") ||
-          ch.name.Contains("MORE"))
-        ch.gameObject.SetActive(false);
+    // next27 Sites: LOG/GARAGE/PHOTO/RADIO/MAP/CAM/SOUND/pause + MORE+ visible
     // big white city name top-left (video), no plate
     var cityBig = MakeText(hudRoot.transform, "New York City",
       new Vector2(0, 1), new Vector2(0, 1), new Vector2(36, -18),
@@ -4350,9 +4355,10 @@ public class GameBootstrap : MonoBehaviour {
     cityOl.effectColor = new Color(0f, 0f, 0f, 0.45f);
     cityOl.effectDistance = new Vector2(2f, -2f);
     cityBigText = cityBig;
+    cityBig.gameObject.SetActive(false); // next27 Sites city in plate
     // --- MORE+ panel (Sites .panel-card) ---
     morePanel = Plate(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
-                      new Vector2(-12, -430), new Vector2(316, 316));
+                      new Vector2(-12, -566), new Vector2(316, 316)); // next27 below MORE+
     MakeText(morePanel.transform, "ROAD TRIP MORE+", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
              new Vector2(0, -10), new Vector2(300, 34), TextAnchor.MiddleCenter, 25, Color.white);
     string[] mb = { "📷 CAMERA (C)", "🌗 DAY / NIGHT", "⟲ RESET TAXI", "🔊 SOUND: ON", "✕ CLOSE" };
@@ -4367,7 +4373,7 @@ public class GameBootstrap : MonoBehaviour {
 
     // --- trip log panel (Sites #log-panel) ---
     logPanel = Plate(hudRoot.transform, new Vector2(0, 1), new Vector2(0, 1),
-                     new Vector2(276, -12), new Vector2(330, 380));
+                     new Vector2(262, -12), new Vector2(330, 380)); // next27 beside Sites plate
     MakeText(logPanel.transform, "TRIP LOG", new Vector2(0, 1), new Vector2(0, 1),
              new Vector2(16, -12), new Vector2(200, 26), TextAnchor.UpperLeft, 19, GoldText);
     logStats = MakeText(logPanel.transform, "", new Vector2(0, 1), new Vector2(0, 1),
@@ -4519,7 +4525,7 @@ public class GameBootstrap : MonoBehaviour {
     sRt.anchorMin = Vector2.zero; sRt.anchorMax = Vector2.one;
     sRt.sizeDelta = Vector2.zero; sRt.anchoredPosition = Vector2.zero;
     MakePanel(startRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-              Vector2.zero, new Vector2(1280, 720), new Color(0.015f, 0.04f, 0.085f, 0.10f)); // next19: daylight spawn clearly visible
+              Vector2.zero, new Vector2(1280, 720), new Color(0.015f, 0.04f, 0.085f, 0.88f)); // next27 Sites dark start
     MakePanel(startRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
               new Vector2(0, -218), new Vector2(560, 3), GoldCol);
     MakePanel(startRoot.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0),

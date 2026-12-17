@@ -668,7 +668,7 @@ def main():
           "daylight spawn, barrier strip at crossings, sealed gaps")
     # --- next18: stability / spawn / traffic ---
     for token in ("unlitCache", "targetFrameRate = 30",
-                  "next18 STABILITY", "daylight spawn clearly visible",
+                  "next18 STABILITY", "next27 Sites dark start",
                   "giant black wall", "cull cap"):
         if token not in gb:
             fails.append(f"next18 missing {token}")
@@ -788,6 +788,18 @@ def main():
     print(f"next26: BIG 4-lane divided highway half-width "
           f"{max(_xs):.1f}u, barrier collision only on rendered "
           f"segments, big ramps/gantries/interchange")
+    # --- next27: start over Google Sites version bigger ---
+    for token in ("next27 START OVER GOOGLE SITES VERSION BIGGER",
+                  "next27 Sites HUD restored",
+                  "next27 Sites destination plate restored",
+                  "next27 Sites dark start",
+                  "LOG", "GARAGE", "PHOTO", "RADIO", "MORE+",
+                  "DELIVERIES", "visibleBarrierSegs"):
+        if token not in gb:
+            fails.append(f"next27 missing {token}")
+    if "left.SetActive(false)" in gb or "dest.SetActive(false)" in gb:
+        fails.append("next27 Sites plates still hidden")
+    print("next27: Sites HUD/features restored bigger, DF minimal HUD off")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
