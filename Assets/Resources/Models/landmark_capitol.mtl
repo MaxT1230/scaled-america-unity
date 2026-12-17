@@ -1,0 +1,29 @@
+# materials for landmark_capitol
+newmtl copper
+Kd 0.300 0.750 0.650
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl roof
+Kd 0.300 0.300 0.340
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl whitewall
+Kd 0.940 0.940 0.920
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+
+newmtl window
+Kd 0.140 0.240 0.380
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+

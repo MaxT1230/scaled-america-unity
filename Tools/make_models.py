@@ -757,14 +757,16 @@ def make_passenger():
     return m
 
 def make_beacon():
+    # Slim, soft fare marker: ground ring + thin light pillar + orb.
+    # (Was a 140-tall, r22 bright-green pillar that ate the skyline.)
     m=Model("beacon")
-    pil=m.part("pillar","beacon")
-    pil.cylinder(0,70,0,3.4,2.2,140,seg=18)
     ring=m.part("ring","beacon")
-    ring.cylinder(0,0.35,0,22,22,0.7,seg=36)
-    ring.cylinder(0,0.8,0,13,13,0.5,seg=28)
+    ring.cylinder(0,0.22,0,7.5,7.5,0.44,seg=36)
+    ring.cylinder(0,0.55,0,4.6,4.6,0.34,seg=28)
+    pil=m.part("pillar","beacon")
+    pil.cylinder(0,21,0,0.85,0.45,42,seg=14)
     orb=m.part("orb","beacon")
-    orb.sphere(0,143,0,5.5,seg=16,rings=12)
+    orb.sphere(0,44.5,0,2.1,seg=14,rings=10)
     return m
 
 def make_tree():
@@ -980,6 +982,262 @@ def make_vegas():
     return m
 
 
+# ------------------------------------------------------------ real-city landmarks
+# Recognizable silhouettes at real positions (placed by GameBootstrap
+# from real lat/lon through each city's local transform).
+def _tiers(m, tiers, wall_mat="cream", win=True):
+    wall=m.part("walls",wall_mat); trim=m.part("trim","trim")
+    winp=m.part("windows","window")
+    for hw,y0,y1 in tiers:
+        wall.bevel_box(0,(y0+y1)/2,0,hw*2,y1-y0,hw*2,0.3)
+        if win:
+            window_grid(winp,hw,hw,y0+1.4,y1-1.2,max(3,int(hw*1.5)),
+                        max(2,int((y1-y0)/4.2)))
+        trim.box(0,y1+0.2,0,hw*2+0.4,0.4,hw*2+0.4)
+    return wall
+
+def make_empire():
+    m=Model("landmark_empire")   # setback tiers + mooring mast, ~104 tall
+    _tiers(m,[(9,0,20),(7.6,20,52),(6.0,52,78),(4.4,78,90)])
+    wall=m.part("mast","cream"); win=m.part("mastwin","window")
+    wall.cylinder(0,95,0,3.0,1.7,10,seg=14)
+    win.cylinder(0,96.5,0,2.35,1.95,3.4,seg=14)
+    sp=m.part("spire","steel"); sp.cylinder(0,103,0,0.28,0.05,7,seg=8)
+    return m
+
+def make_chrysler():
+    m=Model("landmark_chrysler") # terraced arched crown + needle, ~100
+    _tiers(m,[(8,0,24),(6.8,24,54),(5.6,54,72)],wall_mat="whitewall")
+    crown=m.part("crown","steel"); win=m.part("crownwin","window")
+    for i,(r,y) in enumerate([(5.4,74),(4.7,78.5),(3.9,82.5),(3.0,86),(2.0,89.2)]):
+        crown.cylinder(0,y,0,r,r*0.92,4.2,seg=16)
+        win.cylinder(0,y+0.4,0,r+0.06,r*0.92+0.06,1.5,seg=16)
+    sp=m.part("spire","steel"); sp.cylinder(0,96,0,0.34,0.04,11,seg=8)
+    return m
+
+def make_one_wtc():
+    m=Model("landmark_onewtc")   # tapered glass prism + spire, ~112
+    glass=m.part("walls","glass"); trim=m.part("trim","steel")
+    # square base morphing to rotated square top (chamfered look)
+    base=[(-8.5,-8.5),(8.5,-8.5),(8.5,8.5),(-8.5,8.5)]
+    top=[(0,-7.6),(7.6,0),(0,7.6),(-7.6,0)]
+    rings=[[(x,0,z) for x,z in base],
+           [(x*0.94,34,z*0.94) for x,z in base],
+           [((base[i][0]+top[i][0])/2*0.94,68,(base[i][1]+top[i][1])/2*0.94)
+            for i in range(4)],
+           [(x,96,z) for x,z in top]]
+    for s_ in range(3):
+        for i in range(4):
+            j=(i+1)%4
+            glass.quad(rings[s_][i],rings[s_][j],rings[s_+1][j],rings[s_+1][i])
+    for i in range(4):
+        glass.tri((0,96.4,0),rings[3][i],rings[3][(i+1)%4])
+    win=m.part("windows","window")
+    for y in range(8,94,8):
+        t=y/96.0; hw=8.5-1.1*t
+        win.box(0,y,hw+0.05,hw*1.7,1.1,0.08)
+        win.box(0,y,-hw-0.05,hw*1.7,1.1,0.08)
+        win.box(hw+0.05,y,0,0.08,1.1,hw*1.7)
+        win.box(-hw-0.05,y,0,0.08,1.1,hw*1.7)
+    trim.cylinder(0,104,0,0.5,0.06,16,seg=8)
+    return m
+
+def make_willis():
+    m=Model("landmark_willis")   # bundled tubes, stepped, twin antennas
+    wall=m.part("walls","black"); win=m.part("windows","window")
+    for (cx,cz,h) in [(-4.6,-4.6,72),(4.6,-4.6,88),(-4.6,4.6,88),
+                      (4.6,4.6,104),(0,0,104)]:
+        wall.bevel_box(cx,h/2,cz,8.6,h,8.6,0.25)
+        window_grid(win,4.3,4.3,3,h-3,4,max(4,int(h/7)))
+    ant=m.part("antennas","steel")
+    ant.cylinder(-3.4,112,-3.4,0.30,0.05,17,seg=8)
+    ant.cylinder(3.4,112,3.4,0.30,0.05,17,seg=8)
+    return m
+
+def make_transamerica():
+    m=Model("landmark_transamerica")  # white pyramid + wings
+    wall=m.part("walls","whitewall"); win=m.part("windows","window")
+    seg=4
+    rings=[]
+    for (hw,y) in [(8.6,0),(6.4,30),(3.8,58),(1.5,80)]:
+        rings.append([(hw*math.cos(math.pi/4+i*math.pi/2),y,
+                       hw*math.sin(math.pi/4+i*math.pi/2)) for i in range(seg)])
+    for s_ in range(3):
+        for i in range(seg):
+            j=(i+1)%seg
+            wall.quad(rings[s_][i],rings[s_][j],rings[s_+1][j],rings[s_+1][i])
+    for sx in (-1,1):
+        wall.bevel_box(sx*8.4,26,0,2.6,52,5.4,0.3)
+    for y in range(10,76,9):
+        hw=8.6-(y/80)*7.0
+        win.box(0,y,hw*0.74,3.4,1.2,0.1)
+    sp=m.part("spire","whitewall"); sp.cylinder(0,86,0,0.8,0.08,13,seg=8)
+    return m
+
+def make_washington_monument():
+    m=Model("landmark_washmon")
+    wall=m.part("walls","whitewall")
+    wall.bevel_box(0,2.5,0,17,5,17,0.5)
+    wall.cylinder(0,46,0,4.6,3.1,84,seg=4)   # obelisk shaft (square)
+    wall.cylinder(0,92.5,0,3.1,0.05,9,seg=4) # pyramidion
+    return m
+
+def make_capitol():
+    m=Model("landmark_capitol")
+    wall=m.part("walls","whitewall"); win=m.part("windows","window")
+    wall.bevel_box(0,8,0,86,16,34,0.6)
+    wall.bevel_box(-52,6.5,0,26,13,28,0.6)
+    wall.bevel_box(52,6.5,0,26,13,28,0.6)
+    window_grid(win,43,17,2.5,14,16,3)
+    roof=m.part("roof","roof")
+    roof.prism_roof(0,16,0,88,4.5,36,ridge_along_z=False)
+    drum=m.part("drum","whitewall")
+    drum.cylinder(0,24,0,13.5,12.5,9,seg=20)
+    win.cylinder(0,23,0,13.0,12.2,5.5,seg=20)
+    dome=m.part("dome","whitewall")
+    dome.sphere(0,28.5,0,12.6,seg=20,rings=8,sy=1.12)
+    thol=m.part("tholos","whitewall")
+    thol.cylinder(0,44.5,0,2.6,2.0,5,seg=12)
+    stat=m.part("statue","copper")
+    stat.cylinder(0,49.5,0,0.8,0.35,5,seg=8)
+    return m
+
+def make_la_tower():
+    m=Model("landmark_latower")  # US Bank tower: stepped crown
+    _tiers(m,[(8.4,0,34),(7.4,34,62),(6.2,62,80)],wall_mat="glass")
+    crown=m.part("crown","glass")
+    crown.cylinder(0,86,0,5.6,3.4,11,seg=16)
+    lit=m.part("crownlit","lamp")
+    lit.cylinder(0,90.5,0,3.9,3.0,2.6,seg=16)
+    return m
+
+def make_stratosphere():
+    m=Model("landmark_strat")    # Vegas tower: tripod legs + pod
+    steel=m.part("legs","concrete")
+    for i in range(3):
+        a=i*2*math.pi/3
+        steel.tube((13*math.cos(a),0,13*math.sin(a)),(2.2*math.cos(a),86,2.2*math.sin(a)),1.9,seg=8,r2=1.2)
+    steel.cylinder(0,48,0,2.4,1.9,96,seg=12)
+    pod=m.part("pod","whitewall")
+    pod.cylinder(0,99,0,5.5,11.5,7,seg=20)
+    pod.cylinder(0,104.5,0,11.5,8.6,4.5,seg=20)
+    win=m.part("windows","window")
+    win.cylinder(0,101.5,0,10.4,9.4,3.0,seg=20)
+    sp=m.part("spire","steel"); sp.cylinder(0,114,0,0.5,0.05,15,seg=8)
+    return m
+
+def make_boa_atlanta():
+    m=Model("landmark_boa")      # Bank of America Plaza: lattice spire
+    _tiers(m,[(8.2,0,30),(7.0,30,58),(5.6,58,78)],wall_mat="brick")
+    sp=m.part("spire","gold")
+    sp.cylinder(0,88,0,3.6,0.5,20,seg=8)
+    sp.cylinder(0,102,0,0.34,0.04,10,seg=8)
+    return m
+
+def make_reunion():
+    m=Model("landmark_reunion")  # Dallas Reunion Tower ball
+    steel=m.part("legs","concrete")
+    for i in range(4):
+        a=math.pi/4+i*math.pi/2
+        steel.tube((10*math.cos(a),0,10*math.sin(a)),
+                   (3.4*math.cos(a),52,3.4*math.sin(a)),1.5,seg=8,r2=1.0)
+    steel.cylinder(0,28,0,2.0,1.7,56,seg=12)
+    ball=m.part("ball","steel")
+    ball.sphere(0,62,0,10.5,seg=18,rings=12)
+    lit=m.part("lights","lamp")
+    for i in range(18):
+        a=i*2*math.pi/18
+        lit.sphere(10.4*math.cos(a),62+4.5*math.sin(a*3),10.4*math.sin(a),0.55,seg=6,rings=5)
+    return m
+
+def make_hancock():
+    m=Model("landmark_hancock")  # Boston Hancock: slim glass slab
+    wall=m.part("walls","glass"); win=m.part("windows","window")
+    wall.bevel_box(0,44,0,15,88,8,0.4)
+    window_grid(win,7.5,4.0,3,85,7,16)
+    trim=m.part("trim","steel"); trim.box(0,88.6,0,15.6,1.2,8.6)
+    return m
+
+def make_miami_tower():
+    m=Model("landmark_miami")
+    _tiers(m,[(8.6,0,26),(7.4,26,52),(5.8,52,70)],wall_mat="glass")
+    crown=m.part("crown","teal")
+    crown.cylinder(0,75,0,5.2,2.6,9,seg=14)
+    lit=m.part("crownlit","lamp")
+    lit.cylinder(0,78.5,0,3.4,2.7,2.2,seg=14)
+    return m
+
+def make_denver_tower():
+    m=Model("landmark_denver")   # Wells Fargo "cash register" curved top
+    wall=m.part("walls","glass"); win=m.part("windows","window")
+    wall.bevel_box(0,34,0,17,68,11,0.5)
+    window_grid(win,8.5,5.5,3,65,8,13)
+    top=m.part("curvedtop","glass")
+    for i in range(7):
+        t=i/6
+        top.box(0,68+7*math.sin(t*math.pi/2),-5.5+11*t,17.2,2.6,2.2)
+    return m
+
+def make_avenue():
+    """100u city avenue chunk (+Z forward): 2 lanes each way, median,
+    sidewalks, streetlights. Top y=0.34 to match city streets.
+    Connects city street grids to the divided interstates."""
+    m=Model("avenue_100")
+    asp=m.part("asphalt","asphalt"); walk=m.part("sidewalks","sidewalk")
+    lane=m.part("dashes","lane"); yell=m.part("center","lance")
+    med=m.part("median","median"); curb=m.part("curbs","concrete")
+    apron=m.part("apron","median")
+    L=100.0
+    for sx in (-1,1):
+        apron.quad((sx*13.6,0.26,-50),(sx*21,-1.8,-50),(sx*21,-1.8,50),(sx*13.6,0.26,50))
+        apron.quad((sx*21,-1.8,-50),(sx*13.6,0.26,-50),(sx*13.6,0.26,50),(sx*21,-1.8,50))
+        walk.box(sx*11.6,0.24,0,4.4,0.24,L)
+        curb.box(sx*9.55,0.30,0,0.6,0.34,L)
+        asp.box(sx*4.85,0.17,0,9.1,0.34,L)          # carriageway top 0.34
+        lane.box(sx*8.9,0.36,0,0.32,0.04,L)         # edge line
+        for z in range(-44,50,24):
+            lane.box(sx*4.85,0.36,z,0.34,0.04,11)   # lane dashes
+    med.box(0,0.30,0,1.7,0.42,L)                    # planted median
+    yell.box(-1.15,0.36,0,0.3,0.04,L)
+    yell.box(1.15,0.36,0,0.3,0.04,L)
+    pole=m.part("lightpoles","steel"); lamp=m.part("lamps","lamp")
+    for sx in (-1,1):
+        for z in (-32,18):
+            pole.cylinder(sx*11.6,4.4,z,0.15,0.11,8.8,seg=8)
+            pole.tube((sx*11.6,8.7,z),(sx*8.6,9.2,z),0.09,seg=6)
+            lamp.box(sx*8.4,9.15,z,1.5,0.16,0.5)
+    return m
+
+def make_taxi_checker():
+    """Bold two-row NYC checker band (sides + rear + front) as its own
+    model so it stays crisp/visible from the chase camera."""
+    m=Model("taxi_checker")
+    blk=m.part("checker","checker"); wht=m.part("squares","white")
+    sq=0.34
+    for sx in (-1,1):
+        for i in range(14):
+            z=-2.38+i*sq
+            for row in range(2):
+                part=blk if (i+row)%2==0 else wht
+                part.box(sx*1.215,0.80+row*sq,z,sq*0.16,sq,sq)
+    for sz,zz in ((-1,-2.865),(1,2.825)):
+        for i in range(7):
+            x=-1.02+i*sq
+            for row in range(2):
+                part=blk if (i+row)%2==0 else wht
+                part.box(x,0.80+row*sq,zz,sq,sq,sq*0.16)
+    # rear plate + bumper strip
+    wht.box(0,0.52,-2.87,0.72,0.30,0.06)
+    blk.box(0,0.34,-2.86,2.3,0.16,0.08)
+    return m
+
+def make_sea():
+    m=Model("sea_plane")
+    w=m.part("sea","water")
+    w.quad((-62000,-1.0,-46000),(62000,-1.0,-46000),
+           (62000,-1.0,34000),(-62000,-1.0,34000))
+    return m
+
 # ------------------------------------------------------------ world models
 # EVERYTHING visual is a model asset (Max, 2026-12-16): terrain,
 # highways, city grids, rivers, signs, props. Code only places
@@ -1005,12 +1263,13 @@ def write_indexed(name, verts, faces_by_mat):
            f"mtllib {name}.mtl", f"o {name}"]
     for x, y, z in verts:
         obj.append(f"v {-x:.2f} {y:.2f} {z:.2f}")  # pre-mirror X (see Model.write)
+        obj.append(f"vt {x/85.0:.3f} {z/85.0:.3f}")  # biome texture tiling
     tris = 0
     for mat, faces in faces_by_mat.items():
         if not faces: continue
         obj.append(f"usemtl {mat}")
         for a, b, c in faces:
-            obj.append(f"f {a+1} {c+1} {b+1}"); tris += 1  # reversed winding
+            obj.append(f"f {a+1}/{a+1} {c+1}/{c+1} {b+1}/{b+1}"); tris += 1
     mats = sorted(m for m, f in faces_by_mat.items() if f)
     mtl = [f"# materials for {name}"]
     for m in mats:
@@ -1083,6 +1342,55 @@ def _dist_seg(px, pz, ax, az, bx, bz):
 def _smooth(a, b, x):
     t = max(0.0, min(1.0, (x-a)/(b-a))); return t*t*(3-2*t)
 
+
+# ---- REAL elevation: Terrarium DEM grid (Tools/elevation_grid.json,
+# Mapzen/AWS Open Data; SRTM/GMTED/ETOPO1 composite), fetched
+# 2026-12-16. Height mapping is log-compressed so the Rockies read
+# ~40u, Appalachians ~26u, coastal plain ~3u at game scale, and
+# damped to flat near roads/cities so decks never bury.
+import json as _json
+_ELEV=None
+def _elev_grid():
+    global _ELEV
+    if _ELEV is None:
+        path=os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "elevation_grid.json")
+        _ELEV=_json.load(open(path)) if os.path.exists(path) else False
+    return _ELEV
+def elev_m(lat,lon):
+    d=_elev_grid()
+    if not d: return 0.0
+    x=(lon-d["lon0"])/d["step"]; z=(lat-d["lat0"])/d["step"]
+    x=max(0.0,min(d["nx"]-1.001,x)); z=max(0.0,min(d["nz"]-1.001,z))
+    i,j=int(x),int(z); fx,fz=x-i,z-j
+    g=d["grid"]
+    return ((g[j][i]*(1-fx)+g[j][i+1]*fx)*(1-fz)+
+            (g[j+1][i]*(1-fx)+g[j+1][i+1]*fx)*fz)
+def elev_height(m):
+    return 14.0*math.log1p(max(0.0,m)/180.0)
+def write_elevation_cs():
+    """Downsampled DEM (0.5 deg) for runtime prop grounding."""
+    d=_elev_grid()
+    if not d: return
+    rows=[]
+    lat=16.8
+    while lat<=55.2:
+        row=[]; lon=-126.0
+        while lon<=-64.8:
+            row.append(str(int(round(elev_m(lat,lon)))))
+            lon+=0.5
+        rows.append("{"+",".join(row)+"}"); lat+=0.5
+    body=("// REAL elevation (meters), Terrarium DEM tiles (Mapzen/AWS\n"
+      "// Open Data; SRTM/GMTED/ETOPO1), downsampled to 0.5 deg.\n"
+      "// Generated by Tools/make_models.py. Grid rows lat 16.8..55.2\n"
+      "// step 0.5, cols lon -126..-64.8 step 0.5.\n"
+      "public static class ElevationData {\n"
+      "  public static readonly short[,] Grid = new short[,] {\n"
+      +",\n".join(rows)+" };\n}\n")
+    path=os.path.join(ROOT,"Assets","Scripts","ElevationData.cs")
+    open(path,"w").write(body)
+    print("ElevationData.cs",len(rows),"rows")
+
 def make_terrain():
     cities, roads = _city_data()
     segs = []
@@ -1112,21 +1420,26 @@ def make_terrain():
             if not land:
                 y = -4.5 if not lake else -2.2
             else:
-                roll = 1.1 + 1.0*math.sin(lon*1.7+lat*0.6)*math.cos(lat*1.3-lon*0.4)
-                mtn = 0.0
-                for pts, amp, wid in RANGES:
-                    d = min(_dist_seg(lon, lat, pts[k][0], pts[k][1],
-                                      pts[k+1][0], pts[k+1][1])
-                            for k in range(len(pts)-1)) if len(pts) > 1 else \
-                        math.hypot(lon-pts[0][0], lat-pts[0][1])
-                    mtn = max(mtn, amp*math.exp(-(d/wid)**2))
+                roll = 0.55 + 0.5*math.sin(lon*1.7+lat*0.6)*math.cos(lat*1.3-lon*0.4)
+                # REAL DEM height (log-compressed, see elev_height)
+                mtn = elev_height(elev_m(lat, lon))
                 d_road = min(_dist_seg(x, z, a[0], a[1], b[0], b[1])
                              for a, b in segs)
                 d_city = min(math.hypot(x-cx, z-cz) for cx, cz in city_pts)
-                # highways curve up to ~450u off the straight city-city
-                # line, so flatten wide: terrain must never bury roads
-                damp = _smooth(750, 2600, min(d_road, d_city*1.25))
+                # flatten wide near roads/cities (graded corridors):
+                # terrain must never bury a deck or a city pad
+                damp = _smooth(900, 3400, min(d_road, d_city*1.4))
                 y = -0.08 + (roll + mtn) * damp
+                # Grand Canyon: carve the Colorado River gorge (DEM
+                # grid is too coarse to show it) -- real location,
+                # rock walls via biome below
+                gc = [(36.22,-112.35),(36.10,-112.11),(36.06,-111.85),
+                      (35.95,-111.55)]
+                d_gc = min(_dist_seg(lon, lat, gc[k][1], gc[k][0],
+                                     gc[k+1][1], gc[k+1][0])
+                           for k in range(len(gc)-1))
+                if d_gc < 0.16 and damp > 0.25:
+                    y -= 17.0 * (1 - d_gc/0.16) * damp
                 d_riv = min(_dist_seg(x, z, a[0], a[1], b[0], b[1])
                             for a, b in river_segs)
                 if d_riv < 500: y = min(y, -0.08 + y*_smooth(120, 500, d_riv))
@@ -1136,8 +1449,20 @@ def make_terrain():
         if any(((lon-lo)/rx)**2 + ((lat-la)/rz)**2 < 1
                for la, lo, rx, rz in LAKES): return "water"
         if _in_poly(lon, lat, US_POLY):
-            if y > 30: return "snow"
-            if y > 13: return "rock"
+            em = elev_m(lat, lon)
+            if em > 2600: return "snow"
+            if em > 1500 or y > 24: return "rock"
+            # canyon/cliff rock where DEM slope is steep
+            slope = abs(elev_m(lat+0.25, lon) - em) + abs(elev_m(lat, lon+0.25) - em)
+            if slope > 650: return "rock"
+            if -112.6 < lon < -111.3 and 35.7 < lat < 36.5 and em > 900:
+                return "rock"  # Grand Canyon walls
+            # beaches: low land next to below-sea-level DEM cells
+            if em < 14 and (elev_m(lat+0.25, lon) < -2 or
+                            elev_m(lat-0.25, lon) < -2 or
+                            elev_m(lat, lon+0.25) < -2 or
+                            elev_m(lat, lon-0.25) < -2):
+                return "sand"
             if lon < -104 and lat < 42: return "desert"
             if -104 < lon < -94 and 34 < lat < 49:
                 return "farm1" if (int(lon*2)+int(lat*2)) % 2 else "farm2"
@@ -1678,14 +2003,14 @@ def main():
             make_needle(),make_whitehouse(),make_hollywood(),
             make_vegas(),make_highway(),make_ramp(),make_interchange(),
             make_bridge(),make_city_grid(),make_shield(),make_gantry(),
-            make_overpass(),
-            make_welcome_sign(),make_billboard(),make_flag(),
-            make_rest_stop(),
+            make_overpass(),make_welcome_sign(),make_billboard(),make_flag(),
+            make_rest_stop(),make_empire(),make_chrysler(),make_one_wtc(),make_willis(),make_transamerica(),make_washington_monument(),make_capitol(),make_la_tower(),make_stratosphere(),make_boa_atlanta(),make_reunion(),make_hancock(),make_miami_tower(),make_denver_tower(),make_avenue(),make_taxi_checker(),make_sea(),
             make_rock(),make_cloud(),make_bird(),make_turbine(),
             make_turbine_rotor(),make_water_tower(),make_barn(),
             make_silo(),make_lighthouse(),make_sky_dome(),make_sun_disc()]
     total=sum(m.write() for m in models)
     total+=make_terrain()+make_rivers()
+    write_elevation_cs()
     models=models+[None]*11
     print(f"TOTAL {len(models)} models, {total} tris -> {OUT}")
 

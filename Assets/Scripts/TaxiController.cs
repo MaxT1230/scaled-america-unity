@@ -21,7 +21,14 @@ public class TaxiController : MonoBehaviour {
   public delegate Vector3 CollideFn(Vector3 pos, Vector3 vel,
                                     out Vector3 newVel, out float impact);
   public CollideFn collideFn;
+  public delegate float GroundFn(Vector3 pos);
+  public GroundFn groundFn; // deck/terrain height (suspension)
   public float lastImpact;
+  public float rpm01;       // engine load 0..1 (sound)
+  public float drift01;     // tire screech amount (sound)
+  public float steerVis;    // smoothed steering -1..1
+  Transform bodyRoot;
+  float roll, pitch, suspY, prevSpeed, groundY = 0.34f;
   Vector3 vel;
   float bumpCooldown;
   Transform[] wheels; Transform wheelFL, wheelFR;
@@ -30,6 +37,7 @@ public class TaxiController : MonoBehaviour {
   public float SignedMph { get { return CityData.UpsToMph(speed); } }
 
   void Start() {
+    bodyRoot = transform.Find("BodyRoot");
     wheels = new Transform[4];
     string[] names = { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
     for (int i = 0; i < 4; i++) wheels[i] = transform.Find(names[i]);
@@ -52,20 +60,27 @@ public class TaxiController : MonoBehaviour {
     transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
     vel = Vector3.zero;
     speed = 0f;
+    roll = pitch = steerVis = 0f;
+    groundY = pos.y;
+    if (bodyRoot) bodyRoot.localRotation = Quaternion.identity;
   }
 
   void Update() {
     float dt = Time.deltaTime;
     if (bumpCooldown > 0f) bumpCooldown -= dt;
-    float gas = 0f, steer = 0f;
+    float gas = 0f, steerIn = 0f;
     bool handbrake = false;
     if (canDrive) {
       if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) || gasHeld) gas += 1f;
       if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) || brakeHeld) gas -= 1f;
-      if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) || leftHeld) steer -= 1f;
-      if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) || rightHeld) steer += 1f;
+      if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) || leftHeld) steerIn -= 1f;
+      if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) || rightHeld) steerIn += 1f;
       handbrake = Input.GetKey(KeyCode.Space) || driftHeld;
     }
+    // steering rack: quick to apply, self-centers when released
+    float steerRate = steerIn != 0f ? 7.5f : 9.5f;
+    steerVis = Mathf.MoveTowards(steerVis, steerIn, steerRate * dt);
+    float steer = steerVis;
     bool turbo = canDrive && boostOn;
     float capMph = fuelEmpty ? 18f : (offroad ? 30f : (turbo ? turboMph : cruiseMph));
     float cap = CityData.MphToUps(capMph);
@@ -80,12 +95,17 @@ public class TaxiController : MonoBehaviour {
       // acceleration curve: strong launch, tapers near top speed.
       // 0-60 MPH in roughly 4 seconds, then a long pull to cruise.
       float headroom = Mathf.Clamp01(1f - Mathf.Max(0f, speed) / (cap * 1.08f));
-      float accelMph = (7f + 13f * headroom) * (turbo ? 1.3f : 1f);
+      // torque curve: strong launch, midrange pull, top-end taper;
+      // slight gear-step feel without a gearbox sim
+      float gear = 1f - 0.10f * Mathf.Abs(Mathf.Sin(
+        Mathf.Max(0f, CityData.UpsToMph(speed)) / 17f * Mathf.PI));
+      float accelMph = (6.5f + 14.5f * headroom) * gear *
+                       (turbo ? 1.32f : 1f);
       if (speed < cap) vel += fwd * CityData.MphToUps(accelMph) * dt;
     } else if (gas < 0f) {
       // brake hard while rolling forward, then reverse slowly (max 14 MPH)
       if (speed > CityData.MphToUps(1f))
-        vel -= fwd * CityData.MphToUps(30f) * dt;
+        vel -= fwd * CityData.MphToUps(34f) * dt; // firm brakes
       else if (speed > -CityData.MphToUps(14f))
         vel -= fwd * CityData.MphToUps(9f) * dt;
     } else {
@@ -138,20 +158,49 @@ public class TaxiController : MonoBehaviour {
       }
     }
     var p = transform.position;
-    p.y = 0.34f; // wheel bottoms on street/highway deck top
+    // suspension: follow deck/terrain height with spring smoothing;
+    // offroad bumps scale with speed
+    float targetGround = groundFn != null ? groundFn(p) : 0.34f;
+    groundY = Mathf.Lerp(groundY, targetGround,
+                         1f - Mathf.Exp(-7f * dt));
+    float bump = offroad
+      ? Mathf.Sin(Time.time * 17f) * 0.045f *
+        Mathf.Clamp01(Mathf.Abs(CityData.UpsToMph(speed)) / 30f)
+      : 0f;
+    suspY = Mathf.Lerp(suspY, bump, 1f - Mathf.Exp(-10f * dt));
+    p.y = groundY + suspY;
     p.x = Mathf.Clamp(p.x, -56000f - CityData.WorldOffset.x, 56000f - CityData.WorldOffset.x);
     p.z = Mathf.Clamp(p.z, -38000f - CityData.WorldOffset.z, 30000f - CityData.WorldOffset.z);
     transform.position = p;
 
+    // body dynamics: roll from lateral load, pitch from
+    // accel/braking (weight transfer), smoothed like suspension
+    float mphNow = CityData.UpsToMph(speed);
+    float latLoad = steerVis * Mathf.Clamp01(Mathf.Abs(mphNow) / 55f);
+    float targetRoll = -latLoad * (handbrake ? 4.6f : 3.4f) *
+                       Mathf.Sign(speed == 0f ? 1f : speed);
+    float accel = (speed - prevSpeed) / Mathf.Max(dt, 0.001f);
+    prevSpeed = speed;
+    float targetPitch = Mathf.Clamp(-accel * 0.055f, -2.6f, 2.6f);
+    roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-6f * dt));
+    pitch = Mathf.Lerp(pitch, targetPitch, 1f - Mathf.Exp(-5f * dt));
+    if (bodyRoot)
+      bodyRoot.localRotation = Quaternion.Euler(pitch, 0f, roll);
+    // sound state: RPM from speed+load, screech from drift slip
+    rpm01 = Mathf.Clamp01(0.16f + Mathf.Abs(mphNow) / 105f +
+            (gas > 0f ? 0.20f : 0f) + (turbo ? 0.10f : 0f));
+    Vector3 latVel = vel - fwd * Vector3.Dot(vel, fwd);
+    drift01 = Mathf.Clamp01((latVel.magnitude - 2.2f) / 9f) *
+              Mathf.Clamp01(Mathf.Abs(mphNow) / 22f);
     // wheel spin + front-wheel steer visual. Wheel models are built
     // with their axle along local X, so spin is rotation about X and
     // steering yaws about Y on top of the accumulated spin.
     if (wheels != null) {
       wheelSpin += speed * dt * 160f;
-      float steerVis = steer * 28f;
+      float steerAngle = steerVis * 28f;
       for (int i = 0; i < wheels.Length; i++) {
         if (!wheels[i]) continue;
-        float yaw = i < 2 ? steerVis : 0f;
+        float yaw = i < 2 ? steerAngle : 0f;
         wheels[i].localRotation =
           Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(wheelSpin, 0f, 0f);
       }

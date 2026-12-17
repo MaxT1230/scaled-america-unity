@@ -1,0 +1,966 @@
+#!/usr/bin/env python3
+"""Bake REAL city layouts from OpenStreetMap into model assets.
+
+Max (2026-12-16): "Make it look like the actual cities and make the
+roads connect and make everything realistic" + "Make the road and
+highway layouts how it is in real life" + "the buildings shouldn't
+go on the road".
+
+For 12 major cities this fetches real OSM data (Overpass, cached):
+  * street geometry by class (primary/secondary/tertiary/trunk/
+    motorway + links = real interchange ramp shapes), lanes and
+    oneway tags, bridge/tunnel tags
+  * building footprints with height / building:levels tags
+  * parks + water polygons, motorway_junction exit nodes
+and bakes each downtown into ONE model asset
+(Assets/Resources/Models/city_<slug>.obj) plus
+Assets/Scripts/RealCities.cs (building solids for collision,
+street segments for on-road checks + placement validation,
+traffic routes along real named streets, beacon/spawn points,
+exit-sign positions).
+
+Scale honesty: the game world is 34 units = 1 mile and the taxi is
+5.6 units long, so a true-scale street would be thinner than the
+car. Each downtown is therefore locally exaggerated by factor F
+(~4.0-4.6x) around its real center, keeping real orientation,
+grid angles, block topology, avenue order, park/water shapes and
+relative building heights. Street widths come from real lane
+counts with a playable minimum. Buildings are inflated to a
+playable minimum footprint, then SHRUNK or SKIPPED if any part
+would touch a street ribbon (+setback) -- validated in code here,
+counts printed. No runtime network use; data is baked in.
+(c) OpenStreetMap contributors, ODbL.
+"""
+import hashlib, json, math, os, re, sys, time
+import urllib.parse, urllib.request
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+OUT = os.path.join(ROOT, "Assets", "Resources", "Models")
+TEX = os.path.join(ROOT, "Assets", "Resources", "Textures")
+_hid = os.path.join(ROOT, "..", "..", "hidden_files", "osm_cities")
+CACHE = _hid if os.path.isdir(os.path.join(ROOT, "..", "..", "hidden_files")) \
+    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "osm_cache")
+U_PER_M = 34.0 / 1609.34  # game units per real meter at map scale
+
+# slug, CityData name, center (lat,lon), bbox (s,w,n,e), exaggeration F,
+# building cap, landmark exclusions [(lat,lon,radius_units)], beacon (lat,lon)
+CITIES = [
+ ("nyc", "New York City", (40.7580, -73.9855),
+  (40.698, -74.025, 40.805, -73.945), 4.6, 280,
+  [(40.7484, -73.9857, 30), (40.7516, -73.9755, 26), (40.7127, -74.0134, 34)],
+  (40.7577, -73.9787)),
+ ("chicago", "Chicago", (41.8781, -87.6298),
+  (41.845, -87.675, 41.915, -87.585), 4.4, 220,
+  [(41.8789, -87.6359, 32)], (41.8796, -87.6240)),
+ ("losangeles", "Los Angeles", (34.0522, -118.2437),
+  (34.015, -118.295, 34.085, -118.195), 4.4, 220,
+  [(34.0537, -118.2423, 26), (34.0517, -118.2550, 26)], (34.0544, -118.2439)),
+ ("sanfrancisco", "San Francisco", (37.7749, -122.4194),
+  (37.735, -122.465, 37.815, -122.385), 4.4, 220,
+  [(37.7952, -122.4028, 26)], (37.7849, -122.4094)),
+ ("seattle", "Seattle", (47.6062, -122.3321),
+  (47.575, -122.375, 47.640, -122.290), 4.4, 220,
+  [(47.6205, -122.3493, 30)], (47.6097, -122.3331)),
+ ("miami", "Miami", (25.7617, -80.1918),
+  (25.725, -80.235, 25.800, -80.145), 4.4, 220,
+  [(25.7753, -80.1860, 26)], (25.7743, -80.1937)),
+ ("lasvegas", "Las Vegas", (36.1400, -115.1600),
+  (36.085, -115.195, 36.190, -115.115), 4.0, 200,
+  [(36.1475, -115.1565, 30)], (36.1147, -115.1728)),
+ ("washington", "Washington", (38.8977, -77.0365),
+  (38.860, -77.085, 38.935, -76.990), 4.4, 220,
+  [(38.8895, -77.0353, 30), (38.8899, -77.0091, 40),
+   (38.8977, -77.0365, 34)], (38.8977, -77.0365)),
+ ("boston", "Boston", (42.3601, -71.0589),
+  (42.325, -71.105, 42.390, -71.015), 4.4, 220,
+  [(42.3467, -71.0972, 26)], (42.3601, -71.0589)),
+ ("atlanta", "Atlanta", (33.7490, -84.3880),
+  (33.715, -84.435, 33.790, -84.345), 4.4, 220,
+  [(33.7589, -84.3878, 28)], (33.7490, -84.3880)),
+ ("dallas", "Dallas", (32.7767, -96.7970),
+  (32.740, -96.845, 32.815, -96.750), 4.4, 220,
+  [(32.7763, -96.8088, 30)], (32.7767, -96.7970)),
+ ("denver", "Denver", (39.7392, -104.9903),
+  (39.705, -105.035, 39.780, -104.945), 4.4, 220,
+  [], (39.7392, -104.9903)),
+]
+
+STREET_W = {"motorway": 24, "trunk": 18, "primary": 12, "secondary": 10,
+            "tertiary": 8.5, "motorway_link": 9.5, "trunk_link": 9.5,
+            "primary_link": 9, "secondary_link": 9, "tertiary_link": 8.5}
+
+def _overpass(slug, label, q, attempts=8):
+    endpoints = ["https://overpass-api.de/api/interpreter",
+                 "https://overpass.private.coffee/api/interpreter",
+                 "https://overpass.kumi.systems/api/interpreter"]
+    last = None
+    for attempt in range(attempts):
+        ep = endpoints[attempt % len(endpoints)]
+        try:
+            req = urllib.request.Request(
+                ep, data=urllib.parse.urlencode({"data": q}).encode(),
+                headers={"User-Agent":
+                         "ScaledAmericaCities/1.0 (personal game; polite sequential, cached)"})
+            t = time.time()
+            raw = urllib.request.urlopen(req, timeout=100).read()
+            d = json.loads(raw)
+            print(f"{slug} {label}: {len(d['elements'])} elements via "
+                  f"{ep.split('/')[2]} in {time.time()-t:.0f}s", flush=True)
+            return d["elements"]
+        except Exception as ex:
+            last = ex
+            print(f"{slug} {label} attempt {attempt+1} "
+                  f"({ep.split('/')[2]}): {ex}", flush=True)
+            time.sleep(min(45, 8 * (attempt + 1)))
+    print(f"{slug} {label}: FAILED after {attempts} attempts: {last}",
+          flush=True)
+    return None
+
+CACHED_ONLY = "--cached-only" in sys.argv
+def fetch(spec):
+    slug, name, ctr, bbox, F, cap, excl, beacon = spec
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, slug + ".json")
+    s, w, n, e = bbox
+    queries = [
+      ("streets", True, f"""[out:json][timeout:90];
+way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]({s},{w},{n},{e});
+out geom;"""),
+      ("parks_water", False, f"""[out:json][timeout:90];
+(way["leisure"="park"]({s},{w},{n},{e});
+ way["natural"="water"]({s},{w},{n},{e});
+ way["landuse"~"^(grass|forest|recreation_ground)$"]({s},{w},{n},{e});
+ relation["leisure"="park"]({s},{w},{n},{e});
+ relation["natural"="water"]({s},{w},{n},{e});
+ node["highway"="motorway_junction"]({s},{w},{n},{e}););
+out geom;"""),
+      ("buildings_h", False, f"""[out:json][timeout:90];
+way["building"]["height"]({s},{w},{n},{e});
+out geom;"""),
+      ("buildings_l", False, f"""[out:json][timeout:90];
+way["building"]["building:levels"~"^([6-9]|[1-9][0-9]+)$"]({s},{w},{n},{e});
+out geom;"""),
+    ]
+    elements, incomplete = [], []
+    had_cache = False
+    if os.path.exists(path) and os.path.getsize(path) > 10000:
+        had_cache = True
+        cached = json.load(open(path))
+        elements = cached.get("elements", [])
+        incomplete = cached.get("_incomplete", [])
+        # caches from before relation support: refetch parks/water once
+        if not any(el.get("type") == "relation" for el in elements) \
+           and "parks_water" not in incomplete:
+            incomplete = incomplete + ["parks_water"]
+        if not incomplete or CACHED_ONLY:
+            print(f"{slug}: cache hit" +
+                  (f" (incomplete {incomplete}, deferred)" if incomplete else ""))
+            return cached
+        print(f"{slug}: cache hit, retrying incomplete {incomplete}")
+    if CACHED_ONLY and not elements:
+        raise RuntimeError(f"no cache for {slug} (deferred)")
+    seen = {(el.get("type"), el.get("id")) for el in elements}
+    still = []
+    for label, required, q in queries:
+        if had_cache and label not in incomplete:
+            continue
+        got = _overpass(slug, label, q, attempts=8 if required else 4)
+        if got is None:
+            if required and not elements:
+                raise RuntimeError(f"Overpass streets failed for {slug}")
+            still.append(label)
+            continue
+        for el in got:
+            key = (el.get("type"), el.get("id"))
+            if key not in seen:
+                seen.add(key)
+                elements.append(el)
+        time.sleep(3)
+    d = {"elements": elements, "_incomplete": still}
+    open(path, "w").write(json.dumps(d))
+    if still:
+        print(f"{slug}: cached with incomplete {still} "
+              f"({len(elements)} elements)", flush=True)
+    return d
+
+# ------------------------------------------------------------ geometry
+def proj_factory(spec):
+    slug, name, (clat, clon), bbox, F, cap, excl, beacon = spec
+    kx = 111320.0 * math.cos(math.radians(clat)) * U_PER_M * F
+    kz = 110540.0 * U_PER_M * F
+    return lambda lat, lon: ((lon - clon) * kx, (lat - clat) * kz)
+
+def simplify(pts, min_step):
+    if len(pts) < 3:
+        return pts
+    out = [pts[0]]
+    for p in pts[1:-1]:
+        if math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) >= min_step:
+            out.append(p)
+    out.append(pts[-1])
+    return out
+
+def seg_dist(px, pz, ax, az, bx, bz):
+    dx, dz = bx - ax, bz - az
+    L = dx * dx + dz * dz
+    t = 0 if L == 0 else max(0.0, min(1.0, ((px - ax) * dx + (pz - az) * dz) / L))
+    return math.hypot(px - (ax + dx * t), pz - (az + dz * t))
+
+def poly_seg_dist(poly, a, b):
+    """min distance between polygon boundary and segment a-b"""
+    best = 1e9
+    n = len(poly)
+    for i in range(n):
+        p, q = poly[i], poly[(i + 1) % n]
+        # segment-segment distance via endpoint sampling (exact enough
+        # with both directions of point-seg)
+        for px, pz in (p, q):
+            best = min(best, seg_dist(px, pz, a[0], a[1], b[0], b[1]))
+        for px, pz in (a, b):
+            best = min(best, seg_dist(px, pz, p[0], p[1], q[0], q[1]))
+        if best == 0:
+            break
+    return best
+
+def in_poly(x, z, poly):
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, z1 = poly[i]; x2, z2 = poly[(i + 1) % n]
+        if (z1 > z) != (z2 > z):
+            if x < (x2 - x1) * (z - z1) / (z2 - z1) + x1:
+                inside = not inside
+    return inside
+
+class Mesh:
+    def __init__(self):
+        self.groups = {}  # mat -> [(a,b,c,ua,ub,uc)]
+    def tri(self, mat, a, b, c, uvs=None):
+        if uvs is None:
+            uvs = ((a[0] / 14, a[2] / 14), (b[0] / 14, b[2] / 14),
+                   (c[0] / 14, c[2] / 14))
+        self.groups.setdefault(mat, []).append((a, b, c) + tuple(uvs))
+    def quad(self, mat, a, b, c, d, uvs=None):
+        if uvs:
+            self.tri(mat, a, b, c, uvs[:3])
+            self.tri(mat, a, c, d, (uvs[0], uvs[2], uvs[3]))
+        else:
+            self.tri(mat, a, b, c); self.tri(mat, a, c, d)
+    def tris(self):
+        return sum(len(v) for v in self.groups.values())
+    def write(self, name, note):
+        os.makedirs(OUT, exist_ok=True)
+        obj = [f"# {name}: {note}", f"mtllib {name}.mtl"]
+        order = sorted(self.groups, key=lambda m: (m != "asphalt", m))
+        vmap = {}
+        vlines = []
+        def vid(vtx, n, uv):
+            key = (round(-vtx[0], 1), round(vtx[1], 1), round(vtx[2], 1),
+                   round(n[0], 2), round(n[1], 2), round(n[2], 2),
+                   round(uv[0], 2), round(uv[1], 2))
+            i = vmap.get(key)
+            if i is None:
+                i = len(vmap) + 1
+                vmap[key] = i
+                vlines.append(f"v {key[0]:.1f} {key[1]:.1f} {key[2]:.1f}")
+                vlines.append(f"vn {key[3]:.2f} {key[4]:.2f} {key[5]:.2f}")
+                vlines.append(f"vt {key[6]:.2f} {key[7]:.2f}")
+            return i
+        face_lines = []
+        for mat in order:
+            face_lines.append(f"o part_{mat}")
+            face_lines.append(f"usemtl {mat}")
+            for a, b, c, ua, ub, uc in self.groups[mat]:
+                ux, uy, uz = b[0]-a[0], b[1]-a[1], b[2]-a[2]
+                vx, vy, vz = c[0]-a[0], c[1]-a[1], c[2]-a[2]
+                nx, ny, nz = uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx
+                ln = math.sqrt(nx*nx+ny*ny+nz*nz) or 1.0
+                n = (-nx/ln, ny/ln, nz/ln)  # pre-mirrored X
+                ia = vid(a, n, ua); ic = vid(c, n, uc); ib = vid(b, n, ub)
+                face_lines.append(f"f {ia}/{ia}/{ia} {ic}/{ic}/{ic} {ib}/{ib}/{ib}")
+        obj += vlines + face_lines
+        cols = {"asphalt": (.13,.13,.15), "asphalt2": (.20,.20,.22),
+                "sidewalk": (.66,.66,.68), "lane": (.96,.96,.94),
+                "lance": (.98,.80,.18), "median": (.30,.52,.28),
+                "concrete": (.62,.62,.64), "water": (.10,.38,.68),
+                "forest": (.20,.48,.26), "farm1": (.46,.64,.30),
+                "glass": (.08,.16,.26), "roof": (.30,.30,.34),
+                "brick": (.62,.34,.26), "trim": (.88,.86,.80),
+                "steel": (.55,.58,.62), "guardrail": (.68,.70,.74),
+                "trunk": (.40,.28,.18), "leaves": (.16,.42,.20),
+                "leaves2": (.28,.55,.24), "lamp": (1,.90,.55),
+                "black": (.07,.07,.08), "taillight": (.90,.12,.12),
+                "gold": (1,.75,.20), "beacon": (.35,.85,.45),
+                "facade_a": (.85,.80,.72), "facade_b": (.72,.66,.60),
+                "facade_c": (.62,.68,.78), "facade_d": (.80,.70,.62)}
+        mtl = [f"# materials for {name}"]
+        for mat in order:
+            r, g, b = cols.get(mat, (.7, .7, .7))
+            mtl += [f"newmtl {mat}", f"Kd {r:.3f} {g:.3f} {b:.3f}",
+                    "Ka 0.200 0.200 0.200", "d 1.0", ""]
+        for ext, lines in (("obj", obj), ("mtl", mtl)):
+            path = os.path.join(OUT, f"{name}.{ext}")
+            open(path, "w").write("\n".join(lines) + "\n")
+            guid = hashlib.md5(("scaled-america:" + os.path.basename(path))
+                               .encode()).hexdigest()
+            meta = open(os.path.join(OUT, "city_grid.obj.meta")).read() \
+                if ext == "obj" else None
+            if meta:
+                meta = re.sub(r"guid: [0-9a-f]+", "guid: " + guid, meta, count=1)
+                open(path + ".meta", "w").write(meta)
+            else:
+                open(path + ".meta", "w").write(
+                    f"fileFormatVersion: 2\nguid: {guid}\nDefaultImporter:\n"
+                    "  externalObjects: {}\n  userData:\n"
+                    "  assetBundleName:\n  assetBundleVariant:\n")
+        return self.tris()
+
+def ribbon(mesh, pts, width, y, mat, uv_scale=14.0):
+    hw = width / 2
+    for i in range(len(pts) - 1):
+        ax, az = pts[i]; bx, bz = pts[i + 1]
+        dx, dz = bx - ax, bz - az
+        L = math.hypot(dx, dz) or 1
+        nx, nz = -dz / L * hw, dx / L * hw
+        mesh.quad(mat, (ax-nx, y, az-nz), (ax+nx, y, az+nz),
+                  (bx+nx, y, bz+nz), (bx-nx, y, bz-nz))
+
+def parse_height(tags):
+    for k in ("height", "building:height"):
+        if k in tags:
+            m = re.search(r"[\d.]+", str(tags[k]))
+            if m:
+                return float(m.group())
+    for k in ("building:levels", "levels"):
+        if k in tags:
+            m = re.search(r"[\d.]+", str(tags[k]))
+            if m:
+                return float(m.group()) * 3.3
+    return None
+
+def build_city(spec, data):
+    slug, name, ctr, bbox, F, cap, excl, beacon_ll = spec
+    proj = proj_factory(spec)
+    mesh = Mesh()
+    streets, buildings, parks, waters, junctions = [], [], [], [], []
+    for el in data["elements"]:
+        tags = el.get("tags", {})
+        if el["type"] == "node":
+            if tags.get("highway") == "motorway_junction":
+                junctions.append((proj(el["lat"], el["lon"]),
+                                  tags.get("ref", ""), tags.get("name", "")))
+            continue
+        if el["type"] == "relation":
+            for mem in el.get("members", []):
+                geom = mem.get("geometry") or []
+                if len(geom) < 4 or mem.get("role") == "inner":
+                    continue
+                pts = [proj(g["lat"], g["lon"]) for g in geom]
+                if tags.get("natural") == "water":
+                    waters.append(simplify(pts, 18))
+                elif tags.get("leisure") == "park":
+                    parks.append(simplify(pts, 18))
+            continue
+        geom = el.get("geometry") or []
+        if len(geom) < 2:
+            continue
+        pts = [proj(g["lat"], g["lon"]) for g in geom]
+        if "highway" in tags:
+            if tags.get("tunnel") in ("yes", "building_passage"):
+                continue
+            cls = tags["highway"]
+            if cls not in STREET_W:
+                continue
+            lanes = None
+            m = re.search(r"\d+", str(tags.get("lanes", "")))
+            if m:
+                lanes = int(m.group())
+            width = STREET_W[cls]
+            if lanes:
+                width = max(8.5, min(24.0, lanes * 3.3 + 2.5))
+            cx_ = sum(p[0] for p in pts) / len(pts)
+            cz_ = sum(p[1] for p in pts) / len(pts)
+            r_ = math.hypot(cx_, cz_)
+            if cls == "primary" and r_ > 700: continue
+            if cls == "secondary" and r_ > 560: continue
+            if cls == "tertiary" and (r_ > 440 or not tags.get("name")): continue
+            if "link" in cls and r_ > 650: continue
+            mnum = re.match(r"^(?:East|West) (\d+)(?:st|nd|rd|th) Street$",
+                            tags.get("name", ""))
+            if mnum and cls in ("secondary", "tertiary"):
+                num = int(mnum.group(1))
+                if num % 5 != 2 and num not in (14, 23, 34, 59, 72, 86, 96, 110, 125):
+                    continue
+            step = {"primary": 16, "secondary": 20, "tertiary": 24}.get(cls, 14)
+            streets.append({"pts": simplify(pts, step), "cls": cls,
+                            "name": tags.get("name", ""),
+                            "ref": tags.get("ref", ""), "width": width,
+                            "oneway": tags.get("oneway") in ("yes", "1", "-1"),
+                            "bridge": tags.get("bridge") in ("yes", "viaduct"),
+                            "lanes": lanes})
+        elif "building" in tags:
+            h = parse_height(tags)
+            if h is None or len(pts) < 4:
+                continue
+            if pts[0] == pts[-1]:
+                pts = pts[:-1]
+            buildings.append({"poly": pts, "h_m": h, "tags": tags})
+        elif tags.get("leisure") == "park" or "landuse" in tags:
+            if len(pts) >= 4:
+                parks.append(simplify(pts, 14))
+        elif tags.get("natural") == "water":
+            if len(pts) >= 4:
+                waters.append(simplify(pts, 14))
+
+    def _area(poly):
+        a = 0
+        for i in range(len(poly)):
+            x1, z1 = poly[i]; x2, z2 = poly[(i + 1) % len(poly)]
+            a += x1 * z2 - x2 * z1
+        return abs(a) / 2
+    parks = sorted([p for p in parks if _area(p) > 2600],
+                   key=lambda p: -_area(p))[:70]
+    waters = sorted([p for p in waters if _area(p) > 2600],
+                    key=lambda p: -_area(p))[:50]
+    # extent / ground pad
+    s, w, n, e = bbox
+    corners = [proj(s, w), proj(s, e), proj(n, e), proj(n, w)]
+    xs = [c[0] for c in corners]; zs = [c[1] for c in corners]
+    x0, x1, z0, z1 = min(xs)-70, max(xs)+70, min(zs)-70, max(zs)+70
+    # no ground slab (it would pave the harbor/lake); sidewalk
+    # ribbons + flat graded terrain form the city ground
+    for poly, mat, y in [(p, "forest", .24) for p in parks] + \
+                        [(p, "water", .12) for p in waters]:
+        cx = sum(p[0] for p in poly) / len(poly)
+        cz = sum(p[1] for p in poly) / len(poly)
+        for i in range(len(poly)):
+            a = poly[i]; b = poly[(i + 1) % len(poly)]
+            mesh.tri(mat, (cx, y, cz), (a[0], y, a[1]), (b[0], y, b[1]))
+
+    # street segment index (for building validation + export)
+    seg_index = {}
+    all_segs = []
+    for st in streets:
+        for i in range(len(st["pts"]) - 1):
+            a, b = st["pts"][i], st["pts"][i + 1]
+            if math.hypot(b[0]-a[0], b[1]-a[1]) < 4:
+                continue
+            seg = (a, b, st["width"] / 2)
+            all_segs.append(seg)
+            gx0 = int(min(a[0], b[0]) // 90); gx1 = int(max(a[0], b[0]) // 90)
+            gz0 = int(min(a[1], b[1]) // 90); gz1 = int(max(a[1], b[1]) // 90)
+            for gx in range(gx0, gx1 + 1):
+                for gz in range(gz0, gz1 + 1):
+                    seg_index.setdefault((gx, gz), []).append(seg)
+    def near_segs(x, z, r=90):
+        out = []
+        for gx in range(int((x-r)//90), int((x+r)//90) + 1):
+            for gz in range(int((z-r)//90), int((z+r)//90) + 1):
+                out += seg_index.get((gx, gz), [])
+        return out
+    def clear_of_streets(poly, setback=1.6):
+        cx = sum(p[0] for p in poly) / len(poly)
+        cz = sum(p[1] for p in poly) / len(poly)
+        for a, b, hw in near_segs(cx, cz, 110):
+            if seg_dist(cx, cz, a[0], a[1], b[0], b[1]) > hw + 46:
+                continue
+            if poly_seg_dist(poly, a, b) < hw + setback:
+                return False
+        return True
+
+    # draw streets: sidewalk underlay, asphalt, median, dashes, arrows
+    for st in streets:
+        y = 5.6 if st["bridge"] else 0.34
+        if st["cls"] not in ("motorway", "motorway_link"):
+            ribbon(mesh, st["pts"], st["width"] + 5.5, y - 0.05, "sidewalk")
+        ribbon(mesh, st["pts"], st["width"], y,
+               "asphalt" if st["cls"] in ("motorway", "trunk", "primary")
+               else "asphalt2")
+        if st["cls"] in ("motorway", "trunk"):
+            ribbon(mesh, st["pts"], 3.4, y + 0.05, "median")
+            ribbon(mesh, st["pts"], 0.9, y + 0.55, "concrete")
+            for sgn in (-1, 1):
+                off = [(p[0], p[1]) for p in st["pts"]]
+                # guardrails: offset ribbons
+                pts2 = []
+                for i, p in enumerate(off):
+                    q = off[min(i + 1, len(off) - 1)]
+                    r = off[max(i - 1, 0)]
+                    dx, dz = q[0]-r[0], q[1]-r[1]
+                    L = math.hypot(dx, dz) or 1
+                    pts2.append((p[0] - dz/L*sgn*(st["width"]/2-0.4),
+                                 p[1] + dx/L*sgn*(st["width"]/2-0.4)))
+                ribbon(mesh, pts2, 0.35, y + 0.75, "guardrail")
+        if st["bridge"]:
+            for i in range(len(st["pts"]) - 1):
+                a, b = st["pts"][i], st["pts"][i + 1]
+                L = math.hypot(b[0]-a[0], b[1]-a[1])
+                steps = max(1, int(L // 55))
+                for k in range(steps + 1):
+                    t = k / steps
+                    px, pz = a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
+                    for dx, dz in ((-2.5, -2.5), (2.5, 2.5)):
+                        mesh.quad("concrete", (px+dx-1, 0, pz+dz),
+                                  (px+dx+1, 0, pz+dz), (px+dx+1, y, pz+dz),
+                                  (px+dx-1, y, pz+dz))
+        # center dashes + oneway arrows (bigger roads only)
+        if st["cls"] in ("tertiary", "secondary_link", "tertiary_link"):
+            continue
+        acc = 0.0
+        for i in range(len(st["pts"]) - 1):
+            a, b = st["pts"][i], st["pts"][i + 1]
+            dx, dz = b[0]-a[0], b[1]-a[1]
+            L = math.hypot(dx, dz) or 1
+            ux, uz = dx / L, dz / L
+            d = 13.0 - (acc % 26.0)
+            while d < L - 6:
+                cx, cz = a[0] + ux * d, a[1] + uz * d
+                nx, nz = -uz * 0.24, ux * 0.24
+                mesh.quad("lance" if st["cls"] in ("primary", "trunk")
+                          else "lane",
+                          (cx-ux*5-nx, y+0.04, cz-uz*5-nz),
+                          (cx-ux*5+nx, y+0.04, cz-uz*5+nz),
+                          (cx+ux*5+nx, y+0.04, cz+uz*5+nz),
+                          (cx+ux*5-nx, y+0.04, cz+uz*5-nz))
+                d += 26.0
+            acc += L
+            if st["oneway"] and st["cls"] in ("primary", "secondary") \
+               and i % 3 == 0 and L > 30:
+                cx, cz = (a[0]+b[0])/2, (a[1]+b[1])/2
+                nx, nz = -uz * 2.0, ux * 2.0
+                mesh.tri("lane", (cx+ux*4.5, y+0.05, cz+uz*4.5),
+                         (cx-ux*3.5-nx, y+0.05, cz-uz*3.5-nz),
+                         (cx-ux*3.5+nx, y+0.05, cz-uz*3.5+nz))
+
+    # buildings: tall/large first, inflate to playable min, validate
+    def poly_area(poly):
+        a = 0
+        for i in range(len(poly)):
+            x1, z1 = poly[i]; x2, z2 = poly[(i + 1) % len(poly)]
+            a += x1 * z2 - x2 * z1
+        return abs(a) / 2
+    for b in buildings:
+        b["area"] = poly_area(b["poly"])
+        b["score"] = b["h_m"] * math.sqrt(max(b["area"], 1))
+    buildings = [b for b in buildings
+                 if b["h_m"] >= 15 or b["area"] > 900]
+    buildings.sort(key=lambda b: -b["score"])
+    buildings = buildings[:2600]
+    excl_pts = [(proj(la, lo), r) for la, lo, r in excl]
+    solids, accepted = [], []
+    stats = {"fetched_buildings": len(buildings), "placed": 0,
+             "skipped_on_road": 0, "shrunk": 0, "skipped_overlap": 0,
+             "skipped_landmark_park_water": 0}
+    facades = ["facade_a", "facade_b", "facade_c", "facade_d"]
+    for b in buildings:
+        if stats["placed"] >= cap:
+            break
+        poly = simplify(b["poly"], 3.5)
+        if len(poly) > 8:
+            # keep 10 most spread points
+            poly = [poly[int(i * len(poly) / 8)] for i in range(8)]
+        if len(poly) < 3:
+            continue
+        cx = sum(p[0] for p in poly) / len(poly)
+        cz = sum(p[1] for p in poly) / len(poly)
+        if math.hypot(cx, cz) > 680:
+            continue
+        if any(math.hypot(cx-p[0], cz-p[1]) < r for p, r in excl_pts):
+            stats["skipped_landmark_park_water"] += 1
+            continue
+        if any(in_poly(cx, cz, p) for p in parks + waters):
+            stats["skipped_landmark_park_water"] += 1
+            continue
+        xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
+        wdt, dep = max(xs)-min(xs), max(zs)-min(zs)
+        # inflate small footprints to playable size (min dim ~9u)
+        target = 6.2
+        scale = 1.0
+        if min(wdt, dep) < target:
+            scale = min(3.2, target / max(1.5, min(wdt, dep)))
+        if max(wdt, dep) * scale > 34:
+            scale = 34 / max(wdt, dep)
+        poly = [(cx + (x-cx)*scale, cz + (z-cz)*scale) for x, z in poly]
+        tries = 0
+        while not clear_of_streets(poly, 1.0) and tries < 5:
+            poly = [(cx + (x-cx)*0.82, cz + (z-cz)*0.82) for x, z in poly]
+            tries += 1
+        if tries:
+            stats["shrunk"] += 1
+        xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
+        if min(max(xs)-min(xs), max(zs)-min(zs)) < 3.8 or \
+           not clear_of_streets(poly, 0.7):
+            stats["skipped_on_road"] += 1
+            continue
+        if any(abs(cx-ax) < (max(xs)-min(xs)+aw)/2 * 0.82 and
+               abs(cz-az) < (max(zs)-min(zs)+ad)/2 * 0.82
+               for ax, az, aw, ad in accepted):
+            stats["skipped_overlap"] += 1
+            continue
+        accepted.append((cx, cz, max(xs)-min(xs), max(zs)-min(zs)))
+        h = max(5.0, min(104.0, b["h_m"] * 0.24))
+        if b["h_m"] > 300:
+            h = min(112.0, b["h_m"] * 0.24)
+        hsh = int(hashlib.md5(f"{slug}{cx:.0f}{cz:.0f}".encode())
+                  .hexdigest()[:6], 16)
+        mat = "glass" if h > 62 and hsh % 3 else facades[hsh % 4]
+        if h < 16 and hsh % 4 == 0:
+            mat = "brick"
+        base_y, store_h = 0.18, min(3.4, h * 0.35)
+        n = len(poly)
+        for i in range(n):
+            a = poly[i]; c = poly[(i + 1) % n]
+            edge = math.hypot(c[0]-a[0], c[1]-a[1])
+            # storefront band (glass) + facade above, window texture UV
+            mesh.quad("glass", (a[0], base_y, a[1]), (c[0], base_y, c[1]),
+                      (c[0], base_y+store_h, c[1]), (a[0], base_y+store_h, a[1]),
+                      ((0, 0), (edge/7, 0), (edge/7, store_h/7), (0, store_h/7)))
+            mesh.quad(mat, (a[0], base_y+store_h, a[1]),
+                      (c[0], base_y+store_h, c[1]),
+                      (c[0], base_y+h, c[1]), (a[0], base_y+h, a[1]),
+                      ((0, store_h/7), (edge/7, store_h/7),
+                       (edge/7, h/7), (0, h/7)))
+            # parapet (tall buildings only, tri budget)
+            if h <= 25: continue
+            ix, iz = cx-a[0], cz-a[1]
+            il = math.hypot(ix, iz) or 1
+            mesh.quad("trim", (a[0], base_y+h, a[1]), (c[0], base_y+h, c[1]),
+                      (c[0]+(cx-c[0])/ (math.hypot(cx-c[0], cz-c[1]) or 1)*0.7,
+                       base_y+h+0.8,
+                       c[1]+(cz-c[1])/ (math.hypot(cx-c[0], cz-c[1]) or 1)*0.7),
+                      (a[0]+ix/il*0.7, base_y+h+0.8, a[1]+iz/il*0.7))
+        for i in range(n):  # roof fan
+            a = poly[i]; c = poly[(i + 1) % n]
+            mesh.tri("roof", (cx, base_y+h+0.8, cz),
+                     (a[0], base_y+h+0.8, a[1]), (c[0], base_y+h+0.8, c[1]))
+        if h > 45:  # rooftop plant box
+            rw = min(7.0, (max(xs)-min(xs)) * 0.34)
+            mesh.quad("roof", (cx-rw, base_y+h+2.6, cz-rw),
+                      (cx+rw, base_y+h+2.6, cz-rw),
+                      (cx+rw, base_y+h+2.6, cz+rw),
+                      (cx-rw, base_y+h+2.6, cz+rw))
+            for sx, sz, ex, ez in ((-rw,-rw,rw,-rw),(rw,-rw,rw,rw),
+                                   (rw,rw,-rw,rw),(-rw,rw,-rw,-rw)):
+                mesh.quad("concrete", (cx+sx, base_y+h+0.8, cz+sz),
+                          (cx+ex, base_y+h+0.8, cz+ez),
+                          (cx+ex, base_y+h+2.6, cz+ez),
+                          (cx+sx, base_y+h+2.6, cz+sz))
+        # solid OBB: axis-aligned approx of footprint (conservative-ish,
+        # shrunk 8% so sidewalks stay drivable)
+        solids.append((cx, cz, (max(xs)-min(xs))/2*0.92,
+                       (max(zs)-min(zs))/2*0.92, 0.0))
+        stats["placed"] += 1
+
+    # street trees + lights along primary/secondary (validated offset)
+    tree_count = light_count = 0
+    for st in streets:
+        if st["cls"] not in ("primary", "secondary") or st["bridge"]:
+            continue
+        acc = 0.0
+        for i in range(len(st["pts"]) - 1):
+            a, b = st["pts"][i], st["pts"][i + 1]
+            dx, dz = b[0]-a[0], b[1]-a[1]
+            L = math.hypot(dx, dz) or 1
+            ux, uz = dx/L, dz/L
+            d = 30.0 - (acc % 62.0)
+            while d < L:
+                sgn = 1 if (int(acc + d) // 62) % 2 == 0 else -1
+                off = st["width"]/2 + 4.2
+                px = a[0] + ux*d - uz*sgn*off
+                pz = a[1] + uz*d + ux*sgn*off
+                if tree_count < 95 and clear_of_streets(
+                        [(px-1.4, pz-1.4), (px+1.4, pz-1.4),
+                         (px+1.4, pz+1.4), (px-1.4, pz+1.4)], 0.5):
+                    # trunk + 2 stacked cones (not a lollipop sphere)
+                    seg = 7
+                    for k in range(seg):
+                        a1 = 2*math.pi*k/seg; a2 = 2*math.pi*(k+1)/seg
+                        mesh.tri("trunk", (px+0.32*math.cos(a1), .2, pz+0.32*math.sin(a1)),
+                                 (px+0.32*math.cos(a2), .2, pz+0.32*math.sin(a2)),
+                                 (px+0.20*math.cos(a1), 3.4, pz+0.20*math.sin(a1)))
+                        for (r0, y0, r1, y1, mat) in (
+                                (2.5, 2.9, 1.15, 6.4, "leaves"),
+                                (1.7, 5.2, 0.45, 8.6, "leaves2")):
+                            mesh.quad(mat,
+                                (px+r0*math.cos(a1), y0, pz+r0*math.sin(a1)),
+                                (px+r0*math.cos(a2), y0, pz+r0*math.sin(a2)),
+                                (px+r1*math.cos(a2), y1, pz+r1*math.sin(a2)),
+                                (px+r1*math.cos(a1), y1, pz+r1*math.sin(a1)))
+                    tree_count += 1
+                if light_count < 60 and int(acc + d) % 124 < 62:
+                    lx = a[0] + ux*d + uz*sgn*(st["width"]/2 + 1.6)
+                    lz = a[1] + uz*d - ux*sgn*(st["width"]/2 + 1.6)
+                    mesh.quad("steel", (lx-.14, .2, lz), (lx+.14, .2, lz),
+                              (lx+.14, 8.8, lz), (lx-.14, 8.8, lz))
+                    mesh.quad("steel", (lx, 8.8, lz-.14), (lx, 8.8, lz+.14),
+                              (lx - uz*sgn*3.4, 9.3, lz + ux*sgn*3.4),
+                              (lx - uz*sgn*3.4, 9.0, lz + ux*sgn*3.4))
+                    hx, hz = lx - uz*sgn*3.4, lz + ux*sgn*3.4
+                    mesh.quad("lamp", (hx-.55, 9.05, hz-.3), (hx+.55, 9.05, hz-.3),
+                              (hx+.55, 9.05, hz+.3), (hx-.55, 9.05, hz+.3))
+                    light_count += 1
+                d += 62.0
+            acc += L
+
+    tris = mesh.write("city_" + slug,
+                      f"REAL {name} downtown from OpenStreetMap (ODbL), "
+                      f"locally exaggerated x{F}, Tools/make_real_cities.py")
+
+    # traffic routes: longest named primary/secondary streets, chained
+    by_name = {}
+    for st in streets:
+        if st["name"] and st["cls"] in ("primary", "secondary") \
+           and not st["bridge"]:
+            by_name.setdefault(st["name"], []).append(st)
+    routes = []
+    for nm, ways in by_name.items():
+        # build segment graph, take the longest shortest-path
+        # (diameter) so traffic drives the real street end to end
+        nodes = {}
+        def nid(pt):
+            key = (round(pt[0] / 7), round(pt[1] / 7))
+            if key not in nodes:
+                nodes[key] = (pt, [])
+            return key
+        for st in ways:
+            for i in range(len(st["pts"]) - 1):
+                a, b = st["pts"][i], st["pts"][i + 1]
+                ka, kb = nid(a), nid(b)
+                wgt = math.hypot(b[0]-a[0], b[1]-a[1])
+                nodes[ka][1].append((kb, wgt))
+                nodes[kb][1].append((ka, wgt))
+        if len(nodes) < 4:
+            continue
+        import heapq
+        def dijkstra(src):
+            dist = {src: 0.0}; prev = {}
+            pq = [(0.0, src)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                if d > dist.get(u, 1e18):
+                    continue
+                for v, wgt in nodes[u][1]:
+                    nd = d + wgt
+                    if nd < dist.get(v, 1e18):
+                        dist[v] = nd; prev[v] = u
+                        heapq.heappush(pq, (nd, v))
+            far = max(dist, key=lambda k: dist[k])
+            return far, dist, prev
+        # streets often split into components (bridges, one-way
+        # pairs): take the longest diameter over all components
+        best = None
+        unseen = set(nodes)
+        while unseen:
+            src = next(iter(unseen))
+            far1, dist1, _ = dijkstra(src)
+            unseen -= set(dist1)
+            far2, dist, prev = dijkstra(far1)
+            if best is None or dist[far2] > best[0]:
+                best = (dist[far2], far1, far2, prev)
+        length, far1, far2, prev = best
+        if length < 220:
+            continue
+        path = [far2]
+        while path[-1] != far1:
+            path.append(prev[path[-1]])
+        pts = [nodes[k][0] for k in reversed(path)]
+        routes.append((length, nm, simplify(pts, 30)))
+    routes.sort(key=lambda r: -r[0])
+    routes = routes[:4]
+
+    # beacon: snap to nearest street point
+    bx, bz = proj(*beacon_ll)
+    best, bd = (bx, bz), 1e18
+    for a, b, hw in all_segs:
+        dx, dz = b[0]-a[0], b[1]-a[1]
+        L2 = dx*dx + dz*dz
+        t = 0 if L2 == 0 else max(0, min(1, ((bx-a[0])*dx+(bz-a[1])*dz)/L2))
+        px, pz = a[0]+dx*t, a[1]+dz*t
+        d = math.hypot(bx-px, bz-pz)
+        if d < bd:
+            bd, best = d, (px, pz)
+    radius = max(abs(x0), abs(x1), abs(z0), abs(z1))
+    export_segs = [(a[0], a[1], b[0], b[1], hw) for a, b, hw in all_segs
+                   if math.hypot(b[0]-a[0], b[1]-a[1]) >= 14]
+    # spawn: NYC = West 42nd St eastbound (Times Square); other real
+    # cities = nearest primary street to center, along-street yaw.
+    spawn_pt, spawn_yaw = best, 90.0
+    cand = []
+    for st in streets:
+        if st["cls"] not in ("primary", "secondary") or st["bridge"]:
+            continue
+        if slug == "nyc" and "42" not in st["name"]:
+            continue
+        for i in range(len(st["pts"]) - 1):
+            a, b = st["pts"][i], st["pts"][i + 1]
+            mx, mz = (a[0]+b[0])/2, (a[1]+b[1])/2
+            cand.append((math.hypot(mx, mz), a, b))
+    if cand:
+        cand.sort(key=lambda c: c[0])
+        _, a, b = cand[0]
+        dx, dz = b[0]-a[0], b[1]-a[1]
+        if slug == "nyc" and dx < 0:
+            a, b = b, a; dx, dz = -dx, -dz
+        L = math.hypot(dx, dz) or 1
+        ux, uz = dx/L, dz/L
+        # right-hand lane: right of heading (ux,uz) is (uz,-ux)
+        spawn_pt = ((a[0]+b[0])/2 + uz*4.2, (a[1]+b[1])/2 - ux*4.2)
+        spawn_yaw = math.degrees(math.atan2(ux, uz))
+        if slug == "nyc":
+            best = (spawn_pt[0] + ux*95, spawn_pt[1] + uz*95)
+    info = {"slug": slug, "name": name, "F": F, "tris": tris,
+            "center": list(ctr),
+            "spawn": [round(spawn_pt[0], 1), round(spawn_pt[1], 1)],
+            "spawn_yaw": round(spawn_yaw, 1),
+            "streets": len(streets), "parks": len(parks),
+            "waters": len(waters), "trees": tree_count,
+            "lights": light_count, "radius": round(radius),
+            "beacon": [round(best[0], 1), round(best[1], 1)],
+            "routes": [(nm, [[round(x, 1), round(z, 1)] for x, z in pts])
+                       for _, nm, pts in routes],
+            "junctions": [(round(p[0], 1), round(p[1], 1), ref, nm)
+                          for p, ref, nm in junctions[:14]],
+            "solids": [[round(v, 1) for v in s] for s in solids],
+            "segs": [[round(v, 1) for v in s] for s in export_segs],
+            "stats": stats}
+    print(f"{slug}: {tris} tris, streets={len(streets)} "
+          f"buildings placed={stats['placed']}/{stats['fetched_buildings']} "
+          f"skipped_on_road={stats['skipped_on_road']} shrunk={stats['shrunk']} "
+          f"overlap={stats['skipped_overlap']} parks={len(parks)} "
+          f"water={len(waters)} trees={tree_count} routes="
+          f"{[r[0] for r in info['routes']]} junctions={len(junctions)}")
+    return info
+
+def make_facade_texture():
+    from PIL import Image, ImageDraw
+    import random
+    random.seed(111403)
+    img = Image.new("RGB", (256, 256), (232, 228, 220))
+    d = ImageDraw.Draw(img)
+    # subtle wall noise + floor bands
+    for _ in range(2600):
+        x, y = random.randrange(256), random.randrange(256)
+        v = random.randint(-14, 10)
+        img.putpixel((x, y), (232+v, 228+v, 220+v))
+    for row in range(4):
+        y0 = row * 64
+        d.rectangle([0, y0+58, 255, y0+63], fill=(196, 190, 180))
+        for col in range(4):
+            x0 = col * 64
+            # window: frame, glass gradient, mullion, sill, AC unit sometimes
+            d.rectangle([x0+13, y0+10, x0+51, y0+52], fill=(120, 116, 110))
+            for yy in range(y0+13, y0+50):
+                t = (yy - y0 - 13) / 37
+                d.line([x0+16, yy, x0+48, yy],
+                       fill=(int(58+70*t), int(86+72*t), int(118+66*t)))
+            d.line([x0+32, y0+13, x0+32, y0+49], fill=(140, 140, 140), width=2)
+            d.line([x0+16, y0+31, x0+48, y0+31], fill=(140, 140, 140), width=2)
+            if random.random() < 0.3:
+                d.rectangle([x0+20, y0+42, x0+38, y0+50], fill=(168, 168, 166))
+            d.rectangle([x0+11, y0+52, x0+53, y0+56], fill=(205, 200, 190))
+    os.makedirs(TEX, exist_ok=True)
+    path = os.path.join(TEX, "tex_facade.png")
+    img.save(path)
+    guid = hashlib.md5(b"scaled-america:tex_facade.png").hexdigest()
+    meta_src = os.path.join(TEX, "tex_brick.jpg.meta")
+    if os.path.exists(meta_src):
+        meta = re.sub(r"guid: [0-9a-f]+", "guid: " + guid,
+                      open(meta_src).read(), count=1)
+        open(path + ".meta", "w").write(meta)
+    print("tex_facade.png written")
+
+def write_csharp(infos):
+    def arr2(rows, fmt="{0}f"):
+        return "{" + ",".join("{" + ",".join(fmt.format(v) for v in r) + "}"
+                              for r in rows) + "}"
+    lines = [
+      "// REAL downtown layouts baked from OpenStreetMap (ODbL).",
+      "// (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+      "// Generated by Tools/make_real_cities.py -- do not hand-edit.",
+      "// Each downtown model (Models/city_<slug>) is locally exaggerated",
+      "// ~4.0-4.6x around the real city center (true-scale streets would",
+      "// be thinner than the taxi); orientation/grid/heights are real.",
+      "// Solids = building footprints (collision); Segs = street",
+      "// centerlines+halfwidth (on-road + placement validation);",
+      "// Routes = real named streets for city traffic.",
+      "using System.Collections.Generic;",
+      "using UnityEngine;",
+      "public static class RealCities {",
+      "  public class Info {",
+      "    public string slug, model;",
+      "    public float radius;",
+      "    public Vector2 beacon; // local (x,z) on a real street",
+      "    public Vector2 spawn; public float spawnYaw;",
+      "    public float centerLat, centerLon, exaggeration;",
+      "    public float[,] solids; // cx,cz,halfX,halfZ,rotDeg (local)",
+      "    public float[,] segs;   // x1,z1,x2,z2,halfWidth (local)",
+      "    public float[][,] routes; // polylines (local x,z)",
+      "    public string[] routeNames;",
+      "    public float[,] junctions; // x,z (local)",
+      "    public string[] junctionLabels;",
+      "  }",
+      "  public static readonly Dictionary<string, Info> ByCity =",
+      "    new Dictionary<string, Info> {"]
+    for inf in infos:
+        routes_cs = ",".join(
+            "new float[,]{" + ",".join("{%sf,%sf}" % (x, z) for x, z in pts) + "}"
+            for _, pts in inf["routes"]) or ""
+        junc = [[j[0], j[1]] for j in inf["junctions"]]
+        jlabels = [((j[2] + " " if j[2] else "") + (j[3] or "EXIT")).strip()
+                   for j in inf["junctions"]]
+        lines.append(
+          '    { "%s", new Info { slug="%s", model="city_%s", radius=%sf,'
+          ' beacon=new Vector2(%sf,%sf), spawn=new Vector2(%sf,%sf),'
+          ' spawnYaw=%sf, centerLat=%sf, centerLon=%sf, exaggeration=%sf,'
+          ' solids=new float[,]%s,'
+          ' segs=new float[,]%s, routes=new float[][,]%s,'
+          ' routeNames=new string[]%s, junctions=new float[,]%s,'
+          ' junctionLabels=new string[]%s } },' % (
+            inf["name"], inf["slug"], inf["slug"], inf["radius"],
+            inf["beacon"][0], inf["beacon"][1],
+            inf["spawn"][0], inf["spawn"][1], inf["spawn_yaw"],
+            inf["center"][0], inf["center"][1], inf["F"],
+            arr2(inf["solids"]) if inf["solids"] else "{{0f,0f,0f,0f,0f}}",
+            arr2(inf["segs"]) if inf["segs"] else "{{0f,0f,0f,0f,0f}}",
+            "{" + routes_cs + "}",
+            "{" + ",".join(json.dumps(nm) for nm, _ in inf["routes"]) + "}",
+            arr2(junc) if junc else "{{0f,0f}}",
+            "{" + ",".join(json.dumps(s) for s in jlabels) + "}"))
+    lines += ["  };", "}"]
+    path = os.path.join(ROOT, "Assets", "Scripts", "RealCities.cs")
+    open(path, "w").write("\n".join(lines) + "\n")
+    print(f"RealCities.cs written ({os.path.getsize(path)//1024} KB)")
+
+def main():
+    fetch_only = "--fetch-only" in sys.argv
+    only = [a for a in sys.argv[1:] if not a.startswith("-")]
+    infos = []
+    failed = []
+    for spec in CITIES:
+        if only and spec[0] not in only:
+            continue
+        try:
+            data = fetch(spec)
+        except Exception as ex:
+            print(f"{spec[0]}: SKIPPED ({ex})", flush=True)
+            failed.append(spec[0])
+            continue
+        if fetch_only:
+            continue
+        infos.append(build_city(spec, data))
+    if failed:
+        print(f"cities skipped (generic fallback in game): {failed}")
+    if fetch_only:
+        print("fetch done")
+        return
+    make_facade_texture()
+    if not only:
+        write_csharp(infos)
+        stats_path = os.path.join(CACHE, "city_stats.json")
+        json.dump([{k: v for k, v in i.items()
+                    if k not in ("solids", "segs", "routes")}
+                   for i in infos], open(stats_path, "w"), indent=1)
+        print("stats ->", stats_path)
+
+if __name__ == "__main__":
+    main()

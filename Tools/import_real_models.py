@@ -432,3 +432,9 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# NOTE (2026-12-16): after import, tree/tree2/pine/palm/cactus
+# materials were recolored from Kenney mint/orange (k_29c9ab /
+# k_e28357 etc.) to realistic palette keys (leaves/leaves2/pine/
+# palm/cactus/trunk) in the shipped OBJ+MTL files. Re-apply that
+# rename if these models are ever re-imported.

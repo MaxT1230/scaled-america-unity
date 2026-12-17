@@ -1,0 +1,8 @@
+# materials for sea_plane
+newmtl water
+Kd 0.100 0.380 0.680
+Ka 0.200 0.200 0.200
+Ks 0.100 0.100 0.100
+Ns 24
+d 1.0
+

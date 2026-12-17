@@ -1,7 +1,7 @@
 # palm: Kenney CC0 kit model, colormap baked to flat materials
 mtllib palm.mtl
-o part_k_29c9ab
-usemtl k_29c9ab
+o part_palm
+usemtl palm
 v -1.7677 9.8291 0.4027
 vn -0.3992 0.8874 0.2305
 vt 0 0
@@ -1682,8 +1682,8 @@ v -2.0528 9.6024 -1.8031
 vn 0.7389 -0.5216 0.4266
 vt 0 0
 f 502/502/502 503/503/503 504/504/504
-o part_k_e28357
-usemtl k_e28357
+o part_trunk
+usemtl trunk
 v -0.3553 0.3985 0.3553
 vn -0.0000 -0.3536 0.9354
 vt 0 0

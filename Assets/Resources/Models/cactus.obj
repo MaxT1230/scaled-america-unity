@@ -1,7 +1,7 @@
 # cactus: Kenney CC0 kit model, colormap baked to flat materials
 mtllib cactus.mtl
-o part_k_29c9ab
-usemtl k_29c9ab
+o part_cactus
+usemtl cactus
 v -0.2113 6.0000 0.6810
 vn -0.0000 0.6930 0.7209
 vt 0 0

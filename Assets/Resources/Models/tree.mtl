@@ -1,10 +1,10 @@
 # materials for tree
-newmtl k_29c9ab
+newmtl leaves
 Kd 0.161 0.788 0.671
 Ka 0.200 0.200 0.200
 d 1.0
 
-newmtl k_e28357
+newmtl trunk
 Kd 0.886 0.514 0.341
 Ka 0.200 0.200 0.200
 d 1.0

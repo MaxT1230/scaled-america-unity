@@ -174,7 +174,7 @@ public static class CityData {
   new Road("Salt Lake City","Denver","I-70"),
   new Road("Denver","Kansas City","I-70"),
   new Road("Kansas City","St. Louis","I-70"),
-  new Road("St. Louis","Washington","I-70·I-95"),
+  new Road("St. Louis","Washington","I-70·I-270"),
   new Road("Los Angeles","Flagstaff","I-40"),
   new Road("Flagstaff","Albuquerque","I-40"),
   new Road("Albuquerque","Oklahoma City","I-40"),

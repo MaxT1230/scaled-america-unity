@@ -1,7 +1,7 @@
 # tree2: Kenney CC0 kit model, colormap baked to flat materials
 mtllib tree2.mtl
-o part_k_29c9ab
-usemtl k_29c9ab
+o part_leaves2
+usemtl leaves2
 v 0.6896 3.7491 1.1945
 vn 0.7856 -0.4209 0.4536
 vt 0 0
@@ -402,8 +402,8 @@ v 0.6808 7.0280 1.1792
 vn 0.5508 0.7716 0.3180
 vt 0 0
 f 118/118/118 119/119/119 120/120/120
-o part_k_e28357
-usemtl k_e28357
+o part_trunk
+usemtl trunk
 v -0.1014 2.5606 0.6404
 vn -0.0000 -0.9925 0.1221
 vt 0 0

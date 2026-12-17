@@ -7,8 +7,14 @@ using UnityEngine;
 // so highways always feel alive where you drive.
 public class TrafficCar : MonoBehaviour {
   public float cruise = 34f; // world units/sec (~60 MPH)
-  public bool loop;           // city street loop (wraps, never respawns)
+  public bool loop;           // city traffic (never respawns)
+  public bool shuttle;        // ping-pong a real named street
+  public float signalPhase;   // traffic-light cycle offset (city)
   public float cityY = 0.46f; // deck height: city street 0.34, highway 0.46
+  public static readonly System.Collections.Generic.List<TrafficCar> All =
+    new System.Collections.Generic.List<TrafficCar>();
+  Transform bodyRoot;
+  float lean;
   public static Transform player;
   static TaxiController playerTaxi;
   List<Vector3> pts;
@@ -49,6 +55,8 @@ public class TrafficCar : MonoBehaviour {
   }
 
   void Start() {
+    All.Add(this);
+    bodyRoot = transform.Find("BodyRoot");
     if (player && !playerTaxi) playerTaxi = player.GetComponent<TaxiController>();
     wheels = new Transform[4];
     string[] names = { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
@@ -78,6 +86,16 @@ public class TrafficCar : MonoBehaviour {
     }
   }
 
+  float NextVertexDist() {
+    for (int i = 1; i < cum.Length; i++)
+      if (cum[i] > dist + 4f) return cum[i] - dist;
+    return 1e9f;
+  }
+  float PrevVertexDist() {
+    for (int i = cum.Length - 2; i >= 0; i--)
+      if (cum[i] < dist - 4f) return dist - cum[i];
+    return 1e9f;
+  }
   void Update() {
     if (pts == null || total < 10f) return;
     if (player && !playerTaxi) playerTaxi = player.GetComponent<TaxiController>();
@@ -96,11 +114,44 @@ public class TrafficCar : MonoBehaviour {
         if (d < 4.0f && playerTaxi) playerTaxi.Bump(toPlayer);
       }
     }
+    // follow braking: don't rear-end the car ahead in my lane
+    foreach (var other in All) {
+      if (other == this || !other.gameObject.activeSelf) continue;
+      Vector3 to = other.transform.position - myPos; to.y = 0f;
+      float d = to.magnitude;
+      if (d < 30f && d > 0.1f &&
+          Vector3.Dot(to.normalized, fwd) > 0.82f &&
+          Mathf.Abs(Vector3.Dot(to, right)) < 3.4f)
+        want = Mathf.Min(want, d < 11f ? 0f
+          : cruise * Mathf.Clamp01((d - 11f) / 19f));
+    }
+    // city signals: stop at the next junction on red (14s cycle)
+    if (loop && !shuttle || shuttle) {
+      float cyc = (Time.time + signalPhase) % 14f;
+      if (cyc > 9.5f) {
+        // distance to next route vertex (junction) ahead
+        float ahead = dir > 0 ? NextVertexDist() : PrevVertexDist();
+        if (ahead > 6f && ahead < 42f)
+          want = Mathf.Min(want, cruise *
+            Mathf.Clamp01((ahead - 7f) / 30f));
+      }
+    }
     speedNow = Mathf.MoveTowards(speedNow, want,
-      CityData.MphToUps(want < speedNow ? 36f : 10f) * Time.deltaTime);
+      CityData.MphToUps(want < speedNow ? 30f : 9f) * Time.deltaTime);
     dist += dir * speedNow * Time.deltaTime;
-    if (loop && dist > total) dist -= total;
+    if (shuttle) {
+      if (dist > total - 30f) { dist = total - 30f; dir = -1f; }
+      if (dist < 30f) { dist = 30f; dir = 1f; }
+    } else if (loop && dist > total) dist -= total;
     Place(Time.deltaTime);
+    // gentle body lean in turns / pitch under braking
+    if (bodyRoot) {
+      float targetLean = Mathf.Clamp(
+        Vector3.Dot(transform.right, fwd) * speedNow * 0.012f, -2.2f, 2.2f);
+      lean = Mathf.Lerp(lean, targetLean, Time.deltaTime * 4f);
+      bodyRoot.localRotation = Quaternion.Euler(
+        Mathf.Clamp((want - speedNow) * 0.05f, -1.6f, 1.6f), 0f, lean);
+    }
     if (wheels != null) {
       wheelSpin += speedNow * Time.deltaTime * 150f;
       foreach (var w in wheels)

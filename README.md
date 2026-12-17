@@ -7,7 +7,7 @@ America terrain model (coasts, Great Lakes, Florida, biomes, farmland,
 mountain ranges, rivers, Canada + Mexico), NYC taxi with checker stripe
 + roof sign, fare missions, alive highway traffic, day/night, minimap,
 touch + keyboard controls. EVERYTHING visual is a model asset in
-`Assets/Resources/Models/` (60 OBJ+MTL models: terrain, highways, city
+`Assets/Resources/Models/` (117 OBJ+MTL models: terrain, highways, city
 grids, ramps, interchanges, overpasses, sign gantries, traffic lights,
 rivers, signs, cars, buildings, landmarks, props, sky dome),
 authored by `Tools/make_models.py` — run that script to regenerate or
@@ -28,7 +28,7 @@ Main Camera, create an empty GameObject (GameObject → Create Empty), drag
 `Assets/Scripts/GameBootstrap.cs` onto it, press Play. That's the whole setup.
 
 ## Controls
-- **WASD / arrows** drive · **Shift** turbo · **Space** brake · **C** camera (chase/hood/top)
+- **WASD / arrows** drive · **Shift** turbo · **Space** drift · **C** camera (chase/top) · **H** horn · **M** map
 - **Touch/mouse buttons** on screen: steer left, GAS/BRAKE right
 - Fare: drive to the pickup city, slow down inside it, then deliver to the
   destination city. Cash + nearest city top-left, minimap top-right
@@ -57,15 +57,27 @@ Main Camera, create an empty GameObject (GameObject → Create Empty), drag
 
 ## Real map data
 
-Highway alignments for 35 segments are REAL geometry baked from
-OpenStreetMap (ODbL, (c) OpenStreetMap contributors) via the Overpass
-API on 2026-12-16, stored in `Assets/Scripts/RealRoads.cs`: I-95
-Washington-Boston, I-87 NYC-Albany, I-10 Los Angeles-Jacksonville,
-I-40 Barstow-Charlotte, I-70 Cove Fort-St. Louis, I-80 San
-Francisco-Chicago, I-90 Seattle-Minneapolis + Albany-Boston, I-5
-Seattle-San Diego, I-35 Minneapolis-Austin, I-75 Detroit-Orlando.
-Albany-Cleveland-Chicago (I-90 east) and the remaining routes use
-procedural curved alignments.
+Highway alignments for ALL 69 road entries are REAL geometry baked
+from OpenStreetMap (ODbL, (c) OpenStreetMap contributors) via the
+Overpass API on 2026-12-16, stored in `Assets/Scripts/RealRoads.cs`
+(68 keys; the duplicate San Diego|Phoenix entry reuses
+Phoenix|San Diego in reverse). St. Louis-Washington is I-70 + I-270.
+
+Downtown layouts for New York City, Chicago, Los Angeles, Las Vegas
+and Atlanta are REAL OpenStreetMap street grids, building
+footprints/heights, parks/water and motorway-junction exits baked
+into `Assets/Resources/Models/city_<slug>.obj` +
+`Assets/Scripts/RealCities.cs` by `Tools/make_real_cities.py`
+(locally exaggerated ~4.0-4.6x around the real center so streets are
+drivable at game scale; orientation, grid, avenue order and relative
+heights are real). Buildings are validated clear of every street
+ribbon at bake time. San Francisco, Seattle, Miami, Washington,
+Boston, Dallas and Denver are deferred to the next pass and use the
+generic city grid for now.
+
+Terrain elevation is real: Terrarium DEM (AWS Open Data;
+SRTM/GMTED/ETOPO1 sources), log-compressed and damped flat near
+roads/cities, baked into the terrain model + `ElevationData.cs`.
 
 ## Real models + textures (CC0)
 - Cars: realistic GLB models from 3DAssets.dev "Car Park and Road
