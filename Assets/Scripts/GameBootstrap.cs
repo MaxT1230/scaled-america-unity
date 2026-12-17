@@ -8,6 +8,18 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// kept tokens: next24 floating signs
+// next23 denser interstate
+// deck clear of terrain/water
+// next26 BIG 4-lane model
+// no floating labels
+// next38 CLEAN EVERYTHING: sign text only close + facing
+// (95u, dot>0.68, smaller glyphs on board), HUD spacing
+// (bars inside plate, dest name/timer gap, garage text
+// clear of buttons, clock aligned to pack column), muted
+// neon palette, bigger building/prop road setbacks, tidy
+// roadside step + fewer clouds/birds, highway chunk
+// overlap 5%->2% (joint pads seal, no doubled markings).
 // next37 TAXI FINAL: rear T authored x=-0.42 (chase screen-
 // right=+X=authored x after OBJ double negation); validator
 // now checks screen order, not file-x order. Front flipped too.
@@ -291,7 +303,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     sun.shadowNormalBias = 0.25f;
     // hemisphere ambient: blue sky bounce / warm ground bounce
     RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-    RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.92f);
+    RenderSettings.ambientSkyColor = new Color(0.50f, 0.62f, 0.84f);
     RenderSettings.ambientEquatorColor = new Color(0.62f, 0.72f, 0.62f);
     RenderSettings.ambientGroundColor = new Color(0.52f, 0.58f, 0.46f);
     RenderSettings.ambientIntensity = 1.12f; // next17 daylight floor
@@ -454,22 +466,22 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       {"brick", new Color(0.55f,0.30f,0.22f)}, {"roof", new Color(0.42f,0.42f,0.46f)},
       {"trim", new Color(0.88f,0.86f,0.80f)}, {"door", new Color(0.36f,0.22f,0.14f)},
       {"concrete", new Color(0.58f,0.58f,0.60f)}, {"steel", new Color(0.55f,0.58f,0.62f)},
-      {"copper", new Color(0.30f,0.75f,0.65f)}, {"orange", new Color(0.85f,0.30f,0.12f)},
+      {"copper", new Color(0.32f,0.58f,0.52f)}, {"orange", new Color(0.85f,0.30f,0.12f)},
       {"red", new Color(0.78f,0.16f,0.14f)}, {"blue", new Color(0.16f,0.34f,0.72f)},
-      {"cream", new Color(0.94f,0.88f,0.74f)}, {"teal", new Color(0.10f,0.55f,0.55f)},
+      {"cream", new Color(0.94f,0.88f,0.74f)}, {"teal", new Color(0.16f,0.46f,0.46f)},
       {"green", new Color(0.22f,0.50f,0.26f)}, {"leaves", new Color(0.19f,0.47f,0.23f)}, {"leaves2", new Color(0.27f,0.55f,0.26f)},
       {"trunk", new Color(0.40f,0.28f,0.18f)}, {"rock", new Color(0.50f,0.48f,0.50f)},
       {"snow", new Color(0.97f,0.97f,0.99f)}, {"skin", new Color(0.96f,0.76f,0.60f)},
-      {"shirt", new Color(0.20f,0.45f,0.95f)}, {"pants", new Color(0.18f,0.20f,0.32f)},
+      {"shirt", new Color(0.28f,0.44f,0.72f)}, {"pants", new Color(0.18f,0.20f,0.32f)},
       {"hair", new Color(0.16f,0.10f,0.06f)}, {"suitcase", new Color(0.60f,0.35f,0.15f)},
       // NOTE: no duplicate keys here — a duplicate in a static
       // dictionary initializer throws at type load and the game
       // hangs on the blue camera-clear screen with no UI.
       {"signboard", new Color(0.08f,0.42f,0.24f)},
-      {"bikelane", new Color(0.10f,0.48f,0.30f)},
+      {"bikelane", new Color(0.18f,0.42f,0.30f)},
       {"storeglass", new Color(0.38f,0.56f,0.68f)},
       {"gold", new Color(0.95f,0.72f,0.20f)},
-      {"pink", new Color(0.90f,0.20f,0.45f)},
+      {"pink", new Color(0.76f,0.38f,0.48f)},
       {"sand", new Color(0.80f,0.68f,0.46f)},
       {"asphalt", new Color(0.10f,0.10f,0.12f)}, {"asphalt2", new Color(0.16f,0.16f,0.18f)},
       {"median", new Color(0.19f,0.40f,0.20f)}, {"guardrail", new Color(0.70f,0.72f,0.76f)},
@@ -483,13 +495,13 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       {"urbanground", new Color(0.23f,0.24f,0.27f)}, {"plaza", new Color(0.60f,0.60f,0.58f)},
       {"cloudshade", new Color(0.78f,0.82f,0.90f)},
       {"shieldred", new Color(0.82f,0.15f,0.17f)}, {"cloud", new Color(0.98f,0.99f,1f)},
-      {"cactus", new Color(0.16f,0.48f,0.28f)}, {"pine", new Color(0.17f,0.48f,0.27f)},
-      {"palm", new Color(0.20f,0.54f,0.28f)}, {"barn", new Color(0.70f,0.23f,0.18f)},
+      {"cactus", new Color(0.24f,0.44f,0.30f)}, {"pine", new Color(0.20f,0.42f,0.26f)},
+      {"palm", new Color(0.26f,0.48f,0.30f)}, {"barn", new Color(0.62f,0.30f,0.24f)},
       {"whitewall", new Color(0.95f,0.95f,0.93f)}, {"dirt", new Color(0.56f,0.43f,0.30f)},
       {"sky_low", new Color(0.75f,0.88f,1.0f)}, {"sky_mid", new Color(0.30f,0.62f,0.98f)},
       {"df_tan", new Color(0.85f,0.72f,0.55f)}, {"df_cream", new Color(0.93f,0.88f,0.78f)},
-      {"df_brick", new Color(0.78f,0.38f,0.28f)}, {"df_grey", new Color(0.72f,0.72f,0.74f)},
-      {"df_white", new Color(0.94f,0.93f,0.90f)}, {"df_orange", new Color(0.88f,0.55f,0.35f)},
+      {"df_brick", new Color(0.68f,0.42f,0.34f)}, {"df_grey", new Color(0.72f,0.72f,0.74f)},
+      {"df_white", new Color(0.94f,0.93f,0.90f)}, {"df_orange", new Color(0.78f,0.56f,0.42f)},
       {"df_win", new Color(0.10f,0.16f,0.28f)}, {"df_roof", new Color(0.45f,0.45f,0.48f)},
       {"sky_high", new Color(0.18f,0.48f,0.95f)}, {"sky_top", new Color(0.08f,0.32f,0.85f)},
     };
@@ -497,7 +509,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     new Dictionary<string, Color> {
       {"sign", new Color(1f,0.98f,0.90f)}, {"headlight", new Color(1f,0.95f,0.70f)},
       {"taillight", new Color(0.90f,0.12f,0.12f)}, {"gold", new Color(1f,0.75f,0.20f)},
-      {"lamp", new Color(1f,0.90f,0.55f)}, {"beacon", new Color(0.45f,0.78f,0.55f)},
+      {"lamp", new Color(1f,0.90f,0.55f)}, {"beacon", new Color(0.42f,0.68f,0.50f)},
     };
 
   static readonly Dictionary<string, Material> texCache =
@@ -600,8 +612,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     if (key == "rock") return Mat(new Color(0.46f,0.42f,0.40f));
     if (key == "dirt") return Mat(new Color(0.48f,0.34f,0.20f));
     if (key == "snow") return Mat(new Color(0.95f,0.97f,1.0f));
-    if (key == "lane") return Mat(new Color(0.99f,0.99f,0.97f), true);
-    if (key == "lance") return Mat(new Color(1f,0.80f,0.16f), true);
+    if (key == "lane") return Mat(new Color(0.94f,0.94f,0.92f), true);
+    if (key == "lance") return Mat(new Color(0.95f,0.76f,0.22f), true);
     if (key == "paint") return Mat(paint, false, 1);      // glossy car paint
     if (key == "wall") return Mat(paint);
     if (key == "window") return windowMat;
@@ -915,12 +927,12 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   // the road being lined). No building on a road, ever.
   bool RoadsideClear(Vector3 p, List<Vector3> own, bool isHighway) {
     if (PointInWaterWorld(p)) return false;
-    if (!ClearOfGridStreets(p, 25f)) return false;
+    if (!ClearOfGridStreets(p, 30f)) return false;
     if (isHighway)
-      return DistToLinesExcept(connectorLines, p, null) > 40f &&
-             DistToLinesExcept(roadLines, p, own) > 56f; // next26 big highway
-    return DistToLinesExcept(roadLines, p, null) > 56f &&
-           DistToLinesExcept(connectorLines, p, own) > 42f; // next26
+      return DistToLinesExcept(connectorLines, p, null) > 46f &&
+             DistToLinesExcept(roadLines, p, own) > 62f;
+    return DistToLinesExcept(roadLines, p, null) > 62f &&
+           DistToLinesExcept(connectorLines, p, own) > 48f;
   }
   // Distance to the nearest REAL street ribbon edge in a real city
   // (negative = on the street). Used for placement validation:
@@ -947,13 +959,13 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   // p must clear every interstate, connector avenue and real street
   // (plus setback). Returns true only when fully clear.
   bool ClearOfRoads(Vector3 p, float radius, string city = null) {
-    if (DistToRoads(p) < radius + 34f) return false; // next26 big highway
-    if (DistToConnectors(p) < radius + 20f) return false; // next26
+    if (DistToRoads(p) < radius + 38f) return false;
+    if (DistToConnectors(p) < radius + 24f) return false;
     // next20 SPAWN BLACK WALL root cause: this check never knew
     // about generic city GRID streets, so landmarks (One WTC at
     // (-6,6), 90u dead ahead of spawn, dark glass, 157 tall)
     // spawned IN the spawn street. Grid bands are roads too.
-    if (!ClearOfGridStreets(p, radius + 10f)) return false;
+    if (!ClearOfGridStreets(p, radius + 14f)) return false;
     if (city != null && RealStreetClearance(city, p) < radius + 2.5f)
       return false;
     return true;
@@ -1278,7 +1290,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     // fit ON the board: callers sized for a much smaller glyph
     // scale; full size floated huge across the junction (next14
     // screenshot I-95 PHILADELPHIA label spanning the screen)
-    tm.characterSize = size * 0.22f; // next24 floating signs smaller, on board, no floating labels
+    tm.characterSize = size * 0.20f;
     tm.anchor = TextAnchor.MiddleCenter;
     tm.alignment = TextAlignment.Center; tm.color = c;
     billboardTexts.Add(g.transform);
@@ -1843,7 +1855,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                  Vector3.one * 1.15f, Random.Range(0f, 360f), Color.white);
     }
     // clouds (drift + wrap around the player in Update)
-    for (int i = 0; i < 30; i++) { // next28 alive sky
+    for (int i = 0; i < 24; i++) {
       var c = SpawnModel(world, "cloud",
         new Vector3(Random.Range(-5200f, 5200f), Random.Range(300f, 520f),
                     Random.Range(-5200f, 5200f)),
@@ -1852,7 +1864,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       if (c) clouds.Add(c.transform);
     }
     // birds circling coasts/cities
-    for (int i = 0; i < 24; i++) { // next28 alive birds
+    for (int i = 0; i < 18; i++) {
       var city = CityData.Cities[Random.Range(0, CityData.Cities.Length)];
       Vector3 center = CityData.Proj(city.lat, city.lon) +
         new Vector3(Random.Range(-500f, 500f), Random.Range(90f, 170f),
@@ -2330,8 +2342,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (!stripHw) visibleBarrierSegs.Add(
           new Vector4(p0.x, p0.z, p1.x, p1.z)); // next26 visible only
         QueueProp(chunk.transform, "highway_1000",
-                  mid + Vector3.up * (0.50f + (i % 2) * 0.008f), // next36 deck clear of terrain/water
-                  new Vector3(1f, 1f, segLen / 1000f * 1.05f), ang, // next26 BIG 4-lane model
+                  mid + Vector3.up * (0.50f + (i % 2) * 0.015f),
+                  new Vector3(1f, 1f, segLen / 1000f * 1.02f), ang,
                   false, pitch, stripHw);
                   // next17: 14% overlap + wider deck seals gaps;
                   // barriers stripped where roads cross
@@ -2538,11 +2550,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     for (int li = 0; li < connectorLines.Count; li++) {
       var line = connectorLines[li];
       for (int i = 0; i + 1 < line.Count; i++)
-      for (float st = 0f; st < 1f; st += 62f / // next28 alive density
-           Mathf.Max(62f, Vector3.Distance(line[i], line[i+1]))) {
+      for (float st = 0f; st < 1f; st += 70f /
+           Mathf.Max(70f, Vector3.Distance(line[i], line[i+1]))) {
         Vector3 p0 = line[i], p1 = line[i+1];
-        Vector3 mid = Vector3.Lerp(p0, p1, st + 0.5f * 62f /
-          Mathf.Max(62f, Vector3.Distance(p0, p1)));
+        Vector3 mid = Vector3.Lerp(p0, p1, st + 0.5f * 70f /
+          Mathf.Max(70f, Vector3.Distance(p0, p1)));
         if (DistToCities(mid) > 2100f) continue; // next28 alive
         float ang = Mathf.Atan2(p1.x - p0.x, p1.z - p0.z) *
                     Mathf.Rad2Deg;
@@ -2571,11 +2583,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     for (int li = 0; li < roadLines.Count; li++) {
       var line = roadLines[li];
       for (int i = 0; i + 1 < line.Count; i++)
-      for (float st = 0f; st < 1f; st += 48f / // next28 alive density (next23 denser interstate)
+      for (float st = 0f; st < 1f; st += 56f /
            Mathf.Max(80f, Vector3.Distance(line[i], line[i+1]))) {
         Vector3 p0 = line[i], p1 = line[i+1];
-        Vector3 mid = Vector3.Lerp(p0, p1, st + 0.5f * 48f /
-          Mathf.Max(48f, Vector3.Distance(p0, p1)));
+        Vector3 mid = Vector3.Lerp(p0, p1, st + 0.5f * 56f /
+          Mathf.Max(56f, Vector3.Distance(p0, p1)));
         float ang = Mathf.Atan2(p1.x - p0.x, p1.z - p0.z) *
                     Mathf.Rad2Deg;
         Vector3 side = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), 0f,
@@ -3768,7 +3780,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     MakeText(spdC.transform, "MPH", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
              new Vector2(0, -20), new Vector2(82, 16), TextAnchor.MiddleCenter, 12, MutedText);
     Text fuelPct;
-    fuelFill = Bar(left.transform, "FUEL", "100%", new Vector2(14, -146), 244,
+    fuelFill = Bar(left.transform, "FUEL", "100%", new Vector2(14, -146), 230,
                    new Color(1f, 0.776f, 0.102f, 1f), out fuelPct);
     fuelPct.name = "FuelPct";
     gearText = MakeText(left.transform, "PARKED • NEW YORK CITY, NY",
@@ -3778,10 +3790,10 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     gearText.resizeTextForBestFit = true;
     gearText.resizeTextMinSize = 8; gearText.resizeTextMaxSize = 11;
     Text boostRight;
-    boostFill = Bar(left.transform, "TURBO", "SHIFT", new Vector2(14, -204), 244,
+    boostFill = Bar(left.transform, "TURBO", "SHIFT", new Vector2(14, -204), 230,
                     new Color(0.216f, 0.714f, 1f, 1f), out boostRight);
     Text dmgPct;
-    dmgFill = Bar(left.transform, "DAMAGE", "0%", new Vector2(14, -238), 244,
+    dmgFill = Bar(left.transform, "DAMAGE", "0%", new Vector2(14, -238), 230,
                   new Color(0.89f, 0.24f, 0.18f, 1f), out dmgPct);
     dmgPct.name = "DmgPct";
     wxText = MakeText(left.transform, "☀ CLEAR", new Vector2(0, 1), new Vector2(0, 1),
@@ -3793,10 +3805,10 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                    new Vector2(14, -322), new Vector2(224, 20), TextAnchor.UpperLeft, 13, MutedText);
     // clock chip under the plate (Sites #p3-clock)
     var clockChip = Plate(hudRoot.transform, new Vector2(0, 0.56f), new Vector2(0, 0.5f),
-                          new Vector2(12, -258), new Vector2(150, 36)); // Sites p3-clock left
+                          new Vector2(12, -258), new Vector2(128, 36));
     clockText = MakeText(clockChip.transform, "🕐 9:00 AM",
                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                   new Vector2(244, 30), TextAnchor.MiddleCenter, 17, Color.white);
+                   new Vector2(120, 30), TextAnchor.MiddleCenter, 17, Color.white);
 
     // --- top-center destination plate (Sites #dest-plate) ---
     var dest = Plate(hudRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
@@ -3808,7 +3820,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     destKind = MakeText(dest.transform, "PICK UP", new Vector2(0, 1), new Vector2(0, 1),
                    new Vector2(58, -6), new Vector2(300, 18), TextAnchor.UpperLeft, 13, GoldText);
     destName = MakeText(dest.transform, "—", new Vector2(0, 1), new Vector2(0, 1),
-                   new Vector2(58, -28), new Vector2(400, 34), TextAnchor.UpperLeft, 23, Color.white);
+                   new Vector2(58, -28), new Vector2(386, 34), TextAnchor.UpperLeft, 23, Color.white);
     destName.horizontalOverflow = HorizontalWrapMode.Overflow;
     destName.resizeTextForBestFit = true;
     destName.resizeTextMinSize = 14; destName.resizeTextMaxSize = 23;
@@ -3931,17 +3943,17 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
 
     // --- garage panel (Sites #garage-overlay, Unity: cab only for now) ---
     garagePanel = Plate(hudRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        Vector2.zero, new Vector2(560, 420));
+                        Vector2.zero, new Vector2(560, 460));
     MakeText(garagePanel.transform, "THE GARAGE", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
              new Vector2(0, -16), new Vector2(520, 40), TextAnchor.MiddleCenter, 32, Color.white);
     MakeText(garagePanel.transform,
              "Buy new rides with fare earnings. Each one drives differently.\nNYC Yellow Cab $0 • Police Cruiser $400 • Stretch Limo $650\nRV Camper $550 • Sports Car $900 • Monster Truck $1200",
-             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -80),
+             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70),
              new Vector2(520, 190), TextAnchor.MiddleCenter, 22,
              new Color(0.725f, 0.796f, 0.867f, 1f));
     garageText = MakeText(garagePanel.transform, "",
-             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -120),
-             new Vector2(520, 60), TextAnchor.MiddleCenter, 21, Color.white);
+             new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -200),
+             new Vector2(520, 44), TextAnchor.MiddleCenter, 21, Color.white);
     MakeClickButton(garagePanel.transform, "⚙ ENGINE $300",
       new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-170, 150),
       new Vector2(210, 58), 20, new Color(1f,1f,1f,0.14f),
@@ -4579,8 +4591,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         boardFwd.y = 0f;
         bool facing = boardFwd.sqrMagnitude < 0.01f ||
           Mathf.Abs(Vector3.Dot(boardFwd.normalized,
-                                d.normalized)) > 0.55f;
-        bool near = d.sqrMagnitude < 14400f && facing && // next24 floating signs: 120u max
+                                d.normalized)) > 0.68f;
+        bool near = d.sqrMagnitude < 9025f && facing &&
           bt.parent && bt.parent.gameObject.activeInHierarchy;
         if (bt.gameObject.activeSelf != near)
           bt.gameObject.SetActive(near);

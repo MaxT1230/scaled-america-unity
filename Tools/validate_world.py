@@ -1069,6 +1069,17 @@ def main():
                      f"front={_front}")
     if "next37 TAXI FINAL" not in gb:
         fails.append("next37 TAXI FINAL token missing")
+    # --- next38: clean everything ---
+    for token in ("next38 CLEAN EVERYTHING", "9025f", "0.68f",
+                  "size * 0.20f", "segLen / 1000f * 1.02f",
+                  "radius + 38f", "ClearOfGridStreets(p, 30f)"):
+        if token not in gb:
+            fails.append(f"next38 missing {token}")
+    for bad in ("d.sqrMagnitude < 14400f", "segLen / 1000f * 1.05f",
+                "0.90f,0.20f,0.45f", "new Vector2(400, 34)"):
+        if bad in gb:
+            fails.append(f"next38 clutter still present {bad}")
+    print("next38: clean signs/HUD/colors/setbacks/density/overlap")
     print("next36: neutral double-sided asphalt, deck lift, TAXI rear")
     print("next37: TAXI screen-order validator (OBJ double negation)")
     print(f"next24: deferred far build, mesh compression on "
