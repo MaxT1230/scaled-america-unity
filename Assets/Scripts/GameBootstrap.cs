@@ -2433,7 +2433,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         if (i % 7 == 4 && !InsideDowntown(mid, 160f)) {  // billboard next21
           Vector3 bp = mid + side * 50f; // next26
           if (DistToLinesExcept(roadLines, bp, line) < 44f) bp = Vector3.zero; // next35 skip below
-          var bb = bp == Vector3.zero ? null : = SpawnModel(chunk.transform, "billboard", bp,
+          GameObject bb = bp == Vector3.zero ? null : SpawnModel(chunk.transform, "billboard", bp,
             Vector3.one * 1.25f, ang + 180f,
             billCols[Random.Range(0, billCols.Length)], false);
           if (bb) foreach (int sgn in new[] { 1, -1 })
