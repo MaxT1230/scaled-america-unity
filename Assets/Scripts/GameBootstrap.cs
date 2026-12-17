@@ -364,6 +364,29 @@ public class GameBootstrap : MonoBehaviour {
     return m;
   }
 
+  static Material waterMat;
+  static Material WaterMat() {
+    if (waterMat) return waterMat;
+    waterMat = new Material(Template(false));
+    waterMat.color = new Color(0.06f, 0.42f, 0.82f);
+    if (waterMat.HasProperty("_Glossiness"))
+      waterMat.SetFloat("_Glossiness", 0.85f);
+    if (waterMat.HasProperty("_Metallic"))
+      waterMat.SetFloat("_Metallic", 0.10f);
+    if (waterMat.HasProperty("_Cull"))
+      waterMat.SetFloat("_Cull", 0f); // render both faces: water
+    // winding bugs made Hudson/ocean invisible (Max, 2026-12-16)
+    if (waterMat.HasProperty("_EmissionColor")) {
+      waterMat.EnableKeyword("_EMISSION");
+      waterMat.SetColor("_EmissionColor",
+                        new Color(0.01f, 0.07f, 0.16f));
+    }
+    if (waterMat.HasProperty("_Mode")) waterMat.SetFloat("_Mode", 0f);
+    if (waterMat.HasProperty("_ZWrite")) waterMat.SetFloat("_ZWrite", 1f);
+    waterMat.renderQueue = 2000;
+    return waterMat;
+  }
+
   static Material PaletteMat(string key, Color paint) {
     // imported real models: baked color materials k_<rrggbb>
     if (key.Length == 8 && key.StartsWith("k_")) {
@@ -373,8 +396,8 @@ public class GameBootstrap : MonoBehaviour {
       return Mat(new Color(r / 255f, g / 255f, b / 255f));
     }
     // Poly Haven CC0 PBR diffuse (512px) on generated geometry
-    if (key == "asphalt") return TexMat("tex_asphalt", new Color(0.16f,0.16f,0.18f), 2);
-    if (key == "asphalt2") return TexMat("tex_asphalt", new Color(0.21f,0.21f,0.23f), 2);
+    if (key == "asphalt") return TexMat("tex_asphalt", new Color(0.11f,0.11f,0.13f), 2);
+    if (key == "asphalt2") return TexMat("tex_asphalt", new Color(0.15f,0.15f,0.17f), 2);
     if (key == "sidewalk")
       return TexMat("tex_concrete", new Color(0.40f,0.40f,0.42f));
     if (key == "urbanground")
@@ -390,7 +413,7 @@ public class GameBootstrap : MonoBehaviour {
     if (key == "facade_d") return TexMat("tex_facade", new Color(0.94f,0.82f,0.70f));
     if (key == "facade_e") return TexMat("tex_facade", new Color(0.80f,0.70f,0.60f));
     if (key == "facade_f") return TexMat("tex_facade", new Color(0.92f,0.90f,0.85f));
-    if (key == "water") return Mat(new Color(0.05f,0.28f,0.58f), false, 2); // reflective
+    if (key == "water") return WaterMat(); // bright blue, double-sided
     if (key == "desert" || key == "sand")
       return TexMat("tex_grass", new Color(1.05f,0.88f,0.58f));
     if (key == "farm2") return TexMat("tex_grass", new Color(0.92f,0.86f,0.46f));
@@ -403,6 +426,8 @@ public class GameBootstrap : MonoBehaviour {
       return TexMat("tex_grass", new Color(0.62f,0.78f,0.5f));
     if (key == "forest" || key == "forest2")
       return TexMat("tex_grass", new Color(0.42f,0.62f,0.38f));
+    if (key == "lane") return Mat(new Color(0.99f,0.99f,0.97f), true);
+    if (key == "lance") return Mat(new Color(1f,0.80f,0.16f), true);
     if (key == "paint") return Mat(paint, false, 1);      // glossy car paint
     if (key == "wall") return Mat(paint);
     if (key == "window") return windowMat;
@@ -840,9 +865,7 @@ public class GameBootstrap : MonoBehaviour {
     SpawnModel(world, "terrain_america", Vector3.zero, Vector3.one,
                0f, Color.white, false);
     // sea plane under the coasts (glossy water, horizon blend)
-    SpawnModel(world, "sea_plane",
-               new Vector3(-CityData.WorldOffset.x, 0f,
-                           -CityData.WorldOffset.z - 6000f),
+    SpawnModel(world, "sea_plane", Vector3.zero,
                Vector3.one, 0f, Color.white, false);
     string[] rivers = { "river_mississippi", "river_missouri",
       "river_colorado", "river_riogrande",
@@ -1984,9 +2007,15 @@ public class GameBootstrap : MonoBehaviour {
   }
 
   Vector2 MapXY(Vector3 worldPos, float sx, float sy) {
+    // Same lon/lat window as UsOutlineSprite (-125..-66, 24..50)
+    // so outline, roads, city dots and the taxi dot all line up
+    // at their real positions (Drive Forever-style map).
     Vector3 m = worldPos + CityData.WorldOffset;
-    return new Vector2(Mathf.Clamp(m.x / 62000f, -1f, 1f) * sx,
-                       Mathf.Clamp((m.z + 4200f) / 30000f, -1f, 1f) * sy);
+    float lon = m.x / CityData.KX + CityData.CLON;
+    float lat = m.z / CityData.KZ + CityData.CLAT;
+    return new Vector2(
+      Mathf.Clamp(((lon + 125f) / 59f) * 2f - 1f, -1f, 1f) * sx,
+      Mathf.Clamp(((lat - 24f) / 26f) * 2f - 1f, -1f, 1f) * sy);
   }
   void MapLine(Transform parent, Vector2 a, Vector2 b, Color c, float w) {
     var g = new GameObject("MapLine");
@@ -2050,6 +2079,14 @@ public class GameBootstrap : MonoBehaviour {
     outline.anchoredPosition = Vector2.zero;
     outline.sizeDelta = new Vector2(sx * 2f, sy * 2f);
     outline.GetComponent<Image>().sprite = UsOutlineSprite();
+    // Great Lakes in blue at real positions
+    var lakeCol = new Color(0.10f, 0.42f, 0.82f, 0.95f);
+    float[,] lakes = { {47f,-88f,9f}, {44f,-87f,7f},
+      {44.8f,-82.5f,7f}, {42.2f,-81f,6f}, {43.6f,-77.8f,5f} };
+    for (int i = 0; i < lakes.GetLength(0); i++) {
+      var lk = MakeDot(parent, lakeCol, lakes[i,2] * sx / 68f);
+      lk.anchoredPosition = P(lakes[i,0], lakes[i,1]);
+    }
     var roadCol = new Color(1f, 0.80f, 0.25f, 0.85f);
     foreach (var r in CityData.Roads) {
       var ca = CityData.Cities[System.Array.FindIndex(CityData.Cities,
@@ -2241,11 +2278,8 @@ public class GameBootstrap : MonoBehaviour {
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -12),
              new Vector2(700, 32), TextAnchor.MiddleCenter, 24, GoldText);
     foreach (var c in CityData.Cities) {
-      Vector3 cp = CityData.Proj(c.lat, c.lon) + CityData.WorldOffset;
       var d = MakeDot(big.transform, new Color(0.62f, 0.72f, 0.82f, 0.9f), 7f);
-      d.anchoredPosition = new Vector2(
-        Mathf.Clamp(cp.x / 54000f, -1f, 1f) * 460f,
-        Mathf.Clamp((cp.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
+      d.anchoredPosition = MapXY(CityData.Proj(c.lat, c.lon), 460f, 225f);
     }
     bigMapTarget = MakeDot(big.transform, GoldCol, 17f);
     bigMapDot = MakeDot(big.transform, Color.white, 15f);
@@ -3000,25 +3034,16 @@ public class GameBootstrap : MonoBehaviour {
         float rel = Mathf.DeltaAngle(taxi.transform.eulerAngles.y, ang);
         destArrow.localRotation = Quaternion.Euler(0f, 0f, -rel);
       }
-      // minimap: world x -54000..54000, z -40000..26000 -> circle r~72
-      Vector3 taxiMap = taxi.transform.position + CityData.WorldOffset;
-      Vector3 beaconMap = beaconPos + CityData.WorldOffset;
-      mapDot.anchoredPosition = new Vector2(
-        Mathf.Clamp(taxiMap.x / 54000f, -1f, 1f) * 68f,
-        Mathf.Clamp((taxiMap.z + 7000f) / 33000f, -1f, 1f) * 62f);
-      mapTarget.anchoredPosition = new Vector2(
-        Mathf.Clamp(beaconMap.x / 54000f, -1f, 1f) * 68f,
-        Mathf.Clamp((beaconMap.z + 7000f) / 33000f, -1f, 1f) * 62f);
+      mapDot.anchoredPosition =
+        MapXY(taxi.transform.position, 68f, 62f);
+      mapTarget.anchoredPosition = MapXY(beaconPos, 68f, 62f);
       mapTarget.GetComponent<Image>().color =
         hasPassenger ? new Color(1f, 0.78f, 0.25f)
                    : new Color(0.55f, 0.88f, 0.62f);
       if (bigMapDot) {
-        bigMapDot.anchoredPosition = new Vector2(
-          Mathf.Clamp(taxiMap.x / 54000f, -1f, 1f) * 460f,
-          Mathf.Clamp((taxiMap.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
-        bigMapTarget.anchoredPosition = new Vector2(
-          Mathf.Clamp(beaconMap.x / 54000f, -1f, 1f) * 460f,
-          Mathf.Clamp((beaconMap.z + 7000f) / 33000f, -1f, 1f) * 225f - 16f);
+        bigMapDot.anchoredPosition =
+          MapXY(taxi.transform.position, 460f, 225f);
+        bigMapTarget.anchoredPosition = MapXY(beaconPos, 460f, 225f);
       }
     }
   }  // ---------------- procedural sound ----------------
@@ -3086,8 +3111,8 @@ public class GameBootstrap : MonoBehaviour {
     float rpm = mph < 1f ? 0.10f + (gassing ? 0.10f : 0f)
       : 0.34f + inGear * 0.58f + (gassing ? 0.08f : 0f);
     engineSrc.pitch = 0.55f + rpm * 1.75f;
-    engineSrc.volume = 0.038f + rpm * 0.085f +
-                       (gassing ? 0.030f : 0f);
+    engineSrc.volume = 0.050f + rpm * 0.115f +
+                       (gassing ? 0.040f : 0f);
     int gear = Mathf.FloorToInt(gearF);
     if (gear != lastGear && mph > 6f && gassing)
       PlaySfx(softClip, 0.18f, 0.7f); // gear-shift thump
@@ -3154,12 +3179,13 @@ public class GameBootstrap : MonoBehaviour {
                     (hour < 7f || hour > 18f) ? 0.4f : 0f;
     float speed01 = Mathf.Clamp01(mph / 70f);
     // city: traffic hum + murmur; highway adds hum with speed
-    FadeTo(citySrc, (city01 * 0.16f + speed01 * 0.05f) *
+    FadeTo(citySrc, (city01 * 0.20f + speed01 * 0.06f) *
                     (1f - night01 * 0.45f));
     // countryside birds (not desert/city/night), soft at speed
     FadeTo(natureSrc, (1f - city01) * (desert ? 0.25f : 1f) *
                       (1f - night01) * 0.13f * (1f - speed01 * 0.6f));
-    FadeTo(coastSrc, coast && city01 < 0.7f ? 0.14f : 0f);
+    // waves audible on the coast even inside NYC/LA/Miami
+    FadeTo(coastSrc, coast ? (city01 < 0.7f ? 0.16f : 0.07f) : 0f);
     FadeTo(nightSrc, night01 * (1f - city01 * 0.55f) * 0.10f);
     // distant city events: far horn or siren, never loud/static
     ambEventT -= Time.deltaTime;
@@ -3187,8 +3213,12 @@ public class GameBootstrap : MonoBehaviour {
               + 0.07f * Mathf.Sin(2f * Mathf.PI * 330f * t + 0.3f)
               + 0.05f * Mathf.Sin(2f * Mathf.PI * 440f * t)
               + 0.03f * Mathf.Sin(2f * Mathf.PI * 550f * t + 1.2f);
+      // exhaust pulse train (4 cyl firing) over the harmonics
+      float pulse = Mathf.Pow(Mathf.Max(0f,
+        Mathf.Sin(2f * Mathf.PI * 110f * t)), 3f);
       float wob = 0.86f + 0.14f * Mathf.Sin(2f * Mathf.PI * 27.5f * t);
-      data[i] = v * wob * 0.72f;
+      data[i] = (v + 0.38f * pulse *
+        Mathf.Sin(2f * Mathf.PI * 110f * t + 0.4f)) * wob * 0.66f;
     }
     var clip = AudioClip.Create("Engine", len, 1, rate, false);
     clip.SetData(data, 0);
@@ -3397,8 +3427,10 @@ public class GameBootstrap : MonoBehaviour {
       float t = (float)i / rate;
       float env = Mathf.Min(1f, i / 600f) *
                   Mathf.Exp(-Mathf.Max(0f, t - 0.30f) * 9f);
-      data[i] = env * 0.30f * (Mathf.Sin(2f * Mathf.PI * 370f * t) +
-                               Mathf.Sin(2f * Mathf.PI * 440f * t));
+      data[i] = env * 0.24f * (Mathf.Sin(2f * Mathf.PI * 370f * t) +
+                               Mathf.Sin(2f * Mathf.PI * 440f * t) +
+                               0.5f * Mathf.Sin(2f * Mathf.PI * 740f * t) +
+                               0.4f * Mathf.Sin(2f * Mathf.PI * 880f * t));
     }
     var clip = AudioClip.Create("Horn", len, 1, rate, false);
     clip.SetData(data, 0);

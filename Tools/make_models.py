@@ -1287,8 +1287,11 @@ def make_car_detail():
 def make_sea():
     m=Model("sea_plane")
     w=m.part("sea","water")
-    w.quad((-62000,-1.0,-46000),(62000,-1.0,-46000),
-           (62000,-1.0,34000),(-62000,-1.0,34000))
+    # Winding must face UP (was downward -> culled, no ocean).
+    # Sized to cover the whole world extent (terrain Unity x
+    # -95142..16488, z -56093..33642) plus horizon margin.
+    w.quad((-118000,-1.2,-68000),(-118000,-1.2,46000),
+           (48000,-1.2,46000),(48000,-1.2,-68000))
     return m
 
 # ------------------------------------------------------------ world models

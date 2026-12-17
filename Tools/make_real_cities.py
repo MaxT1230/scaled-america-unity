@@ -310,6 +310,14 @@ class Mesh:
     def __init__(self):
         self.groups = {}  # mat -> [(a,b,c,ua,ub,uc)]
     def tri(self, mat, a, b, c, uvs=None):
+        # Flat ground/water/park tris MUST face up. OSM ring order
+        # made water+parks+urbanground wind downward, so Unity
+        # backface-culled them: Max saw NO water (2026-12-16).
+        if abs(a[1]-b[1]) < 1e-6 and abs(b[1]-c[1]) < 1e-6:
+            cross_y = (b[2]-a[2])*(c[0]-a[0]) - (b[0]-a[0])*(c[2]-a[2])
+            if cross_y < 0:
+                b, c = c, b
+                if uvs: uvs = (uvs[0], uvs[2], uvs[1])
         if uvs is None:
             uvs = ((a[0] / 14, a[2] / 14), (b[0] / 14, b[2] / 14),
                    (c[0] / 14, c[2] / 14))
@@ -356,7 +364,7 @@ class Mesh:
         cols = {"asphalt": (.13,.13,.15), "asphalt2": (.20,.20,.22),
                 "sidewalk": (.66,.66,.68), "lane": (.96,.96,.94),
                 "lance": (.98,.80,.18), "median": (.30,.52,.28),
-                "concrete": (.62,.62,.64), "water": (.10,.38,.68),
+                "concrete": (.62,.62,.64), "water": (.06,.42,.82),
                 "forest": (.20,.48,.26), "farm1": (.46,.64,.30),
                 "glass": (.08,.16,.26), "roof": (.30,.30,.34),
                 "brick": (.62,.34,.26), "trim": (.88,.86,.80),
@@ -517,12 +525,12 @@ def build_city(spec, data):
     gx0, gx1 = max(x0, -760), min(x1, 760)
     gz0, gz1 = max(z0, -760), min(z1, 760)
     # height stack (anti z-fight, Max: roads glitching):
-    # urbanground .02 < water .12 < park .18 < sidewalk ~.24
+    # urbanground .02 < water .16 < park .22 < sidewalk ~.24
     # < asphalt .34-.38 by class < dashes +.09 above asphalt
     mesh.quad("urbanground", (gx0, .02, gz0), (gx1, .02, gz0),
               (gx1, .02, gz1), (gx0, .02, gz1))
-    for poly, mat, y in [(p, "forest", .18) for p in parks] + \
-                        [(p, "water", .12) for p in waters]:
+    for poly, mat, y in [(p, "forest", .22) for p in parks] + \
+                        [(p, "water", .16) for p in waters]:
         for a, b, c in triangulate(poly):
             mesh.tri(mat, (a[0], y, a[1]), (b[0], y, b[1]),
                      (c[0], y, c[1]))
@@ -531,7 +539,7 @@ def build_city(spec, data):
     for poly in waters:
         ring = simplify(poly, 16)
         if len(ring) >= 3:
-            ribbon(mesh, ring + [ring[0]], 3.6, .155, "concrete")
+            ribbon(mesh, ring + [ring[0]], 3.6, .20, "concrete")
 
     # street segment index (for building validation + export)
     seg_index = {}

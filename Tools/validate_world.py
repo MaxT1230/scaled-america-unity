@@ -283,6 +283,43 @@ def main():
     # avenue start = ellipse dir radius - 78 (bbox edge = radius-70)
     print("connector avenue start: ellipse edge - 78u (street edge "
           "= ellipse edge - 70u) -> overlap, no grass gap")
+    # EVERY model: face indices in range (taxi_body letter-strip
+    # left indices offset by 1368 -> invisible taxi, 2026-12-16)
+    import glob as _glob
+    bad_models = []
+    for _path in sorted(_glob.glob(os.path.join(MODELS, "*.obj"))):
+        _v = 0; _max = 0; _min = 10**9
+        for _ln in open(_path):
+            if _ln.startswith("v "): _v += 1
+            elif _ln.startswith("f "):
+                for _t in _ln.split()[1:]:
+                    _i = int(_t.split("/")[0])
+                    _max = max(_max, _i); _min = min(_min, _i)
+        if _max > _v or _min < 1:
+            bad_models.append(f"{os.path.basename(_path)} idx {_min}..{_max} verts {_v}")
+    print(f"model index check: {len(bad_models)} bad {bad_models[:4]}")
+    if bad_models:
+        fails.append("OBJ face indices out of range: " + "; ".join(bad_models[:4]))
+    # water faces must face up in city models (backface-culled
+    # water = Max sees no water)
+    for _city in ("city_nyc", "city_chicago", "city_losangeles"):
+        _verts = []; _cur = None; _up = _down = 0
+        for _ln in open(os.path.join(MODELS, _city + ".obj")):
+            if _ln.startswith("v "):
+                _verts.append(tuple(map(float, _ln.split()[1:4])))
+            elif _ln.startswith("usemtl"):
+                _cur = _ln.split()[1]
+            elif _ln.startswith("f ") and _cur == "water":
+                _idx = [int(_t.split("/")[0]) - 1 for _t in _ln.split()[1:]]
+                _a, _b, _c = (_verts[_idx[0]], _verts[_idx[1]],
+                              _verts[_idx[2]])
+                _cy = ((_b[2]-_a[2])*(_c[0]-_a[0]) -
+                       (_b[0]-_a[0])*(_c[2]-_a[2]))
+                if _cy > 0: _up += 1
+                elif _cy < 0: _down += 1
+        print(f"{_city} water faces up={_up} down={_down}")
+        if _down > _up:
+            fails.append(f"{_city} water faces wind downward")
     if fails:
         print("FAIL:", "; ".join(fails))
         return 1
