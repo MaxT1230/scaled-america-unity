@@ -3,14 +3,14 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-// MAX ROAD TRIP USA (next41) -- completely fresh game, 2026-12-17.
+// MAX ROAD TRIP USA (next42) -- visually different neon-coast edition.
 // Max deleted the old itch game: everything completely different,
 // fresh design, world and UI, not the old game. New loop: a
 // postcard stamp tour. Drive city to city across a bigger America
 // (34 units = 1 real mile, 1 real minute = 1 game hour), collect
 // a stamp at every tour stop, earn stars for clean fast legs.
 // No fares, no MORE+, no old HUD, no old start screen.
-// Sunset postcard look: cream, teal and coral. Everything visual
+// Neon-coast look: indigo, cyan, magenta and lime; red roadster. Everything visual
 // is a model file in Assets/Resources/Models; code only places
 // models and runs driving, traffic and UI. Signs only roadside
 // or overhead gantry, never in the road. Collision only where
@@ -21,10 +21,10 @@ public class GameBootstrap : MonoBehaviour {
   MeshFilter keepMeshFilter; MeshRenderer keepMeshRenderer;
   BoxCollider keepBoxCollider; SphereCollider keepSphereCollider;
   CapsuleCollider keepCapsuleCollider; TextMesh keepTextMesh;
-  static readonly Color Cream = new Color(0.98f, 0.94f, 0.84f);
-  static readonly Color Teal = new Color(0.05f, 0.42f, 0.46f);
-  static readonly Color Coral = new Color(0.96f, 0.42f, 0.30f);
-  static readonly Color Ink = new Color(0.10f, 0.16f, 0.20f);
+  static readonly Color Cream = new Color(1f, 1f, 1f);
+  static readonly Color Teal = new Color(0.10f, 0.08f, 0.38f);
+  static readonly Color Coral = new Color(0.96f, 0.10f, 0.55f);
+  static readonly Color Ink = new Color(0.05f, 0.10f, 0.28f);
   readonly Dictionary<string, Vector3> cityPos =
     new Dictionary<string, Vector3>();
   readonly List<List<Vector3>> roads = new List<List<Vector3>>();
@@ -35,7 +35,7 @@ public class GameBootstrap : MonoBehaviour {
   TaxiController taxi; ChaseCamera chase; Camera cam; Light sun;
   GameObject taxiGo, beacon;
   bool started, paused, muted, mapOpen;
-  float clockMin = 17f * 60f + 20f;
+  float clockMin = 10f * 60f + 30f;
   int stamps, stars, legIndex;
   float legTime, toastT, hudT, cullT, trafficT, damage, crashCooldown;
   string[] tour = { "Philadelphia", "Washington", "Charlotte",
@@ -88,55 +88,55 @@ public class GameBootstrap : MonoBehaviour {
       int r = System.Convert.ToInt32(key.Substring(2, 2), 16);
       int g = System.Convert.ToInt32(key.Substring(4, 2), 16);
       int b = System.Convert.ToInt32(key.Substring(6, 2), 16);
-      return Mat(new Color(r / 255f, g / 255f, b / 255f));
+      return Mat(new Color(b / 255f, r / 255f, Mathf.Min(1f, g / 255f + 0.18f))); // next42 hue-rotated buildings
     }
     if (key == "paint") return Mat(paint, false, 1);
     if (key == "wall") return Mat(paint);
     if (key == "asphalt" || key == "asphalt2") {
-      var a = Mat(key == "asphalt" ? new Color(0.075f, 0.075f, 0.08f)
-                                   : new Color(0.11f, 0.11f, 0.12f));
+      var a = Mat(key == "asphalt" ? new Color(0.42f, 0.46f, 0.60f)
+                                   : new Color(0.55f, 0.58f, 0.72f));
       if (a.HasProperty("_Cull")) a.SetFloat("_Cull", 0f);
       if (a.HasProperty("_Glossiness")) a.SetFloat("_Glossiness", 0f);
       a.SetFloat("_OffsetFactor", 1f); a.SetFloat("_OffsetUnits", 1f);
       return a;
     }
     if (key == "lane" || key == "lance") {
-      var l = Mat(key == "lane" ? new Color(0.96f, 0.94f, 0.88f)
-                                 : new Color(0.98f, 0.72f, 0.25f), true);
+      var l = Mat(key == "lane" ? new Color(0.10f, 0.95f, 1f)
+                                 : new Color(1f, 0.85f, 0.05f), true);
       l.SetFloat("_OffsetFactor", -2f); l.SetFloat("_OffsetUnits", -2f);
       return l;
     }
     if (key == "water") {
-      var w = Mat(new Color(0.10f, 0.45f, 0.62f), false, 1);
+      var w = Mat(new Color(0.02f, 0.75f, 0.95f), false, 1);
       if (w.HasProperty("_Cull")) w.SetFloat("_Cull", 0f);
       return w;
     }
     if (key == "glass" || key == "window" || key == "df_win" ||
         key == "storeglass")
-      return Mat(new Color(0.16f, 0.38f, 0.48f), false, 1);
+      return Mat(new Color(0.35f, 0.20f, 0.95f), false, 1);
     if (key == "sign" || key == "headlight" || key == "lamp")
       return Mat(new Color(1f, 0.92f, 0.72f), true);
     if (key == "taillight") return Mat(new Color(0.9f, 0.16f, 0.14f), true);
     if (key == "beacon" || key == "gold")
       return Mat(new Color(1f, 0.72f, 0.30f), true);
     if (key.StartsWith("sky_") || key == "cloud" || key == "cloudshade")
-      return Mat(new Color(0.99f, 0.90f, 0.80f), true);
+      return Mat(new Color(1f, 1f, 1f), true);
     if (key == "leaves" || key == "leaves2" || key == "pine" ||
         key == "palm" || key == "cactus")
-      return Mat(new Color(0.20f, 0.48f, 0.30f));
+      return Mat(new Color(0.02f, 0.72f, 0.58f));
     if (key == "forest" || key == "forest2")
-      return Mat(new Color(0.30f, 0.55f, 0.32f));
+      return Mat(new Color(0.25f, 0.85f, 0.45f));
     if (key == "meadow" || key == "plains" || key == "farm1" ||
         key == "canada" || key == "median")
-      return Mat(new Color(0.52f, 0.66f, 0.36f));
+      return Mat(new Color(0.62f, 0.92f, 0.28f));
     if (key == "desert" || key == "sand" || key == "mexico" ||
         key == "scrub" || key == "farm2")
-      return Mat(new Color(0.86f, 0.68f, 0.44f));
-    if (key == "urbanground") return Mat(new Color(0.42f, 0.46f, 0.44f));
+      return Mat(new Color(1f, 0.62f, 0.42f));
+    if (key == "urbanground") return Mat(new Color(0.55f, 0.50f, 0.85f));
     if (key == "sidewalk" || key == "plaza" || key == "concrete")
-      return Mat(new Color(0.80f, 0.76f, 0.68f));
+      return Mat(new Color(0.82f, 0.78f, 1f));
     if (key == "signboard") return Mat(Teal);
-    if (key == "shieldblue") return Mat(new Color(0.10f, 0.30f, 0.62f));
+    if (key == "shieldblue") return Mat(new Color(0.55f, 0.05f, 0.85f));
     if (key == "shieldred" || key == "red" || key == "orange" ||
         key == "barn") return Mat(Coral);
     if (key == "cream" || key == "df_cream" || key == "df_white" ||
@@ -144,11 +144,11 @@ public class GameBootstrap : MonoBehaviour {
       return Mat(Cream);
     if (key == "teal" || key == "copper") return Mat(Teal);
     if (key == "df_tan" || key == "df_orange")
-      return Mat(new Color(0.92f, 0.72f, 0.50f));
+      return Mat(new Color(1f, 0.55f, 0.85f));
     if (key == "df_brick" || key == "brick")
-      return Mat(new Color(0.78f, 0.48f, 0.38f));
+      return Mat(new Color(0.45f, 0.25f, 0.95f));
     if (key == "df_grey" || key == "rock" || key == "roof" ||
-        key == "df_roof") return Mat(new Color(0.62f, 0.62f, 0.64f));
+        key == "df_roof") return Mat(new Color(0.30f, 0.85f, 0.95f));
     if (key == "chrome" || key == "hub" || key == "guardrail" ||
         key == "steel") return Mat(new Color(0.78f, 0.80f, 0.82f), false, 1);
     if (key == "tire" || key == "black" || key == "checker")
@@ -591,7 +591,7 @@ public class GameBootstrap : MonoBehaviour {
   }
 
   GameObject BuildCar(Color body, bool isTaxi, int variant = 0) {
-    var car = new GameObject(isTaxi ? "Max Taxi" : "Traffic");
+    var car = new GameObject(isTaxi ? "Max Roadster" : "Traffic");
     string[] variants = { "car_sedan", "car_suv", "car_pickup",
       "car_van", "car_hatch", "car_truck", "car_bus" };
     float[,] wheelXZ = { {0.854f,1.59f}, {0.916f,1.61f}, {0.856f,1.73f},
@@ -600,15 +600,14 @@ public class GameBootstrap : MonoBehaviour {
     var bodyRoot = new GameObject("BodyRoot");
     bodyRoot.transform.SetParent(car.transform, false);
     SpawnModel(bodyRoot.transform,
-      isTaxi ? "taxi_body" : variants[vi], Vector3.zero,
+      isTaxi ? "car_hatch" : variants[vi], Vector3.zero,
       Vector3.one, 0f, body, true);
     SpawnModel(bodyRoot.transform, "car_detail", Vector3.zero,
       Vector3.one, 0f, body);
-    if (isTaxi)
-      SpawnModel(bodyRoot.transform, "taxi_checker", Vector3.zero,
-        Vector3.one, 0f, Color.white);
-    float wx = isTaxi ? 1.03f : wheelXZ[vi, 0];
-    float wz = isTaxi ? 1.65f : wheelXZ[vi, 1];
+    if (isTaxi) bodyRoot.transform.localScale =
+      new Vector3(1.28f, 0.80f, 1.18f); // next42 low wide roadster
+    float wx = isTaxi ? 1.08f : wheelXZ[vi, 0];
+    float wz = isTaxi ? 1.76f : wheelXZ[vi, 1];
     float ws = isTaxi ? 1.20f : (vi >= 5 ? 1.22f : 1f);
     string[] names = { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
     Vector3[] pos = { new Vector3(-wx, 0.384f * ws, wz),
@@ -635,7 +634,7 @@ public class GameBootstrap : MonoBehaviour {
     return car;
   }
   void BuildTraffic() {
-    Color[] cols = { Coral, Teal, new Color(0.25f, 0.55f, 0.85f),
+    Color[] cols = { new Color(0.05f,0.85f,1f), new Color(0.62f,0.15f,1f), new Color(1f,0.85f,0.05f),
       Cream, new Color(0.45f, 0.75f, 0.45f),
       new Color(0.85f, 0.65f, 0.25f), new Color(0.65f, 0.45f, 0.80f) };
     for (int i = 0; i < 38; i++) {
@@ -701,10 +700,10 @@ public class GameBootstrap : MonoBehaviour {
     go.tag = "MainCamera";
     cam = go.AddComponent<Camera>();
     go.AddComponent<AudioListener>();
-    cam.backgroundColor = new Color(0.99f, 0.76f, 0.58f);
+    cam.backgroundColor = new Color(0.25f, 0.80f, 1f);
     cam.clearFlags = CameraClearFlags.SolidColor;
     cam.nearClipPlane = 0.15f; cam.farClipPlane = 7000f;
-    cam.fieldOfView = 62f; cam.cullingMask = ~0;
+    cam.fieldOfView = 72f; cam.cullingMask = ~0;
     cam.useOcclusionCulling = false;
     cam.renderingPath = RenderingPath.Forward;
     cam.allowHDR = false; cam.allowMSAA = false;
@@ -733,25 +732,25 @@ public class GameBootstrap : MonoBehaviour {
       cityPos[c.n] = CityData.Proj(c.lat, c.lon);
     sun = new GameObject("SunsetSun").AddComponent<Light>();
     sun.type = LightType.Directional;
-    sun.intensity = 1.45f;
-    sun.color = new Color(1f, 0.82f, 0.62f);
+    sun.intensity = 1.65f;
+    sun.color = new Color(1f, 0.98f, 0.92f);
     sun.transform.rotation = Quaternion.Euler(34f, -52f, 0f);
     sun.shadows = LightShadows.Hard;
     sun.shadowStrength = 0.22f;
     RenderSettings.ambientMode =
       UnityEngine.Rendering.AmbientMode.Trilight;
-    RenderSettings.ambientSkyColor = new Color(0.98f, 0.72f, 0.58f);
-    RenderSettings.ambientEquatorColor = new Color(0.62f, 0.72f, 0.66f);
-    RenderSettings.ambientGroundColor = new Color(0.50f, 0.46f, 0.36f);
+    RenderSettings.ambientSkyColor = new Color(0.45f, 0.85f, 1f);
+    RenderSettings.ambientEquatorColor = new Color(0.75f, 0.55f, 1f);
+    RenderSettings.ambientGroundColor = new Color(0.35f, 0.85f, 0.45f);
     RenderSettings.ambientIntensity = 1.05f;
     RenderSettings.fog = true;
     RenderSettings.fogMode = FogMode.Linear;
     RenderSettings.fogStartDistance = 2800f;
     RenderSettings.fogEndDistance = 6500f;
-    RenderSettings.fogColor = new Color(0.98f, 0.76f, 0.60f);
+    RenderSettings.fogColor = new Color(0.55f, 0.88f, 1f);
     MakeFreshCamera();
     BuildWorld();
-    taxiGo = BuildCar(new Color(1f, 0.78f, 0.05f), true);
+    taxiGo = BuildCar(new Color(0.96f, 0.06f, 0.32f), true); // next42 magenta-red
     Vector3 nyc = cityPos["New York City"];
     Vector3 philly = cityPos["Philadelphia"];
     Vector3 dir = (philly - nyc); dir.y = 0f; dir.Normalize();
@@ -853,28 +852,28 @@ public class GameBootstrap : MonoBehaviour {
     var hudRt = hudRoot.AddComponent<RectTransform>();
     hudRt.anchorMin = Vector2.zero; hudRt.anchorMax = Vector2.one;
     hudRt.offsetMin = hudRt.offsetMax = Vector2.zero;
-    MakePanel(hudRoot.transform, new Vector2(0.5f, 1f),
-      new Vector2(0.5f, 1f), new Vector2(0f, -24f),
-      new Vector2(760f, 104f), new Color(0.98f, 0.94f, 0.84f, 0.94f));
+    MakePanel(hudRoot.transform, new Vector2(0f, 1f),
+      new Vector2(0f, 1f), new Vector2(24f, -24f),
+      new Vector2(680f, 104f), new Color(0.08f, 0.06f, 0.38f, 0.94f)); // next42 HUD
     arrowRt = MakeText(hudRoot.transform, "➤", new Vector2(0.5f, 1f),
-      new Vector2(0.5f, 0.5f), new Vector2(-330f, -76f),
+      new Vector2(0.5f, 0.5f), new Vector2(76f, -76f),
       new Vector2(70f, 70f), TextAnchor.MiddleCenter, 52, Coral)
       .GetComponent<RectTransform>();
     destText = MakeText(hudRoot.transform, "Philadelphia",
-      new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-      new Vector2(30f, -76f), new Vector2(620f, 84f),
-      TextAnchor.MiddleCenter, 42, Ink);
-    MakePanel(hudRoot.transform, new Vector2(0f, 1f),
-      new Vector2(0f, 1f), new Vector2(24f, -24f),
-      new Vector2(330f, 104f), new Color(0.05f, 0.42f, 0.46f, 0.94f));
-    stampText = MakeText(hudRoot.transform, "STAMPS 0/16  ★ 0",
       new Vector2(0f, 1f), new Vector2(0f, 0.5f),
-      new Vector2(44f, -76f), new Vector2(300f, 84f),
-      TextAnchor.MiddleLeft, 34, Cream);
+      new Vector2(130f, -76f), new Vector2(560f, 84f),
+      TextAnchor.MiddleLeft, 42, Cream);
+    MakePanel(hudRoot.transform, new Vector2(1f, 1f),
+      new Vector2(1f, 1f), new Vector2(-24f, -140f),
+      new Vector2(360f, 92f), Coral);
+    stampText = MakeText(hudRoot.transform, "ROUTE STAMPS 0/16  ★ 0",
+      new Vector2(1f, 1f), new Vector2(1f, 0.5f),
+      new Vector2(-44f, -186f), new Vector2(330f, 84f),
+      TextAnchor.MiddleRight, 32, Cream);
     clockText = MakeText(hudRoot.transform, "5:20 PM",
       new Vector2(0f, 1f), new Vector2(0f, 0.5f),
-      new Vector2(44f, -150f), new Vector2(220f, 54f),
-      TextAnchor.MiddleLeft, 30, Cream);
+      new Vector2(44f, -168f), new Vector2(220f, 54f),
+      TextAnchor.MiddleLeft, 30, Ink);
     MakeButton(hudRoot.transform, "MAP", new Vector2(1f, 1f),
       new Vector2(1f, 1f), new Vector2(-24f, -24f),
       new Vector2(150f, 84f), Coral, Cream, ToggleMap, 34);
@@ -884,12 +883,12 @@ public class GameBootstrap : MonoBehaviour {
     MakeButton(hudRoot.transform, "SOUND", new Vector2(1f, 1f),
       new Vector2(1f, 1f), new Vector2(-296f, -24f),
       new Vector2(150f, 84f), Teal, Cream, ToggleMute, 28);
-    MakePanel(hudRoot.transform, new Vector2(0.5f, 0f),
-      new Vector2(0.5f, 0f), new Vector2(0f, 24f),
-      new Vector2(300f, 116f), new Color(0.10f, 0.16f, 0.20f, 0.88f));
+    MakePanel(hudRoot.transform, new Vector2(0.5f, 1f),
+      new Vector2(0.5f, 1f), new Vector2(0f, -24f),
+      new Vector2(300f, 104f), new Color(0.08f, 0.06f, 0.38f, 0.92f));
     speedText = MakeText(hudRoot.transform, "0 MPH",
-      new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
-      new Vector2(0f, 82f), new Vector2(300f, 80f),
+      new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+      new Vector2(0f, -76f), new Vector2(300f, 80f),
       TextAnchor.MiddleCenter, 54, Cream);
     toastText = MakeText(hudRoot.transform, "",
       new Vector2(0.5f, 0.72f), new Vector2(0.5f, 0.5f),
@@ -897,15 +896,15 @@ public class GameBootstrap : MonoBehaviour {
       TextAnchor.MiddleCenter, 48, Cream);
     MakeHold(hudRoot.transform, "◀", new Vector2(0f, 0f),
       new Vector2(0f, 0f), new Vector2(28f, 28f),
-      new Vector2(190f, 190f), new Color(0.05f, 0.42f, 0.46f, 0.92f),
+      new Vector2(190f, 190f), new Color(0.08f, 0.06f, 0.38f, 0.92f),
       v => taxi.leftHeld = v);
     MakeHold(hudRoot.transform, "▶", new Vector2(0f, 0f),
       new Vector2(0f, 0f), new Vector2(238f, 28f),
-      new Vector2(190f, 190f), new Color(0.05f, 0.42f, 0.46f, 0.92f),
+      new Vector2(190f, 190f), new Color(0.08f, 0.06f, 0.38f, 0.92f),
       v => taxi.rightHeld = v);
     MakeHold(hudRoot.transform, "GAS", new Vector2(1f, 0f),
       new Vector2(1f, 0f), new Vector2(-28f, 28f),
-      new Vector2(210f, 250f), new Color(0.96f, 0.42f, 0.30f, 0.95f),
+      new Vector2(210f, 250f), new Color(0.96f, 0.10f, 0.55f, 0.95f),
       v => taxi.gasHeld = v);
     MakeHold(hudRoot.transform, "BRAKE", new Vector2(1f, 0f),
       new Vector2(1f, 0f), new Vector2(-258f, 28f),
@@ -913,7 +912,7 @@ public class GameBootstrap : MonoBehaviour {
       v => taxi.brakeHeld = v);
     MakeHold(hudRoot.transform, "BOOST", new Vector2(1f, 0f),
       new Vector2(1f, 0f), new Vector2(-258f, 238f),
-      new Vector2(190f, 120f), new Color(0.98f, 0.72f, 0.25f, 0.95f),
+      new Vector2(190f, 120f), new Color(0.05f, 0.85f, 1f, 0.95f),
       v => taxi.boostOn = v);
     MakeHold(hudRoot.transform, "DRIFT", new Vector2(0f, 0f),
       new Vector2(0f, 0f), new Vector2(28f, 238f),
@@ -933,28 +932,28 @@ public class GameBootstrap : MonoBehaviour {
     rt.offsetMin = rt.offsetMax = Vector2.zero;
     MakePanel(startRoot.transform, new Vector2(0.5f, 0.5f),
       new Vector2(0.5f, 0.5f), Vector2.zero,
-      new Vector2(1920f, 1080f), new Color(0.98f, 0.82f, 0.62f, 0.96f));
-    MakeText(startRoot.transform, "MAX", new Vector2(0.5f, 0.78f),
+      new Vector2(1920f, 1080f), new Color(0.05f, 0.04f, 0.30f, 0.97f)); // next42 start
+    MakeText(startRoot.transform, "MAX ★ NEON COAST", new Vector2(0.28f, 0.82f),
       new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(900f, 90f),
-      TextAnchor.MiddleCenter, 54, Coral);
-    MakeText(startRoot.transform, "ROAD TRIP USA",
-      new Vector2(0.5f, 0.66f), new Vector2(0.5f, 0.5f), Vector2.zero,
-      new Vector2(1400f, 150f), TextAnchor.MiddleCenter, 104, Teal);
+      TextAnchor.MiddleLeft, 44, new Color(0.05f,0.90f,1f));
+    MakeText(startRoot.transform, "ROAD TRIP\nUSA",
+      new Vector2(0.28f, 0.64f), new Vector2(0.5f, 0.5f), Vector2.zero,
+      new Vector2(900f, 260f), TextAnchor.MiddleLeft, 118, Cream);
     MakeText(startRoot.transform,
       "Collect a postcard stamp in every tour city.\n" +
       "New York → Philadelphia → Washington → … → Los Angeles → home.",
-      new Vector2(0.5f, 0.50f), new Vector2(0.5f, 0.5f), Vector2.zero,
-      new Vector2(1300f, 150f), TextAnchor.MiddleCenter, 38, Ink);
-    MakeButton(startRoot.transform, "DRIVE", new Vector2(0.5f, 0.34f),
+      new Vector2(0.28f, 0.42f), new Vector2(0.5f, 0.5f), Vector2.zero,
+      new Vector2(850f, 150f), TextAnchor.MiddleLeft, 38, Cream);
+    MakeButton(startRoot.transform, "START ENGINE", new Vector2(0.20f, 0.28f),
       new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(430f, 130f),
       Coral, Cream, StartDriving, 56);
     MakeText(startRoot.transform,
       "WASD / arrows or big touch pedals  •  Shift boost  •  Space drift  •  M map",
-      new Vector2(0.5f, 0.20f), new Vector2(0.5f, 0.5f), Vector2.zero,
-      new Vector2(1400f, 70f), TextAnchor.MiddleCenter, 30, Ink);
+      new Vector2(0.28f, 0.16f), new Vector2(0.5f, 0.5f), Vector2.zero,
+      new Vector2(1400f, 70f), TextAnchor.MiddleLeft, 30, Cream);
     MakeText(startRoot.transform, "by Max Tempelman @max_111403",
-      new Vector2(0.5f, 0.10f), new Vector2(0.5f, 0.5f), Vector2.zero,
-      new Vector2(900f, 60f), TextAnchor.MiddleCenter, 28, Teal);
+      new Vector2(0.28f, 0.08f), new Vector2(0.5f, 0.5f), Vector2.zero,
+      new Vector2(900f, 60f), TextAnchor.MiddleLeft, 28, new Color(0.05f,0.90f,1f));
   }
   void BuildPause(Transform root) {
     pauseRoot = new GameObject("Pause");
@@ -964,10 +963,10 @@ public class GameBootstrap : MonoBehaviour {
     rt.offsetMin = rt.offsetMax = Vector2.zero;
     MakePanel(pauseRoot.transform, new Vector2(0.5f, 0.5f),
       new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(700f, 560f),
-      Cream);
+      Teal);
     MakeText(pauseRoot.transform, "PIT STOP", new Vector2(0.5f, 0.68f),
       new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 90f),
-      TextAnchor.MiddleCenter, 58, Teal);
+      TextAnchor.MiddleCenter, 58, Cream);
     MakeButton(pauseRoot.transform, "KEEP DRIVING",
       new Vector2(0.5f, 0.52f), new Vector2(0.5f, 0.5f), Vector2.zero,
       new Vector2(460f, 110f), Coral, Cream, TogglePause, 38);
@@ -987,10 +986,10 @@ public class GameBootstrap : MonoBehaviour {
     rt.offsetMin = rt.offsetMax = Vector2.zero;
     MakePanel(mapRoot.transform, new Vector2(0.5f, 0.5f),
       new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1500f, 900f),
-      new Color(0.78f, 0.88f, 0.84f, 0.98f));
-    MakeText(mapRoot.transform, "POSTCARD MAP",
+      new Color(0.05f, 0.04f, 0.30f, 0.98f));
+    MakeText(mapRoot.transform, "NEON ATLAS",
       new Vector2(0.5f, 0.92f), new Vector2(0.5f, 0.5f), Vector2.zero,
-      new Vector2(800f, 80f), TextAnchor.MiddleCenter, 52, Teal);
+      new Vector2(800f, 80f), TextAnchor.MiddleCenter, 52, Cream);
     foreach (var r in CityData.Roads) {
       if (!cityPos.ContainsKey(r.a) || !cityPos.ContainsKey(r.b)) continue;
       Vector2 a = MapPoint(cityPos[r.a]), b = MapPoint(cityPos[r.b]);
@@ -998,7 +997,7 @@ public class GameBootstrap : MonoBehaviour {
       float len = Vector2.Distance(a, b);
       var line = MakePanel(mapRoot.transform, new Vector2(0.5f, 0.5f),
         new Vector2(0.5f, 0.5f), mid, new Vector2(len, 4f),
-        new Color(0.98f, 0.94f, 0.84f, 0.9f));
+        new Color(0.05f, 0.90f, 1f, 0.95f));
       line.GetComponent<RectTransform>().localRotation =
         Quaternion.Euler(0f, 0f,
           Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg);
@@ -1007,11 +1006,11 @@ public class GameBootstrap : MonoBehaviour {
       if (c.pop < 0.9f) continue;
       MakePanel(mapRoot.transform, new Vector2(0.5f, 0.5f),
         new Vector2(0.5f, 0.5f), MapPoint(cityPos[c.n]),
-        new Vector2(13f, 13f), Teal);
+        new Vector2(15f, 15f), Coral);
       MakeText(mapRoot.transform, c.n, new Vector2(0.5f, 0.5f),
         new Vector2(0.5f, 0.5f), MapPoint(cityPos[c.n]) +
         new Vector2(0f, 24f), new Vector2(220f, 36f),
-        TextAnchor.MiddleCenter, 22, Ink);
+        TextAnchor.MiddleCenter, 22, Cream);
     }
     mapPlayer = MakePanel(mapRoot.transform, new Vector2(0.5f, 0.5f),
       new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26f, 26f),
@@ -1143,8 +1142,8 @@ public class GameBootstrap : MonoBehaviour {
     sun.transform.rotation = Quaternion.Euler(
       Mathf.Lerp(8f, 52f, day), -52f + h * 2f, 0f);
     cam.backgroundColor = Color.Lerp(new Color(0.08f, 0.14f, 0.30f),
-      Color.Lerp(new Color(0.62f, 0.82f, 0.94f),
-        new Color(0.99f, 0.72f, 0.52f), dusk),
+      Color.Lerp(new Color(0.20f, 0.78f, 1f),
+        new Color(1f, 0.35f, 0.85f), dusk),
       Mathf.Max(day, 0.25f));
     RenderSettings.fogColor = cam.backgroundColor;
     if (taxi && taxi.headlight)

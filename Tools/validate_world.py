@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MAX ROAD TRIP USA validation (next41 fresh game).
+"""MAX ROAD TRIP USA validation (next42 neon-coast visual).
 
 Checks from the actual assets and code:
  1. Every model OBJ face index is in range (invisible-mesh bug).
@@ -78,10 +78,10 @@ if len(seen) != len(cities):
     fails.append(f"connect-all {len(seen)}/{len(cities)}")
 
 # 4. fresh game, old systems gone
-boot = read("Assets/Scripts/Core/GameBootstrap.cs")
-for token in ("MAX ROAD TRIP USA", "next41", "postcard stamp tour",
-              "STAMPS", "POSTCARD MAP", "PIT STOP",
-              "SignClear", "taxi_checker", "highway_1000"):
+boot = read("Assets/Scripts/Core/GameBootstrap.cs") + read("Assets/Scripts/Driving/ChaseCamera.cs")
+for token in ("MAX ROAD TRIP USA", "next42", "postcard stamp tour",
+              "ROUTE STAMPS", "NEON ATLAS", "PIT STOP", "START ENGINE", "Max Roadster", "car_hatch", "offset shoulder cam",
+              "SignClear", "highway_1000"):
     if token not in boot:
         fails.append(f"fresh game missing {token}")
 for token in ("START DRIVING", "RECENTRE", "FREE ROAM",
