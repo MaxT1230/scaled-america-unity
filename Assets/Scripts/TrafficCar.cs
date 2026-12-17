@@ -21,7 +21,7 @@ public class TrafficCar : MonoBehaviour {
   List<Vector3> pts;
   float[] cum;
   float total, dist, dir = 1f, lane = 6.7f, speedNow, wheelSpin;
-  float laneShift, blockedT, yieldT; // anti-deadlock (next15)
+  float laneShift, blockedT, yieldT, stuckT; // anti-deadlock (next15/next18)
   float baseShift; // next17: lane-side ease after shuttle U-turn
   bool placedOnce;
   Transform[] wheels;
@@ -124,6 +124,20 @@ public class TrafficCar : MonoBehaviour {
   }
   void Update() {
     if (pts == null || total < 10f) return;
+    // next18 STABILITY: far traffic advances cheaply without
+    // placement/neighbor scans (All grows with every city built;
+    // O(n^2) scans = phone jank/refresh). Snaps back on approach.
+    if (player && (transform.position - player.position).sqrMagnitude >
+        2400f * 2400f) {
+      speedNow = cruise;
+      dist += dir * speedNow * Time.deltaTime;
+      if (shuttle) {
+        if (dist > total - 9f && dir > 0) { dist = total - 9f; dir = -1f; baseShift = -2f * lane; }
+        if (dist < 9f && dir < 0) { dist = 9f; dir = 1f; baseShift = -2f * lane; }
+      } else if (loop && dist > total) dist -= total;
+      placedOnce = false;
+      return;
+    }
     if (player && !playerTaxi) playerTaxi = player.GetComponent<TaxiController>();
     Vector3 fwd;
     Vector3 myPos = PosAt(dist, out fwd);
@@ -162,8 +176,28 @@ public class TrafficCar : MonoBehaviour {
         placedOnce = false; speedNow = cruise * 0.6f;
       }
     } else blockedT = Mathf.Max(0f, blockedT - Time.deltaTime * 2f);
+    // next18 TAXI STUCK: pull toward curb when taxi is behind me,
+    // and if I am stopped near the taxi for >4s (signal/follow
+    // deadlock) clear ahead instead of wedging it at 0 MPH.
+    if (player) {
+      Vector3 tp2 = player.position - myPos; tp2.y = 0f;
+      float pd = tp2.magnitude;
+      if (pd < 24f && pd > 0.1f &&
+          Vector3.Dot(tp2.normalized, fwd) < -0.55f &&
+          Mathf.Abs(Vector3.Dot(tp2, right)) < 5.5f)
+        wantShift = 3.6f;
+      if (speedNow < 1.5f && pd < 45f) {
+        stuckT += Time.deltaTime;
+        if (stuckT > 4f) {
+          stuckT = 0f; yieldT = 3f;
+          dist = Mathf.Clamp(dist + dir * 170f, 40f,
+                             Mathf.Max(41f, total - 40f));
+          placedOnce = false; speedNow = cruise * 0.6f;
+        }
+      } else stuckT = 0f;
+    }
     laneShift = Mathf.MoveTowards(laneShift, wantShift,
-                                  2.6f * Time.deltaTime);
+                                  3.4f * Time.deltaTime);
     baseShift = Mathf.MoveTowards(baseShift, 0f, 1.6f * Time.deltaTime);
     // next17 JUNCTION YIELD: brake for cross traffic in front,
     // not only same-lane cars -- crossing cars stopped sideways
@@ -177,6 +211,12 @@ public class TrafficCar : MonoBehaviour {
           Mathf.Abs(Vector3.Dot(to, right)) < 5.6f)
         want = Mathf.Min(want, d < 11f ? 0f
           : cruise * Mathf.Clamp01((d - 11f) / 19f));
+      // follow braking merged into this single neighbor scan
+      if (d < 30f && d > 0.1f &&
+          Vector3.Dot(to.normalized, fwd) > 0.82f &&
+          Mathf.Abs(Vector3.Dot(to, right)) < 3.4f)
+        want = Mathf.Min(want, d < 9f ? 0f
+          : cruise * Mathf.Clamp01((d - 9f) / 21f));
     }
     // turn speed cap: slow for sharp route bends (no sideways slide)
     {
@@ -184,17 +224,6 @@ public class TrafficCar : MonoBehaviour {
       float bend = Vector3.Dot(fwd, f2);
       if (bend < 0.92f)
         want = Mathf.Min(want, cruise * Mathf.Clamp01((bend - 0.2f) / 0.72f) + 3f);
-    }
-    // follow braking: don't rear-end the car ahead in my lane
-    foreach (var other in All) {
-      if (other == this || !other.gameObject.activeSelf) continue;
-      Vector3 to = other.transform.position - myPos; to.y = 0f;
-      float d = to.magnitude;
-      if (d < 30f && d > 0.1f &&
-          Vector3.Dot(to.normalized, fwd) > 0.82f &&
-          Mathf.Abs(Vector3.Dot(to, right)) < 3.4f)
-        want = Mathf.Min(want, d < 9f ? 0f
-          : cruise * Mathf.Clamp01((d - 9f) / 21f));
     }
     // city signals: stop at the next junction on red (14s cycle)
     if (loop && !shuttle || shuttle) {

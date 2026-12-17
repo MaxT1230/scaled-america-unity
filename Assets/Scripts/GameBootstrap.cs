@@ -157,11 +157,17 @@ public class GameBootstrap : MonoBehaviour {
 
   static readonly Dictionary<Color, Material> glossCache =
     new Dictionary<Color, Material>();
+  // next18 STABILITY: unlit materials were NEVER cached, so every
+  // road chunk / lane marking / sky part created a brand-new
+  // Material -- thousands of leaked materials while driving =
+  // phone tab memory-kill / page refresh (Max). Cache them too.
+  static readonly Dictionary<Color, Material> unlitCache =
+    new Dictionary<Color, Material>();
   // gloss: 0 matte, 1 car-paint/glass (sun specular + env sheen),
   // 2 wet-look asphalt. Shared cached materials keep draw calls low.
   static Material Mat(Color c, bool unlit = false, int gloss = 0) {
-    var cache = gloss > 0 ? glossCache : matCache;
-    if (!unlit && cache.TryGetValue(c, out var cached)) return cached;
+    var cache = unlit ? unlitCache : gloss > 0 ? glossCache : matCache;
+    if (cache.TryGetValue(c, out var cached)) return cached;
     var m = new Material(Template(unlit));
     m.color = c;
     if (m.HasProperty("_Glossiness"))
@@ -178,7 +184,7 @@ public class GameBootstrap : MonoBehaviour {
     m.DisableKeyword("_ALPHABLEND_ON");
     m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
     m.renderQueue = 2000;
-    if (!unlit) cache[c] = m;
+    cache[c] = m;
     return m;
   }
 
@@ -211,11 +217,20 @@ public class GameBootstrap : MonoBehaviour {
     // Graphics push (WebGL/phone budget): soft shadows, AA, haze fog,
     // glossy paint/glass/wet asphalt via shared materials, sky dome +
     // sun disc models, emissive windows/lamps at night.
-    QualitySettings.shadowDistance = 920f;
-    QualitySettings.shadowCascades = 2;
-    QualitySettings.antiAliasing = 2;
-    QualitySettings.shadows = ShadowQuality.All;
-    QualitySettings.anisotropicFiltering = AnisotropicFiltering.Enable;
+    // next18 STABILITY (Max: game keeps refreshing while playing
+    // = phone browser killing the tab for memory/GPU pressure).
+    // Cap frame rate + shadow/MSAA/aniso cost; visuals unchanged
+    // at phone size, far less heat + memory bandwidth.
+    Application.targetFrameRate = 30;
+    QualitySettings.vSyncCount = 0;
+    QualitySettings.shadowDistance = 460f;
+    QualitySettings.shadowCascades = 1;
+    QualitySettings.shadowResolution = ShadowResolution.Medium;
+    QualitySettings.antiAliasing = 0;
+    QualitySettings.shadows = ShadowQuality.HardOnly;
+    QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
+    QualitySettings.pixelLightCount = 1;
+    QualitySettings.globalTextureMipmapLimit = 1;
 
     // --- light / sky / fog ---
     sun = new GameObject("Sun").AddComponent<Light>();
@@ -223,7 +238,7 @@ public class GameBootstrap : MonoBehaviour {
     sun.intensity = 1.5f;
     sun.color = new Color(1f, 0.98f, 0.94f); // clean daylight
     sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
-    sun.shadows = LightShadows.Soft;
+    sun.shadows = LightShadows.Hard;
     sun.shadowStrength = 0.22f;
     sun.shadowBias = 0.04f;
     sun.shadowNormalBias = 0.25f;
@@ -235,8 +250,8 @@ public class GameBootstrap : MonoBehaviour {
     RenderSettings.ambientIntensity = 1.12f; // next17 daylight floor
     RenderSettings.fog = true;
     RenderSettings.fogMode = FogMode.Linear;
-    RenderSettings.fogStartDistance = 5200f;
-    RenderSettings.fogEndDistance = 12000f;
+    RenderSettings.fogStartDistance = 3000f;
+    RenderSettings.fogEndDistance = 6600f;
     RenderSettings.fogColor = new Color(0.62f, 0.80f, 0.99f);
     var cam = MakeFreshCamera();
 
@@ -300,12 +315,12 @@ public class GameBootstrap : MonoBehaviour {
       cityGroups[i].SetActive(i == 0 ||
         (spawnPos - cityGroupPos[i]).sqrMagnitude < cullR * cullR);
     }
-    for (int i = 0; i < cullGroups.Count; i++)
+    for (int i = 0; i < cullGroups.Count; i++) {
+      float cr0 = Mathf.Clamp(cullRadii[i], 1500f, 4200f);
       if (cullGroups[i]) cullGroups[i].SetActive(
-        (spawnPos - cullCenters[i]).sqrMagnitude <
-        Mathf.Max(cullRadii[i], 1500f) *
-        Mathf.Max(cullRadii[i], 1500f));
-    ProcessPendingProps(spawnPos, 500); // decks/buildings at spawn now
+        (spawnPos - cullCenters[i]).sqrMagnitude < cr0 * cr0);
+    }
+    ProcessPendingProps(spawnPos, 300); // decks/buildings at spawn now
     chase.SnapBehind();
     BuildBeacon(world);
     BuildHud();
@@ -335,13 +350,13 @@ public class GameBootstrap : MonoBehaviour {
     cam.backgroundColor = new Color(0.20f, 0.55f, 0.98f);
     cam.clearFlags = CameraClearFlags.SolidColor;
     cam.nearClipPlane = 0.3f;
-    cam.farClipPlane = 12500f;
+    cam.farClipPlane = 7000f; // next18: was 12500 (draw/memory)
     cam.fieldOfView = 60f;
     cam.cullingMask = ~0;
     cam.useOcclusionCulling = false;
     cam.renderingPath = RenderingPath.Forward;
     cam.allowHDR = false;
-    cam.allowMSAA = true;
+    cam.allowMSAA = false; // next18 phone memory bandwidth
     cam.depth = 0f;
     cam.rect = new Rect(0f, 0f, 1f, 1f);
     cam.targetTexture = null;
@@ -575,7 +590,7 @@ public class GameBootstrap : MonoBehaviour {
                  Vector3 scale, float rotY, bool shadow = false,
                  float pitch = 0f, bool stripBarriers = false) {
     QueuePropSolid(parent, model, pos, scale, rotY, shadow, pitch,
-                   0f, 0f, 0f, 0f, 0f, 6200f, stripBarriers);
+                   0f, 0f, 0f, 0f, 0f, 2400f, stripBarriers);
   }
   // next17 BARRIERS ONLY AT ROAD EDGES: where a highway/avenue
   // chunk crosses another road (city junction mess, Max
@@ -634,32 +649,45 @@ public class GameBootstrap : MonoBehaviour {
       AddSolid(pp.pos, pp.solidHalfX, pp.solidHalfZ, pp.solidRot,
                pp.solidHeight);
   }
+  // next18 STABILITY: reused scratch lists (no per-tick allocs),
+  // squared distances, single-pass removal (was Remove(pp) in a
+  // loop = O(n*budget) over tens of thousands of queued props),
+  // spawn radius 7500 -> 4300 (fog/cull hide beyond that; road decks FIRST
+  // + nearest, so the road never vanishes).
+  readonly List<int> ppCand = new List<int>();
+  readonly List<float> ppCandD = new List<float>();
+  readonly List<int> ppOrder = new List<int>();
+  readonly List<PendingProp> ppChosen = new List<PendingProp>();
+  readonly HashSet<int> ppChosenIdx = new HashSet<int>();
   void ProcessPendingProps(Vector3 tp, int budget) {
-    // road decks FIRST (a missing deck = gap in the road), then
-    // scatter; nearest-first within each class. One scan + sort
-    // of in-range candidates only (no O(n*budget) hitch).
-    var cand = new List<int>();
-    var candD = new List<float>();
+    ppCand.Clear(); ppCandD.Clear(); ppOrder.Clear();
+    ppChosen.Clear(); ppChosenIdx.Clear();
+    float r2 = 4300f * 4300f;
     for (int i = 0; i < pendingProps.Count; i++) {
-      float d = Vector3.Distance(pendingProps[i].pos, tp);
-      if (d <= 7500f) { cand.Add(i); candD.Add(d); }
+      float d2 = (pendingProps[i].pos - tp).sqrMagnitude;
+      if (d2 <= r2) { ppCand.Add(i); ppCandD.Add(d2); }
     }
-    var order = new List<int>();
-    for (int i = 0; i < cand.Count; i++) order.Add(i);
-    order.Sort((x, y) => {
-      var a = pendingProps[cand[x]]; var b = pendingProps[cand[y]];
+    for (int i = 0; i < ppCand.Count; i++) ppOrder.Add(i);
+    ppOrder.Sort((x, y) => {
+      var a = pendingProps[ppCand[x]]; var b = pendingProps[ppCand[y]];
       bool da = a.model == "highway_1000" || a.model == "avenue_100" ||
                 a.model == "road_joint" || a.model == "bridge";
       bool db = b.model == "highway_1000" || b.model == "avenue_100" ||
                 b.model == "road_joint" || b.model == "bridge";
       if (da != db) return da ? -1 : 1;
-      return candD[x].CompareTo(candD[y]);
+      return ppCandD[x].CompareTo(ppCandD[y]);
     });
-    var chosen = new List<PendingProp>();
-    for (int i = 0; i < order.Count && chosen.Count < budget; i++)
-      chosen.Add(pendingProps[cand[order[i]]]);
-    foreach (var pp in chosen) pendingProps.Remove(pp);
-    foreach (var pp in chosen)
+    for (int i = 0; i < ppOrder.Count && ppChosen.Count < budget; i++) {
+      int idx = ppCand[ppOrder[i]];
+      ppChosen.Add(pendingProps[idx]); ppChosenIdx.Add(idx);
+    }
+    if (ppChosen.Count > 0) {
+      int w = 0;
+      for (int i = 0; i < pendingProps.Count; i++)
+        if (!ppChosenIdx.Contains(i)) pendingProps[w++] = pendingProps[i];
+      pendingProps.RemoveRange(w, pendingProps.Count - w);
+    }
+    foreach (var pp in ppChosen)
       if (pp.parent) {
         var spawned2 = SpawnModelPitch(pp.parent, pp.model, pp.pos,
                         pp.scale, pp.rotY, pp.pitch, Color.white,
@@ -1259,7 +1287,13 @@ public class GameBootstrap : MonoBehaviour {
   // Raised variants are tried when the straight pull-in would
   // end up too close to the taxi to see it.
   Vector3 ResolveCameraPos(Vector3 head, Vector3 desired) {
-    Vector3 best = head + Vector3.up * 2.2f;
+    // next18 SPAWN DARK root cause: fallback sat at head+2.2,
+    // inside the cab/building = giant black wall filling screen.
+    // Fall back to a raised shot behind/above instead.
+    Vector3 backDir = desired - head; backDir.y = 0f;
+    if (backDir.sqrMagnitude < 0.01f) backDir = Vector3.back;
+    backDir.Normalize();
+    Vector3 best = head + backDir * 5f + Vector3.up * 8f;
     float bestDist = -1f;
     foreach (float lift in new[] { 0f, 5f, 11f, 18f }) {
       Vector3 cand = desired + Vector3.up * lift;
@@ -1284,7 +1318,7 @@ public class GameBootstrap : MonoBehaviour {
     // toward the taxi head and lift until clear (worst case the
     // camera sits just above/behind the cab, still seeing it)
     for (int i = 0; i < 24 && CameraObstructed(best); i++) {
-      best = Vector3.Lerp(best, head + Vector3.up * 2.6f, 0.28f);
+      best = Vector3.Lerp(best, head + backDir * 4f + Vector3.up * 9f, 0.28f);
       best.y += 0.7f;
     }
     return best;
@@ -1570,7 +1604,7 @@ public class GameBootstrap : MonoBehaviour {
       QueuePropSolid(cell, model, p,
                 new Vector3(sc, sc * Random.Range(0.85f, 1.25f), sc),
                 Random.Range(0f, 360f), model == "mountain", 0f,
-                shx, shz, 0f, sheight, sradius, 6200f);
+                shx, shz, 0f, sheight, sradius, 2400f);
     }
   }
   readonly Dictionary<string, Transform> propCells =
@@ -4230,7 +4264,7 @@ public class GameBootstrap : MonoBehaviour {
     sRt.anchorMin = Vector2.zero; sRt.anchorMax = Vector2.one;
     sRt.sizeDelta = Vector2.zero; sRt.anchoredPosition = Vector2.zero;
     MakePanel(startRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-              Vector2.zero, new Vector2(1280, 720), new Color(0.015f, 0.04f, 0.085f, 0.58f));
+              Vector2.zero, new Vector2(1280, 720), new Color(0.015f, 0.04f, 0.085f, 0.30f)); // next18: daylight spawn visible
     MakePanel(startRoot.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
               new Vector2(0, -218), new Vector2(560, 3), GoldCol);
     MakePanel(startRoot.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
@@ -4578,8 +4612,9 @@ public class GameBootstrap : MonoBehaviour {
     beacon.transform.position = beaconPos;
     var c = hasPassenger ? new Color(1f, 0.78f, 0.25f)
                          : new Color(0.55f, 0.88f, 0.62f);
-    beaconRenderer.material = Mat(c, true);
-    foreach (var r in beacon.GetComponentsInChildren<Renderer>()) r.material = Mat(c, true);
+    if (beaconRenderer) beaconRenderer.sharedMaterial = Mat(c, true);
+    foreach (var r in beacon.GetComponentsInChildren<Renderer>())
+      r.sharedMaterial = Mat(c, true); // next18: .material cloned/leaked
     passenger.SetActive(!hasPassenger);
     passenger.transform.position = beaconPos + new Vector3(6f, 0.18f, 0f);
     passenger.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
@@ -4672,8 +4707,8 @@ public class GameBootstrap : MonoBehaviour {
     if (started && Input.GetKeyDown(KeyCode.H)) PlaySfx(hornClip, 0.9f);
     if (!started && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)))
       StartDriving();
-    if (Camera.main) {
-      Vector3 cp = Camera.main.transform.position;
+    if (gameCam) {
+      Vector3 cp = gameCam.transform.position;
       for (int i = 0; i < billboardTexts.Count; i++) {
         var bt = billboardTexts[i]; if (!bt) continue;
         Vector3 d = cp - bt.position; d.y = 0f;
@@ -4707,7 +4742,7 @@ public class GameBootstrap : MonoBehaviour {
       new Color(0.10f, 0.10f, 0.14f), new Color(0.30f, 0.28f, 0.20f), daylight);
     var sky = Color.Lerp(new Color(0.35f, 0.48f, 0.72f),
                          new Color(0.62f, 0.80f, 0.99f), daylight); // horizon haze
-    Camera.main.backgroundColor = sky;
+    if (gameCam) gameCam.backgroundColor = sky;
     RenderSettings.fogColor = sky;
     if (taxi.headlight) taxi.headlight.intensity = daylight < 0.45f ? 2.4f : 0f;
 
@@ -4724,13 +4759,13 @@ public class GameBootstrap : MonoBehaviour {
         if (cityGroups[i].activeSelf != show) cityGroups[i].SetActive(show);
       }
       for (int i = 0; i < cullGroups.Count; i++) {
-        bool show = (tp - cullCenters[i]).sqrMagnitude <
-                    cullRadii[i] * cullRadii[i];
+        float cr = Mathf.Min(cullRadii[i], 4200f); // next18 cull cap
+        bool show = (tp - cullCenters[i]).sqrMagnitude < cr * cr;
         if (cullGroups[i] && cullGroups[i].activeSelf != show)
           cullGroups[i].SetActive(show);
       }
       splashCooldown = Mathf.Max(0f, splashCooldown - 0.6f);
-      ProcessPendingProps(tp, 420); // lazy decks first: road never vanishes
+      ProcessPendingProps(tp, 150); // lazy decks first: road never vanishes
       // lazy-build far cities as the player approaches (1 per tick)
       for (int i = pendingCities.Count - 1; i >= 0; i--) {
         int ci = pendingCities[i];
@@ -4764,7 +4799,7 @@ public class GameBootstrap : MonoBehaviour {
     }
     // alive world: sky/sun follow, clouds drift+wrap, birds circle,
     // turbine rotors spin, traffic respawns around the player
-    Vector3 camPos = Camera.main.transform.position;
+    Vector3 camPos = gameCam ? gameCam.transform.position : taxi.transform.position;
     if (skyDome) skyDome.transform.position = camPos;
     if (sunDisc) {
       float sa = (hour - 6f) / 12f * Mathf.PI;
@@ -4791,6 +4826,8 @@ public class GameBootstrap : MonoBehaviour {
         new Vector3(-Mathf.Sin(t), 0f, Mathf.Cos(t)));
     }
     for (int i = 0; i < peds.Count; i++) {
+      if ((peds[i].position - taxi.transform.position).sqrMagnitude >
+          1100f * 1100f) continue; // next18: far peds cost nothing
       var route = pedRoutes[i];
       float tot = 0f;
       for (int j = 0; j + 1 < route.Count; j++)
@@ -4928,7 +4965,7 @@ public class GameBootstrap : MonoBehaviour {
 
     hudT -= Time.deltaTime;
     if (hudT <= 0f) {
-      hudT = 0.12f;
+      hudT = 0.2f; // next18: fewer HUD string rebuilds
       int nearIdx = NearestCity(taxi.transform.position);
       var nearCity = CityData.Cities[nearIdx];
       if (cityText) { cityText.text = nearCity.n.ToUpper(); if (cityBigText) cityBigText.text = nearCity.n; }

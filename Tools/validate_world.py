@@ -666,6 +666,16 @@ def main():
             fails.append(f"next17 traffic missing {token}")
     print("next17: smooth traffic headings, junction yield, "
           "daylight spawn, barrier strip at crossings, sealed gaps")
+    # --- next18: stability / spawn / traffic ---
+    for token in ("unlitCache", "targetFrameRate = 30",
+                  "next18 STABILITY", "daylight spawn visible",
+                  "giant black wall", "cull cap"):
+        if token not in gb:
+            fails.append(f"next18 missing {token}")
+    if "7500f" in gb.split("void ProcessPendingProps")[1][:600]:
+        fails.append("next18 pending radius still 7500")
+    print("next18: material cache, frame/shadow/MSAA budget, "
+          "prop streaming, cull cap, spawn camera, traffic yield")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:
