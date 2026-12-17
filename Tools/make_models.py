@@ -1636,6 +1636,9 @@ def make_highway():
     Two carriageways (2 lanes each), grass median + concrete barrier,
     shoulders, guardrails, lane dashes, edge lines, reflectors."""
     m = Model("highway_1000")
+    # next26 REAL REAL BIG highway: 4 lanes each direction,
+    # carriageway centers +-14.5, asphalt half-width 28.5,
+    # guardrails +-29.5, wide grass median + concrete barrier.
     asp = m.part("asphalt", "asphalt"); asp2 = m.part("asphalt2", "asphalt2")
     med = m.part("median", "median"); conc = m.part("barrier", "concrete")
     lane = m.part("dashes", "lane"); yell = m.part("edgeyellow", "lance")
@@ -1644,44 +1647,42 @@ def make_highway():
     L = 1000.0
     apron = m.part("embankment", "dirt"); grass_ap = m.part("apron", "median")
     for sx in (-1, 1):
-        # sloped embankment aprons blend road into terrain, no float
-        grass_ap.quad((sx*17.4, 0.30, -500), (sx*26.0, -1.6, -500),
-                      (sx*26.0, -1.6, 500), (sx*17.4, 0.30, 500))
-        grass_ap.quad((sx*26.0, -1.6, -500), (sx*17.4, 0.30, -500),
-                      (sx*17.4, 0.30, 500), (sx*26.0, -1.6, 500))
-        apron.box(sx*18.6, 0.05, 0, 2.6, 0.30, L)           # gravel edge
+        grass_ap.quad((sx*29.8, 0.30, -500), (sx*42.0, -1.8, -500),
+                      (sx*42.0, -1.8, 500), (sx*29.8, 0.30, 500))
+        grass_ap.quad((sx*42.0, -1.8, -500), (sx*29.8, 0.30, -500),
+                      (sx*29.8, 0.30, 500), (sx*42.0, -1.8, 500))
+        apron.box(sx*30.8, 0.05, 0, 3.2, 0.30, L)
     for sx in (-1, 1):
-        cx = sx*8.6
-        # asphalt in alternating tone patches (texture-like variation)
+        cx = sx*14.5
         for k in range(8):
             (asp if k % 2 == 0 else asp2).box(
-                cx, 0.23, -437.5 + k*125, 12.4, 0.46, 125.5)
-        asp2.box(sx*15.6, 0.16, 0, 2.4, 0.32, L)           # outer shoulder
-        for z in range(-492, 500, 24):                      # rumble strip
-            lane.box(sx*14.55, 0.36, z, 0.55, 0.07, 9)
-        lane.box(cx-sx*5.55, 0.50, 0, 0.46, 0.06, L)       # inner edge line next21
-        lane.box(cx+sx*5.55, 0.50, 0, 0.46, 0.06, L)       # outer edge line next21
-        yell.box(sx*3.1, 0.49, 0, 0.30, 0.05, L)           # median-side yellow
-        for z in range(-480, 500, 60):                     # lane dashes next21
-            lane.box(cx, 0.50, z, 0.48, 0.06, 34)
-        for z in range(-450, 500, 60):                     # cat-eye reflectors
-            refl.box(cx, 0.52, z, 0.34, 0.10, 0.34)
-        rail.box(sx*16.9, 0.82, 0, 0.16, 0.50, L)          # guardrail beam next21
-        rail.box(sx*16.9, 0.52, 0, 0.10, 0.20, L)
+                cx, 0.23, -437.5 + k*125, 23.0, 0.46, 125.5)
+        asp2.box(sx*27.2, 0.16, 0, 2.6, 0.32, L)           # outer shoulder
+        asp2.box(sx*2.2, 0.16, 0, 1.6, 0.32, L)            # inner shoulder
+        for z in range(-492, 500, 24):
+            lane.box(sx*25.9, 0.36, z, 0.55, 0.07, 9)       # rumble strip
+        lane.box(sx*3.4, 0.50, 0, 0.46, 0.06, L)           # inner edge
+        lane.box(sx*25.6, 0.50, 0, 0.46, 0.06, L)          # outer edge
+        yell.box(sx*3.9, 0.49, 0, 0.30, 0.05, L)           # median yellow
+        for off in (-5.5, 0.0, 5.5):                       # 3 dash rows = 4 lanes
+            for z in range(-480, 500, 60):
+                lane.box(cx+off, 0.50, z, 0.48, 0.06, 34)
+            for z in range(-450, 500, 60):
+                refl.box(cx+off, 0.52, z, 0.34, 0.10, 0.34)
+        rail.box(sx*29.5, 0.82, 0, 0.16, 0.50, L)          # guardrail
+        rail.box(sx*29.5, 0.52, 0, 0.10, 0.20, L)
         for z in range(-490, 500, 56):
-            post.box(sx*17.05, 0.42, z, 0.22, 0.84, 0.22)
+            post.box(sx*29.65, 0.42, z, 0.22, 0.84, 0.22)
         for z in range(-450, 500, 180):
-            refl.box(sx*16.78, 0.86, z, 0.10, 0.16, 0.5)
-        # mile marker post + green plate
-        post.box(sx*18.2, 0.8, -250, 0.16, 1.6, 0.16)
-        med.box(sx*18.2, 1.75, -250, 0.75, 0.95, 0.08)
-    for sx in (-1,1):  # pavement arrows in each carriageway
+            refl.box(sx*29.38, 0.86, z, 0.10, 0.16, 0.5)
+        post.box(sx*31.2, 0.8, -250, 0.16, 1.6, 0.16)
+        med.box(sx*31.2, 1.75, -250, 0.75, 0.95, 0.08)
+    for sx in (-1,1):
         for zz in (-320, 180):
-            cx=sx*8.6
+            cx=sx*14.5
             lane.tri((cx,0.50,zz+13),(cx-2.2,0.50,zz+2),(cx+2.2,0.50,zz+2))
             lane.box(cx,0.50,zz-4,0.9,0.05,13)
-        # no per-chunk gore chevrons (striped mess at junctions)
-    med.box(0, 0.26, 0, 5.6, 0.52, L)                      # grass median
+    med.box(0, 0.26, 0, 6.4, 0.52, L)                      # wide grass median
     conc.box(0, 0.75, 0, 0.85, 0.85, L)                    # concrete barrier
     conc.box(0, 1.23, 0, 1.15, 0.14, L)
     for z in range(-400, 500, 200):

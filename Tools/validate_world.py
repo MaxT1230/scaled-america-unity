@@ -612,8 +612,8 @@ def main():
                            "TaxiController.cs")).read()
     for token in ("road_joint", "merge deck flush",
                   "ALWAYS build cardinal exits",
-                  "road decks FIRST", "NO INVISIBLE WALLS at crossings",
-                  "slide along the wall", "19.95f"):
+                  "road decks FIRST", "next26 ZERO INVISIBLE WALLS",
+                  "slide along the wall", "31.35f"):
         if token not in gb:
             fails.append(f"next15 missing {token}")
     for token in ("ANTI-DEADLOCK", "laneShift", "yieldT",
@@ -721,7 +721,7 @@ def main():
                   "ChunkCrossesRoadSeg(p0, p1, line)",
                   "ChunkCrossesRoadSeg(p0, p1, conn)",
                   "next22 natural grass: no neon",
-                  "next22 clean overlaps",
+                  "visibleBarrierSegs.Add",
                   "next22 highway signs visible on route from spawn",
                   "AvenueRouteSigns(roads, conn",
                   "next22 invisible wall around highway junction",
@@ -771,6 +771,23 @@ def main():
         fails.append("next25 ramp_wedge model missing")
     print("next25: terrain corridor 900-2600 sunk under deck, deck floor, "
           "merge/exit wedges + gantry, median/guardrails visible sooner")
+    # --- next26: REAL REAL BIG highways, zero invisible walls ---
+    for token in ("next26 ZERO INVISIBLE WALLS", "visibleBarrierSegs",
+                  "visibleMedianSegs", "next26 BIG 4-lane model",
+                  "next26 BIG ramp", "next26 4 lanes"):
+        if token not in gb:
+            fails.append(f"next26 missing {token}")
+    if "foreach (var line in roadLines) {\n          if (LineFar(line, center, 24f))" in gb:
+        fails.append("next26 analytic barrier collision still present")
+    _hw = open(os.path.join(ROOT,
+        "Assets/Resources/Models/highway_1000.obj")).read()
+    _xs = [abs(float(l.split()[1])) for l in _hw.splitlines()
+           if l.startswith("v ")]
+    if max(_xs) < 40:
+        fails.append(f"next26 highway model not big: half {max(_xs):.1f}")
+    print(f"next26: BIG 4-lane divided highway half-width "
+          f"{max(_xs):.1f}u, barrier collision only on rendered "
+          f"segments, big ramps/gantries/interchange")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
