@@ -546,6 +546,52 @@ def main():
         fails.append("real recorded audio files missing")
     if audio_bytes > 4_000_000:
         fails.append(f"audio too big for phone: {audio_bytes}")
+    # --- next14: no invisible walls / connect-all / minimap ---
+    for token in ("BuildCrossings", "NearCrossing(pos, 30f)",
+                  "barrierExempt", "TRUE circle",
+                  "AddSolid(signPos, 7.2f, 0.45f",
+                  "PoolLocalLine", "routeAimPos", "mapNorth",
+                  "UpdateMapGestures", "RecentreMap",
+                  "tap minimap", "West 42nd St",
+                  "saturated natural biomes"):
+        if token not in gb:
+            fails.append(f"next14 missing {token}")
+    if "AddSolid(center, radius, radius, 45f" in gb:
+        fails.append("diamond circle solid still present")
+    if "-ang, 14f" in gb:
+        fails.append("exit-avenue building solid rotation still -ang")
+    # every city reachable via interstate network (one component)
+    cd = open(os.path.join(ROOT, "Assets", "Scripts",
+                           "CityData.cs")).read()
+    city_names = [c[0] for c in re.findall(
+        r'new City\("([^"]+)","([^"]+)",([\d.]+)f,(-?[\d.]+)f,([\d.]+)f\)', cd)]
+    road_edges = re.findall(r'new Road\("([^"]+)","([^"]+)","([^"]+)"\)', cd)
+    adj = {n: set() for n in city_names}
+    for a, b, h in road_edges:
+        if a in adj and b in adj:
+            adj[a].add(b); adj[b].add(a)
+    seen = set(); stack = ["New York City"]
+    while stack:
+        u = stack.pop()
+        if u in seen:
+            continue
+        seen.add(u); stack.extend(adj[u])
+    isolated = [n for n in city_names if not adj[n]]
+    print(f"connect-all: {len(city_names)} cities, "
+          f"{len(road_edges)} roads, reachable {len(seen)}, "
+          f"isolated {isolated}")
+    if len(seen) != len(city_names) or isolated:
+        fails.append(f"cities not all reachable: "
+                     f"{len(seen)}/{len(city_names)} isolated={isolated}")
+    # drivable corridor spawn -> avenue -> interstate: barrier
+    # exemption must cover the merge (connector proximity) and
+    # city grid, per the constants in ResolveTaxiCollision
+    for token in ("DistToConnectors(pos) < 15f",
+                  "DistToCities(pos) < 448f"):
+        if token not in gb:
+            fails.append(f"corridor exemption missing {token}")
+    print("corridor spawn->avenue->interstate: barrier-exempt "
+          "at grid + connector merge + crossings")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:

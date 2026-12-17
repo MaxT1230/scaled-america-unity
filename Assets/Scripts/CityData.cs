@@ -219,5 +219,93 @@ public static class CityData {
   new Road("Las Vegas","Salt Lake City","I-15"),
   new Road("Houston","Austin","US-290"),
   new Road("San Diego","Phoenix","I-8"),
+  // CONNECT ALL CITIES (Max, 2026-12-17): every one of the 122
+  // cities joins the interstate network (nearest-neighbour links
+  // with their real interstate/US-highway numbers), no isolated
+  // cities. Validated as one connected graph in validate_world.py.
+  new Road("Boston","Providence","I-95"), // connect-all
+  new Road("Seattle","Olympia","I-5"), // connect-all
+  new Road("Omaha","Lincoln","I-80"), // connect-all
+  new Road("Albuquerque","Santa Fe","I-25"), // connect-all
+  new Road("Philadelphia","Atlantic City","US-40"), // connect-all
+  new Road("Kansas City","Topeka","I-70"), // connect-all
+  new Road("Denver","Colorado Springs","I-25"), // connect-all
+  new Road("Colorado Springs","Pueblo","I-25"), // connect-all
+  new Road("Boston","Concord","I-93"), // connect-all
+  new Road("New Orleans","Baton Rouge","I-10"), // connect-all
+  new Road("Providence","Hartford","I-91"), // connect-all
+  new Road("Orlando","Tampa","I-4"), // connect-all
+  new Road("Austin","San Antonio","I-35"), // connect-all
+  new Road("Concord","Portland (Maine)","I-95"), // connect-all
+  new Road("Seattle","Bellingham","I-5"), // connect-all
+  new Road("Chicago","Milwaukee","I-94"), // connect-all
+  new Road("Charlotte","Asheville","I-26"), // connect-all
+  new Road("Charlotte","Columbia","I-26"), // connect-all
+  new Road("Columbia","Augusta","I-20"), // connect-all
+  new Road("Dallas","Waco","I-35"), // connect-all
+  new Road("Asheville","Knoxville","I-40"), // connect-all
+  new Road("Philadelphia","Harrisburg","I-81"), // connect-all
+  new Road("Oklahoma City","Tulsa","I-44"), // connect-all
+  new Road("Tampa","Fort Myers","I-75"), // connect-all
+  new Road("Washington","Richmond","I-95"), // connect-all
+  new Road("Richmond","Virginia Beach","I-64"), // connect-all
+  new Road("Denver","Cheyenne","I-25"), // connect-all
+  new Road("Tulsa","Fort Smith","I-40"), // connect-all
+  new Road("Milwaukee","Green Bay","I-43"), // connect-all
+  new Road("Columbia","Charleston","I-26"), // connect-all
+  new Road("Charleston","Savannah","I-95"), // connect-all
+  new Road("Charleston","Myrtle Beach","US-501"), // connect-all
+  new Road("Phoenix","Tucson","I-10"), // connect-all
+  new Road("Portland","Eugene","I-5"), // connect-all
+  new Road("Eugene","Bend","US-97"), // connect-all
+  new Road("Las Vegas","St. George","I-15"), // connect-all
+  new Road("Sacramento","Reno","I-80"), // connect-all
+  new Road("Portland (Maine)","Bangor","I-95"), // connect-all
+  new Road("Cleveland","Pittsburgh","I-76"), // connect-all
+  new Road("Miami","Key West","US-1"), // connect-all
+  new Road("Eugene","Medford","I-5"), // connect-all
+  new Road("Seattle","Yakima","I-82"), // connect-all
+  new Road("New Orleans","Mobile","I-10"), // connect-all
+  new Road("Mobile","Pensacola","I-10"), // connect-all
+  new Road("Fort Smith","Little Rock","I-40"), // connect-all
+  new Road("Medford","Redding","I-5"), // connect-all
+  new Road("Concord","Burlington","I-89"), // connect-all
+  new Road("San Antonio","Corpus Christi","I-37"), // connect-all
+  new Road("Corpus Christi","Laredo","I-35"), // connect-all
+  new Road("Omaha","Des Moines","I-80"), // connect-all
+  new Road("Cleveland","Columbus","I-70"), // connect-all
+  new Road("Columbus","Cincinnati","I-71"), // connect-all
+  new Road("Cincinnati","Louisville","I-71"), // connect-all
+  new Road("Cincinnati","Indianapolis","I-70"), // connect-all
+  new Road("Tulsa","Wichita","I-35"), // connect-all
+  new Road("Atlanta","Birmingham","I-65"), // connect-all
+  new Road("Birmingham","Montgomery","I-65"), // connect-all
+  new Road("Albany","Syracuse","I-90"), // connect-all
+  new Road("San Diego","Yuma","I-8"), // connect-all
+  new Road("Baton Rouge","Jackson","I-55"), // connect-all
+  new Road("Fort Smith","Springfield","I-44"), // connect-all
+  new Road("Minneapolis","Duluth","I-35"), // connect-all
+  new Road("Jacksonville","Tallahassee","I-10"), // connect-all
+  new Road("Cheyenne","Casper","I-25"), // connect-all
+  new Road("Syracuse","Buffalo","I-90"), // connect-all
+  new Road("Sacramento","Fresno","CA-99"), // connect-all
+  new Road("Omaha","Sioux Falls","I-90"), // connect-all
+  new Road("Dallas","Shreveport","I-20"), // connect-all
+  new Road("Yakima","Spokane","I-90"), // connect-all
+  new Road("Salt Lake City","Twin Falls","I-84"), // connect-all
+  new Road("Twin Falls","Boise","I-84"), // connect-all
+  new Road("Twin Falls","Elko","I-80"), // connect-all
+  new Road("Spokane","Missoula","I-90"), // connect-all
+  new Road("Missoula","Helena","I-15"), // connect-all
+  new Road("Helena","Great Falls","I-15"), // connect-all
+  new Road("Helena","Bozeman","I-90"), // connect-all
+  new Road("Bozeman","Billings","I-90"), // connect-all
+  new Road("Bozeman","Jackson Hole","US-191"), // connect-all
+  new Road("Denver","Grand Junction","I-70"), // connect-all
+  new Road("Santa Fe","Amarillo","I-40"), // connect-all
+  new Road("Amarillo","Lubbock","I-27"), // connect-all
+  new Road("Lubbock","Midland","I-20"), // connect-all
+  new Road("Sioux Falls","Fargo","I-29"), // connect-all
+  new Road("Fargo","Bismarck","I-94"), // connect-all
  };
 }
