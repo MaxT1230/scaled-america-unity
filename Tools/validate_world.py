@@ -742,6 +742,23 @@ def main():
         if token not in gb:
             fails.append(f"next23 missing {token}")
     print("next23: entry-point guidance, connector snap, offroad bands, sign facing, density")
+    # --- next24: load faster ---
+    for token in ("next24 load faster", "DeferredWorldBuild"):
+        if token not in gb:
+            fails.append(f"next24 missing {token}")
+    import glob as _glob, re as _re
+    _metas = _glob.glob(os.path.join(ROOT, "Assets/Resources/Models/*.obj.meta"))
+    _uncompressed = [m for m in _metas
+                     if "meshCompression: 0" in open(m).read()]
+    if _uncompressed:
+        fails.append(f"next24 meshCompression off: {_uncompressed[:3]}")
+    for _u in ("building_brick", "kh_a", "sky_dome", "tree2",
+               "highway_ramp"):
+        if os.path.exists(os.path.join(
+                ROOT, f"Assets/Resources/Models/{_u}.obj")):
+            fails.append(f"next24 unused model ships: {_u}")
+    print(f"next24: deferred far build, mesh compression on "
+          f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:

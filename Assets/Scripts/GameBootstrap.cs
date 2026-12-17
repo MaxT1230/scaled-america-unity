@@ -277,12 +277,14 @@ public class GameBootstrap : MonoBehaviour {
     // blue/black/blue no-start-screen hang. Log and continue.
     spawnApproxPos = cityPos[CityData.Cities[0].n];
     SafeBuild("BuildRoads", () => BuildRoads(world));
-    SafeBuild("BuildRoadsideDensity", () => BuildRoadsideDensity(world));
+    // next24 load faster: roadside density + scatter placement
+    // loops run AFTER the first frame (DeferredWorldBuild), so
+    // the start screen/HUD appear sooner; props already lazy-
+    // spawn by distance, so visuals fill in identically.
     SafeBuild("BuildCrossings", BuildCrossings);
     // city bridges removed (warped ribbons over generic grid)
     SafeBuild("BuildCities", () => BuildCities(world));
     SafeBuild("BuildTerrain", () => BuildTerrain(world));
-    SafeBuild("BuildScatter", () => BuildScatter(world));
     SafeBuild("BuildLandmarks", () => BuildLandmarks(world));
 
     // --- player NYC taxi first, so traffic knows who to brake for ---
@@ -326,6 +328,19 @@ public class GameBootstrap : MonoBehaviour {
     BuildHud();
     NewFare();
     UpdateBeacon();
+    StartCoroutine(DeferredWorldBuild(world, spawnPos));
+  }
+
+  // next24 load faster: far-world placement after first frame.
+  System.Collections.IEnumerator DeferredWorldBuild(
+      Transform world, Vector3 spawnPos) {
+    yield return null; // start screen paints first
+    yield return null;
+    SafeBuild("BuildRoadsideDensity",
+      () => BuildRoadsideDensity(world));
+    yield return null;
+    SafeBuild("BuildScatter", () => BuildScatter(world));
+    ProcessPendingProps(spawnPos, 220);
   }
 
   void SafeBuild(string name, System.Action fn) {
