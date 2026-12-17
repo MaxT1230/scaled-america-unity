@@ -234,6 +234,78 @@ def in_poly(x, z, poly):
                 inside = not inside
     return inside
 
+def triangulate(poly):
+    """Ear-clipping triangulation for concave polygons (Hudson /
+    East River / Central Park). The old centroid fan spilled
+    triangles over land and left water missing (Max: add water
+    where it is in real life). Returns list of index triples."""
+    pts = list(poly)
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts = pts[:-1]
+    n = len(pts)
+    if n < 3:
+        return []
+    area = sum(pts[i][0]*pts[(i+1)%n][1] - pts[(i+1)%n][0]*pts[i][1]
+               for i in range(n))
+    idx = list(range(n))
+    if area < 0:
+        idx.reverse()
+    def cross(a, b, c):
+        return ((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]))
+    def in_tri(p, a, b, c):
+        return (cross(a,b,p) >= -1e-9 and cross(b,c,p) >= -1e-9
+                and cross(c,a,p) >= -1e-9)
+    out = []
+    guard = 0
+    while len(idx) > 3 and guard < n*n*4:
+        guard += 1
+        ear = False
+        for k in range(len(idx)):
+            i0, i1, i2 = idx[k-1], idx[k], idx[(k+1) % len(idx)]
+            a, b, c = pts[i0], pts[i1], pts[i2]
+            if cross(a, b, c) <= 1e-9:
+                continue
+            if any(in_tri(pts[j], a, b, c) for j in idx
+                   if j not in (i0, i1, i2)):
+                continue
+            out.append((a, b, c))
+            del idx[k]
+            ear = True
+            break
+        if not ear:
+            break
+    if len(idx) == 3:
+        out.append(tuple(pts[j] for j in idx))
+    return out
+
+def stitch_rings(segs):
+    """Join OSM relation member ways into closed rings by matching
+    endpoints (river multipolygons arrive as open segments)."""
+    segs = [list(sg) for sg in segs if len(sg) >= 2]
+    rings = []
+    while segs:
+        ring = segs.pop(0)
+        changed = True
+        while changed and ring[0] != ring[-1]:
+            changed = False
+            for i, sg in enumerate(segs):
+                if sg[0] == ring[-1]:
+                    ring += sg[1:]
+                elif sg[-1] == ring[-1]:
+                    ring += list(reversed(sg))[1:]
+                elif sg[-1] == ring[0]:
+                    ring = sg[:-1] + ring
+                elif sg[0] == ring[0]:
+                    ring = list(reversed(sg))[:-1] + ring
+                else:
+                    continue
+                segs.pop(i)
+                changed = True
+                break
+        if len(ring) >= 4:
+            rings.append(ring)
+    return rings
+
 class Mesh:
     def __init__(self):
         self.groups = {}  # mat -> [(a,b,c,ua,ub,uc)]
@@ -354,15 +426,17 @@ def build_city(spec, data):
                                   tags.get("ref", ""), tags.get("name", "")))
             continue
         if el["type"] == "relation":
+            outer = []
             for mem in el.get("members", []):
                 geom = mem.get("geometry") or []
-                if len(geom) < 4 or mem.get("role") == "inner":
+                if len(geom) < 2 or mem.get("role") == "inner":
                     continue
-                pts = [proj(g["lat"], g["lon"]) for g in geom]
+                outer.append([proj(g["lat"], g["lon"]) for g in geom])
+            for ring in stitch_rings(outer):
                 if tags.get("natural") == "water":
-                    waters.append(simplify(pts, 18))
+                    waters.append(simplify(ring, 10))
                 elif tags.get("leisure") == "park":
-                    parks.append(simplify(pts, 18))
+                    parks.append(simplify(ring, 12))
             continue
         geom = el.get("geometry") or []
         if len(geom) < 2:
@@ -410,10 +484,15 @@ def build_city(spec, data):
             buildings.append({"poly": pts, "h_m": h, "tags": tags})
         elif tags.get("leisure") == "park" or "landuse" in tags:
             if len(pts) >= 4:
-                parks.append(simplify(pts, 14))
+                parks.append(simplify(pts, 12))
         elif tags.get("natural") == "water":
+            # real water only: rivers/lakes/reservoirs/ponds, not
+            # wastewater basins / fountains / reflecting pools
+            if tags.get("water") in ("wastewater", "basin",
+                    "reflecting_pool", "lock"):
+                continue
             if len(pts) >= 4:
-                waters.append(simplify(pts, 14))
+                waters.append(simplify(pts, 10))
 
     def _area(poly):
         a = 0
@@ -421,10 +500,10 @@ def build_city(spec, data):
             x1, z1 = poly[i]; x2, z2 = poly[(i + 1) % len(poly)]
             a += x1 * z2 - x2 * z1
         return abs(a) / 2
-    parks = sorted([p for p in parks if _area(p) > 2600],
+    parks = sorted([p for p in parks if _area(p) > 1800],
                    key=lambda p: -_area(p))[:70]
-    waters = sorted([p for p in waters if _area(p) > 2600],
-                    key=lambda p: -_area(p))[:50]
+    waters = sorted([p for p in waters if _area(p) > 900],
+                    key=lambda p: -_area(p))[:60]
     # extent / ground pad
     s, w, n, e = bbox
     corners = [proj(s, w), proj(s, e), proj(n, e), proj(n, w)]
@@ -435,15 +514,16 @@ def build_city(spec, data):
     # without this the pale terrain showed through as beige mosaic.
     gx0, gx1 = max(x0, -760), min(x1, 760)
     gz0, gz1 = max(z0, -760), min(z1, 760)
-    mesh.quad("urbanground", (gx0, .10, gz0), (gx1, .10, gz0),
-              (gx1, .10, gz1), (gx0, .10, gz1))
-    for poly, mat, y in [(p, "forest", .26) for p in parks] + \
-                        [(p, "water", .20) for p in waters]:
-        cx = sum(p[0] for p in poly) / len(poly)
-        cz = sum(p[1] for p in poly) / len(poly)
-        for i in range(len(poly)):
-            a = poly[i]; b = poly[(i + 1) % len(poly)]
-            mesh.tri(mat, (cx, y, cz), (a[0], y, a[1]), (b[0], y, b[1]))
+    # height stack (anti z-fight, Max: roads glitching):
+    # urbanground .02 < water .12 < park .18 < sidewalk ~.24
+    # < asphalt .34-.38 by class < dashes +.09 above asphalt
+    mesh.quad("urbanground", (gx0, .02, gz0), (gx1, .02, gz0),
+              (gx1, .02, gz1), (gx0, .02, gz1))
+    for poly, mat, y in [(p, "forest", .18) for p in parks] + \
+                        [(p, "water", .12) for p in waters]:
+        for a, b, c in triangulate(poly):
+            mesh.tri(mat, (a[0], y, a[1]), (b[0], y, b[1]),
+                     (c[0], y, c[1]))
 
     # street segment index (for building validation + export)
     seg_index = {}
@@ -477,40 +557,25 @@ def build_city(spec, data):
         return True
 
     # draw streets: sidewalk underlay, asphalt, median, dashes, arrows
+    _y_by_cls = {"motorway": .40, "trunk": .39, "primary": .37,
+                 "secondary": .355, "tertiary": .34,
+                 "motorway_link": .385, "trunk_link": .385,
+                 "primary_link": .36, "secondary_link": .35,
+                 "tertiary_link": .335}
     for st in streets:
-        y = 5.6 if st["bridge"] else 0.34
+        # bridge-tagged streets draw at ground level in downtowns:
+        # the old 5.6u deck + concrete pillar quads were the huge
+        # bridge structure / brown pillars blocking spawn streets.
+        # Per-class heights stop intersection z-fighting.
+        y = _y_by_cls.get(st["cls"], .34)
         if st["cls"] not in ("motorway", "motorway_link"):
-            ribbon(mesh, st["pts"], st["width"] + 2.6, y - 0.07, "sidewalk")
+            ribbon(mesh, st["pts"], st["width"] + 2.6, y - 0.11, "sidewalk")
         ribbon(mesh, st["pts"], st["width"], y,
                "asphalt" if st["cls"] in ("motorway", "trunk", "primary")
                else "asphalt2")
         if st["cls"] in ("motorway", "trunk"):
-            ribbon(mesh, st["pts"], 3.4, y + 0.05, "median")
-            ribbon(mesh, st["pts"], 0.9, y + 0.55, "concrete")
-            for sgn in (-1, 1):
-                off = [(p[0], p[1]) for p in st["pts"]]
-                # guardrails: offset ribbons
-                pts2 = []
-                for i, p in enumerate(off):
-                    q = off[min(i + 1, len(off) - 1)]
-                    r = off[max(i - 1, 0)]
-                    dx, dz = q[0]-r[0], q[1]-r[1]
-                    L = math.hypot(dx, dz) or 1
-                    pts2.append((p[0] - dz/L*sgn*(st["width"]/2-0.4),
-                                 p[1] + dx/L*sgn*(st["width"]/2-0.4)))
-                ribbon(mesh, pts2, 0.35, y + 0.75, "guardrail")
-        if st["bridge"]:
-            for i in range(len(st["pts"]) - 1):
-                a, b = st["pts"][i], st["pts"][i + 1]
-                L = math.hypot(b[0]-a[0], b[1]-a[1])
-                steps = max(1, int(L // 55))
-                for k in range(steps + 1):
-                    t = k / steps
-                    px, pz = a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
-                    for dx, dz in ((-2.5, -2.5), (2.5, 2.5)):
-                        mesh.quad("concrete", (px+dx-1, 0, pz+dz),
-                                  (px+dx+1, 0, pz+dz), (px+dx+1, y, pz+dz),
-                                  (px+dx-1, y, pz+dz))
+            ribbon(mesh, st["pts"], 3.4, y + 0.04, "median")
+            ribbon(mesh, st["pts"], 0.9, y + 0.10, "concrete")
         # center dashes + oneway arrows (bigger roads only)
         if st["cls"] in ("tertiary_link",):
             continue
@@ -526,19 +591,19 @@ def build_city(spec, data):
                 nx, nz = -uz * 0.24, ux * 0.24
                 mesh.quad("lance" if st["cls"] in ("primary", "trunk")
                           else "lane",
-                          (cx-ux*3.2-nx, y+0.04, cz-uz*3.2-nz),
-                          (cx-ux*3.2+nx, y+0.04, cz-uz*3.2+nz),
-                          (cx+ux*3.2+nx, y+0.04, cz+uz*3.2+nz),
-                          (cx+ux*3.2-nx, y+0.04, cz+uz*3.2-nz))
+                          (cx-ux*3.2-nx, y+0.09, cz-uz*3.2-nz),
+                          (cx-ux*3.2+nx, y+0.09, cz-uz*3.2+nz),
+                          (cx+ux*3.2+nx, y+0.09, cz+uz*3.2+nz),
+                          (cx+ux*3.2-nx, y+0.09, cz+uz*3.2-nz))
                 d += 18.0
             acc += L
             if st["oneway"] and st["cls"] in ("primary", "secondary") \
                and i % 3 == 0 and L > 30:
                 cx, cz = (a[0]+b[0])/2, (a[1]+b[1])/2
                 nx, nz = -uz * 2.0, ux * 2.0
-                mesh.tri("lane", (cx+ux*4.5, y+0.05, cz+uz*4.5),
-                         (cx-ux*3.5-nx, y+0.05, cz-uz*3.5-nz),
-                         (cx-ux*3.5+nx, y+0.05, cz-uz*3.5+nz))
+                mesh.tri("lane", (cx+ux*4.5, y+0.10, cz+uz*4.5),
+                         (cx-ux*3.5-nx, y+0.10, cz-uz*3.5-nz),
+                         (cx-ux*3.5+nx, y+0.10, cz-uz*3.5+nz))
 
     # buildings: tall/large first, inflate to playable min, validate
     def poly_area(poly):
@@ -621,20 +686,39 @@ def build_city(spec, data):
             scale = 34 / max(wdt, dep)
         poly = [(cx + (x-cx)*scale, cz + (z-cz)*scale) for x, z in poly]
         tries = 0
-        while not clear_of_streets(poly, 0.9) and tries < 6:
+        while not clear_of_streets(poly, 2.2) and tries < 8:
             poly = [(cx + (x-cx)*0.85, cz + (z-cz)*0.85) for x, z in poly]
             tries += 1
         if tries:
             stats["shrunk"] += 1
         xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
         if min(max(xs)-min(xs), max(zs)-min(zs)) < 3.6 or \
-           not clear_of_streets(poly, 0.8):
+           not clear_of_streets(poly, 2.0):
             stats["skipped_on_road"] += 1
             continue
         if any(abs(cx-ax) < (max(xs)-min(xs)+aw)/2 * 0.82 and
                abs(cz-az) < (max(zs)-min(zs)+ad)/2 * 0.82
                for ax, az, aw, ad in accepted):  # denser street walls
             stats["skipped_overlap"] += 1
+            continue
+        # OBB (collision) pre-check BEFORE emitting mesh: zero
+        # buildings/solids on any street ribbon (Max, repeated)
+        _be, _bl = (1.0, 0.0), -1
+        for i in range(len(poly)):
+            a2 = poly[i]; c2 = poly[(i + 1) % len(poly)]
+            el = math.hypot(c2[0]-a2[0], c2[1]-a2[1])
+            if el > _bl:
+                _bl = el
+                _be = ((c2[0]-a2[0])/(el or 1), (c2[1]-a2[1])/(el or 1))
+        _us = [((x-cx)*_be[0] + (z-cz)*_be[1]) for x, z in poly]
+        _vs = [(-(x-cx)*_be[1] + (z-cz)*_be[0]) for x, z in poly]
+        _hx = max(abs(min(_us)), abs(max(_us))) * 0.94
+        _hz = max(abs(min(_vs)), abs(max(_vs))) * 0.94
+        _obb = [(cx + _be[0]*sx*_hx - _be[1]*sz*_hz,
+                 cz + _be[1]*sx*_hx + _be[0]*sz*_hz)
+                for sx, sz in ((1,1),(1,-1),(-1,-1),(-1,1))]
+        if not clear_of_streets(_obb, 0.6):
+            stats["skipped_on_road"] += 1
             continue
         accepted.append((cx, cz, max(xs)-min(xs), max(zs)-min(zs)))
         h = max(5.0, min(104.0, b["h_m"] * 0.24))
@@ -689,22 +773,8 @@ def build_city(spec, data):
                           (cx+ex, base_y+h+0.8, cz+ez),
                           (cx+ex, base_y+h+2.6, cz+ez),
                           (cx+sx, base_y+h+2.6, cz+sz))
-        # solid OBB aligned to the footprint's longest edge (the old
-        # axis-aligned box of a rotated Manhattan building jutted
-        # onto streets and wedged the taxi). Runtime convention:
-        # lx=dx*cos-dz*sin, lz=dx*sin+dz*cos -> rot=atan2(-uz,ux).
-        be, bl = (1.0, 0.0), -1
-        for i in range(n):
-            a2 = poly[i]; c2 = poly[(i + 1) % n]
-            el = math.hypot(c2[0]-a2[0], c2[1]-a2[1])
-            if el > bl:
-                bl = el
-                be = ((c2[0]-a2[0]) / (el or 1), (c2[1]-a2[1]) / (el or 1))
-        us = [((x-cx)*be[0] + (z-cz)*be[1]) for x, z in poly]
-        vs = [(-(x-cx)*be[1] + (z-cz)*be[0]) for x, z in poly]
-        solids.append((cx, cz, max(abs(min(us)), abs(max(us))) * 0.94,
-                       max(abs(min(vs)), abs(max(vs))) * 0.94,
-                       math.degrees(math.atan2(-be[1], be[0]))))
+        solids.append((cx, cz, _hx, _hz,
+                       math.degrees(math.atan2(-_be[1], _be[0]))))
         stats["placed"] += 1
 
     # street trees + lights along primary/secondary (validated offset)
@@ -756,8 +826,13 @@ def build_city(spec, data):
                                           _sp(p2, a2), _sp(p2, a1))
                     tree_count += 1
                 if light_count < 95 and int(acc + d) % 124 < 62:
-                    lx = a[0] + ux*d + uz*sgn*(st["width"]/2 + 1.6)
-                    lz = a[1] + uz*d - ux*sgn*(st["width"]/2 + 1.6)
+                    lx = a[0] + ux*d + uz*sgn*(st["width"]/2 + 2.6)
+                    lz = a[1] + uz*d - ux*sgn*(st["width"]/2 + 2.6)
+                    if not clear_of_streets(
+                            [(lx-1, lz-1), (lx+1, lz-1),
+                             (lx+1, lz+1), (lx-1, lz+1)], 0.5):
+                        d += 62.0
+                        continue
                     mesh.quad("steel", (lx-.14, .2, lz), (lx+.14, .2, lz),
                               (lx+.14, 8.8, lz), (lx-.14, 8.8, lz))
                     mesh.quad("steel", (lx, 8.8, lz-.14), (lx, 8.8, lz+.14),
@@ -877,7 +952,19 @@ def build_city(spec, data):
         spawn_pt = ((a[0]+b[0])/2 + uz*4.2, (a[1]+b[1])/2 - ux*4.2)
         spawn_yaw = math.degrees(math.atan2(ux, uz))
         if slug == "nyc":
-            best = (spawn_pt[0] + ux*95, spawn_pt[1] + uz*95)
+            # beacon 95u ahead, SNAPPED onto the street ribbon
+            # (unsnapped point sat off-road on the plaza)
+            tx, tz = spawn_pt[0] + ux*95, spawn_pt[1] + uz*95
+            bd2 = 1e18
+            for a2, b2, hw2 in all_segs:
+                dx2, dz2 = b2[0]-a2[0], b2[1]-a2[1]
+                L2 = dx2*dx2 + dz2*dz2
+                t2 = 0 if L2 == 0 else max(0, min(1,
+                    ((tx-a2[0])*dx2 + (tz-a2[1])*dz2)/L2))
+                px2, pz2 = a2[0]+dx2*t2, a2[1]+dz2*t2
+                d2 = (tx-px2)**2 + (tz-pz2)**2
+                if d2 < bd2:
+                    bd2, best = d2, (px2, pz2)
     info = {"slug": slug, "name": name, "F": F, "tris": tris,
             "center": list(ctr),
             "spawn": [round(spawn_pt[0], 1), round(spawn_pt[1], 1)],

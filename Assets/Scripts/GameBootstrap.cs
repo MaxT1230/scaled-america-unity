@@ -371,12 +371,12 @@ public class GameBootstrap : MonoBehaviour {
       return Mat(new Color(r / 255f, g / 255f, b / 255f));
     }
     // Poly Haven CC0 PBR diffuse (512px) on generated geometry
-    if (key == "asphalt") return TexMat("tex_asphalt", new Color(0.34f,0.34f,0.37f), 2);
-    if (key == "asphalt2") return TexMat("tex_asphalt", new Color(0.44f,0.44f,0.47f), 2);
+    if (key == "asphalt") return TexMat("tex_asphalt", new Color(0.16f,0.16f,0.18f), 2);
+    if (key == "asphalt2") return TexMat("tex_asphalt", new Color(0.21f,0.21f,0.23f), 2);
     if (key == "sidewalk")
-      return TexMat("tex_concrete", new Color(0.58f,0.58f,0.60f));
+      return TexMat("tex_concrete", new Color(0.40f,0.40f,0.42f));
     if (key == "urbanground")
-      return TexMat("tex_concrete", new Color(0.30f,0.31f,0.34f));
+      return TexMat("tex_concrete", new Color(0.17f,0.18f,0.20f));
     if (key == "concrete")
       return TexMat("tex_concrete", new Color(0.62f,0.62f,0.64f));
     if (key == "brick") return TexMat("tex_brick", new Color(0.9f,0.85f,0.82f));
@@ -386,7 +386,7 @@ public class GameBootstrap : MonoBehaviour {
     if (key == "facade_b") return TexMat("tex_facade", new Color(0.84f,0.78f,0.70f));
     if (key == "facade_c") return TexMat("tex_facade", new Color(0.72f,0.80f,0.94f));
     if (key == "facade_d") return TexMat("tex_facade", new Color(0.94f,0.82f,0.70f));
-    if (key == "water") return Mat(new Color(0.07f,0.34f,0.66f), false, 1);
+    if (key == "water") return Mat(new Color(0.05f,0.28f,0.58f), false, 2); // reflective
     if (key == "desert" || key == "sand")
       return TexMat("tex_grass", new Color(1.05f,0.88f,0.58f));
     if (key == "farm2") return TexMat("tex_grass", new Color(0.92f,0.86f,0.46f));
@@ -519,6 +519,19 @@ public class GameBootstrap : MonoBehaviour {
     if (city != null && RealStreetClearance(city, p) < radius + 2.5f)
       return false;
     return true;
+  }
+  // True inside a real downtown (or generic city pad) + pad.
+  // NOTHING generic may spawn in there: no scatter, bridges,
+  // overpasses, gantries, shields, avenues, landmarks solids --
+  // the decorative bridge at (40.70,-74.02) snapped onto the NYC
+  // spawn street was the huge structure blocking the taxi.
+  bool InsideDowntown(Vector3 p, float pad = 0f) {
+    foreach (var c in CityData.Cities) {
+      float r = cityRadius[c.n] + pad;
+      Vector3 d = p - cityPos[c.n]; d.y = 0f;
+      if (d.sqrMagnitude < r * r) return true;
+    }
+    return false;
   }
   // ---- REAL elevation (Terrarium DEM, ElevationData.cs) ----
   float ElevMeters(float lat, float lon) {
@@ -737,7 +750,10 @@ public class GameBootstrap : MonoBehaviour {
             pos += normal * pen; center += normal * pen;
             float vn = Vector3.Dot(newVel, normal);
             if (vn < 0f) {
-              impact = Mathf.Max(impact, -vn);
+              // pen term: slow push/wedge into a building still
+              // counts as a crash (was DAMAGE 0% while stuck)
+              impact = Mathf.Max(impact,
+                -vn + Mathf.Min(4f, pen * 6f));
               newVel -= normal * vn * 1.12f;
               newVel *= 0.82f;
             }
@@ -805,7 +821,12 @@ public class GameBootstrap : MonoBehaviour {
                Vector3.one, 0f, Color.white, false);
     string[] rivers = { "river_mississippi", "river_missouri",
       "river_colorado", "river_riogrande", "river_hudson",
-      "river_columbia", "river_ohio" };
+      "river_eastriver", "river_columbia", "river_ohio",
+      "river_potomac", "river_delaware", "river_susquehanna",
+      "river_tennessee", "river_arkansas", "river_red",
+      "river_snake", "river_sacramento", "river_stlawrence",
+      "river_detroit", "river_niagara", "river_savannah",
+      "river_alabama" };
     foreach (var r in rivers)
       SpawnModel(world, r, Vector3.zero, Vector3.one, 0f, Color.white, false);
     // sky dome + sun disc models (follow the camera in Update)
@@ -828,7 +849,7 @@ public class GameBootstrap : MonoBehaviour {
     for (int i = 0; i < count; i++) {
       Vector3 p = CityData.Proj(Random.Range(lat0, lat1), Random.Range(lon0, lon1));
       if (DistToRoads(p) < minRoad || DistToConnectors(p) < minRoad * 0.7f ||
-          DistToCities(p) < 560f) continue;
+          InsideDowntown(p, 140f)) continue;
       float sc = Random.Range(s0, s1);
       var cell = PropCell(world, p);
       p.y = TerrainY(p) - (model == "mountain" ? 7f : 0.5f);
@@ -874,7 +895,7 @@ public class GameBootstrap : MonoBehaviour {
     for (int i = 0; i < 42; i++) {
       Vector3 p = CityData.Proj(Random.Range(33f, 46f), Random.Range(-104f, -92f));
       if (DistToRoads(p) < 300f || DistToConnectors(p) < 220f ||
-          DistToCities(p) < 700f) continue;
+          InsideDowntown(p, 200f)) continue;
       p.y = TerrainY(p) - 0.5f;
       var cell = PropCell(world, p);
       float rot = Random.Range(0f, 360f);
@@ -1216,7 +1237,7 @@ public class GameBootstrap : MonoBehaviour {
             float d1 = Vector3.Distance(p1, cc);
             // divided highway starts outside the downtown; the
             // connector avenue (below) carries traffic through it
-            float padR = cityRadius[endC.Item2] * 0.94f;
+            float padR = cityRadius[endC.Item2] + 40f;
             if (d0 < padR && d1 >= padR)
               t0 = Mathf.Max(t0, (padR - d0) / Mathf.Max(1f, d1 - d0));
             if (d1 < padR && d0 >= padR)
@@ -1235,14 +1256,18 @@ public class GameBootstrap : MonoBehaviour {
         var chunk = new GameObject(r.hw + " chunk");
         chunk.transform.SetParent(roads);
         chunk.transform.position = mid;
-        SpawnModel(chunk.transform, "highway_1000", mid,
-                   new Vector3(1f, 1f, segLen / 1000f * 1.10f), ang,
-                   Color.white, false); // 10% overlap: no gaps in bends
+        // 3% overlap only + alternating 0.02u height step:
+        // the old 10% same-height overlap z-fought/flickered
+        SpawnModel(chunk.transform, "highway_1000",
+                   mid + Vector3.up * (i % 2) * 0.02f,
+                   new Vector3(1f, 1f, segLen / 1000f * 1.03f), ang,
+                   Color.white, false);
         Vector3 side = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), 0f,
                                    -Mathf.Sin(ang * Mathf.Deg2Rad));
         // interstate shields: first drawn chunks outside each city
         // (so drivers leaving town SEE them) + every other chunk
-        if (drawn <= 2 || i >= chunks - 2 || i % 2 == 0) {
+        if (!InsideDowntown(mid, 60f) &&
+            (drawn <= 2 || i >= chunks - 2 || i % 2 == 0)) {
           foreach (int sgn in new[] { 1, -1 }) {
             Vector3 sp = mid + side * sgn * 22f;
             var shield = SpawnModel(chunk.transform, "shield", sp,
@@ -1253,7 +1278,8 @@ public class GameBootstrap : MonoBehaviour {
               Color.white, 180f);
           }
         }
-        if (drawn == 2 || i == chunks - 2 || (i % 6 == 3 && chunks > 6)) {  // gantry
+        if (!InsideDowntown(mid, 80f) &&
+            (drawn == 2 || i == chunks - 2 || (i % 6 == 3 && chunks > 6))) {  // gantry
           var gantry = SpawnModel(chunk.transform, "sign_gantry", mid,
             Vector3.one * 1.05f, ang + 180f, Color.white, false);
           if (gantry) {
@@ -1265,11 +1291,11 @@ public class GameBootstrap : MonoBehaviour {
               new Vector3(9.5f, 9.6f, 0.62f), 0.62f, Color.white, 180f);
           }
         }
-        if (i % 11 == 6 && chunks > 10) {  // cross-road overpass
+        if (i % 11 == 6 && chunks > 10 && !InsideDowntown(mid, 160f)) {  // overpass
           SpawnModel(chunk.transform, "overpass", mid,
             Vector3.one, ang + 90f, Color.white, false);
         }
-        if (i % 9 == 4 && DistToCities(mid) > 520f) {  // billboard
+        if (i % 9 == 4 && !InsideDowntown(mid, 160f)) {  // billboard
           Vector3 bp = mid + side * 36f;
           var bb = SpawnModel(chunk.transform, "billboard", bp,
             Vector3.one * 1.25f, ang + 180f,
@@ -1278,7 +1304,7 @@ public class GameBootstrap : MonoBehaviour {
             billTexts[Random.Range(0, billTexts.Length)],
             new Vector3(0, 15.5f, 0.52f), 1.05f, Color.white, 180f);
         }
-        if (i % 15 == 7 && DistToCities(mid) > 900f) {  // rest stop
+        if (i % 15 == 7 && !InsideDowntown(mid, 420f)) {  // rest stop
           Vector3 rp = mid - side * 52f;
           SpawnModel(chunk.transform, "rest_stop", rp, Vector3.one * 1.5f,
                      ang, Color.white);
@@ -1293,7 +1319,7 @@ public class GameBootstrap : MonoBehaviour {
             Vector3 tp2 = mid + side * sgn * Random.Range(30f, 52f) +
               new Vector3(p1.x - p0.x, 0f, p1.z - p0.z).normalized *
               Random.Range(-140f, 140f);
-            if (DistToCities(tp2) < 430f) continue;
+            if (InsideDowntown(tp2, 80f)) continue;
             tp2.y = TerrainY(tp2) - 0.4f;
             string prop = mid.z > 6000f ? "pine" :
               (Random.value < 0.8f ? "tree" : "pine");
@@ -1302,13 +1328,14 @@ public class GameBootstrap : MonoBehaviour {
               Random.Range(0f, 360f), Color.white, false);
           }
         }
-        if (drawn <= 3 || i >= chunks - 2) {  // streetlights near cities
+        if (!InsideDowntown(mid, 40f) &&
+            (drawn <= 3 || i >= chunks - 2)) {  // streetlights near cities
           foreach (int sgn in new[] { 1, -1 })
             SpawnModel(chunk.transform, "streetlight",
               mid + side * sgn * 19f, Vector3.one * 1.3f,
               ang + (sgn > 0 ? -90f : 90f), Color.white, false);
         }
-        RegisterCull(chunk, mid, 5800f);
+        RegisterCull(chunk, mid, 8400f);
       }
       // CONNECTOR AVENUES: city center -> merge point on the
       // interstate, so streets CONNECT to highways with no gap,
@@ -1330,7 +1357,7 @@ public class GameBootstrap : MonoBehaviour {
         dirOut.Normalize();
         bool realCity = RealCities.ByCity.ContainsKey(end.Item2);
         Vector3 connStart = realCity
-          ? city + dirOut * cityRadius[end.Item2] * 0.90f : city;
+          ? city + dirOut * (cityRadius[end.Item2] + 30f) : city;
         float connLen = Vector3.Distance(connStart, merge);
         // cubic bezier: leave town along dirOut, arrive along hwDir
         Vector3 c1 = connStart + dirOut * connLen * 0.45f;
@@ -1353,10 +1380,11 @@ public class GameBootstrap : MonoBehaviour {
           var chunk = new GameObject("Avenue " + r.hw);
           chunk.transform.SetParent(roads);
           chunk.transform.position = mid;
-          SpawnModel(chunk.transform, "avenue_100", mid,
-                     new Vector3(1f, 1f, segLen / 100f * 1.12f), ang,
+          SpawnModel(chunk.transform, "avenue_100",
+                     mid + Vector3.up * (k % 2) * 0.02f,
+                     new Vector3(1f, 1f, segLen / 100f * 1.03f), ang,
                      Color.white, false);
-          RegisterCull(chunk, mid, 5200f);
+          RegisterCull(chunk, mid, 8400f);
         }
         // merge signage: shield + green guide sign at the ramp
         Vector3 mSide = new Vector3(hwDir.z, 0f, -hwDir.x);
@@ -1382,7 +1410,8 @@ public class GameBootstrap : MonoBehaviour {
     foreach (var c in CityData.Cities) {
       if (c.pop < 4.5f || RealCities.ByCity.ContainsKey(c.n)) continue;
       Vector3 p = cityPos[c.n] + new Vector3(330f, 0f, 330f);
-      if (DistToRoads(p) < 210f || DistToConnectors(p) < 210f) continue;
+      if (DistToRoads(p) < 210f || DistToConnectors(p) < 210f ||
+          InsideDowntown(p, 120f)) continue;
       var inter = SpawnModel(roads, "interchange", p,
         Vector3.one * 1.1f, 24f, Color.white, false);
       if (inter) RegisterCull(inter, p, 5800f);
@@ -1408,6 +1437,7 @@ public class GameBootstrap : MonoBehaviour {
           if (d < bestD) { bestD = d; bestPt = pt; bestDir = ab.normalized; }
         }
       if (bestD > 1500f) continue;
+      if (InsideDowntown(bestPt, 200f)) continue; // no bridge in a city
       float ang = Mathf.Atan2(bestDir.x, bestDir.z) * Mathf.Rad2Deg;
       var br = SpawnModel(roads, "bridge",
                           bestPt + new Vector3(0f, -6.05f, 0f),
@@ -1425,7 +1455,8 @@ public class GameBootstrap : MonoBehaviour {
                    float scale, float rotY, float halfFoot) {
       Vector3 lp = RealLocal(city, lat, lon);
       SpawnModel(world, model, lp, Vector3.one * scale, rotY, Color.white);
-      AddSolid(lp, halfFoot * scale, halfFoot * scale, rotY, 90f);
+      if (ClearOfRoads(lp, halfFoot * scale, city))
+        AddSolid(lp, halfFoot * scale, halfFoot * scale, rotY, 90f);
       Vector3 fp = lp + new Vector3(halfFoot * scale + 14f, 0f, 10f);
       if (ClearOfRoads(fp, 3f, city))
         SpawnModel(world, "flag", fp, Vector3.one * 1.6f, rotY,
@@ -1767,13 +1798,39 @@ public class GameBootstrap : MonoBehaviour {
     t.rectTransform.anchorMax = Vector2.one;
     t.rectTransform.sizeDelta = Vector2.zero;
     t.rectTransform.anchoredPosition = Vector2.zero;
+    // multi-touch safe: count pointers per button (steer + gas at
+    // once, two fingers on one pedal), slide-on steering via
+    // PointerEnter while a touch is down, press visual feedback,
+    // and every exit/up path clears -- no stuck buttons.
+    int pointers = 0;
+    Color baseCol = bg;
+    System.Action refresh = () => {
+      onHold(pointers > 0);
+      img.color = pointers > 0
+        ? new Color(baseCol.r + 0.25f, baseCol.g + 0.25f,
+                    baseCol.b + 0.25f, 0.92f) : baseCol;
+    };
     var trigger = g.AddComponent<EventTrigger>();
     var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-    down.callback.AddListener(_ => onHold(true)); trigger.triggers.Add(down);
+    down.callback.AddListener(_ => { pointers++; refresh(); });
+    trigger.triggers.Add(down);
+    var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+    enter.callback.AddListener(e => {
+      var pe = (UnityEngine.EventSystems.PointerEventData)e;
+      if (pe.pointerId < 0 && Input.touchCount == 0) return;
+      if (Input.touchCount > 0 || Input.GetMouseButton(0)) {
+        pointers = Mathf.Max(pointers, 1); refresh();
+      }
+    });
+    trigger.triggers.Add(enter);
     var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
-    up.callback.AddListener(_ => onHold(false)); trigger.triggers.Add(up);
+    up.callback.AddListener(_ => {
+      pointers = Mathf.Max(0, pointers - 1); refresh();
+    });
+    trigger.triggers.Add(up);
     var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-    exit.callback.AddListener(_ => onHold(false)); trigger.triggers.Add(exit);
+    exit.callback.AddListener(_ => { pointers = 0; refresh(); });
+    trigger.triggers.Add(exit);
   }
 
   RectTransform MakeDot(Transform parent, Color c, float size) {
@@ -2323,7 +2380,14 @@ public class GameBootstrap : MonoBehaviour {
     ShowToast("New fare in " + CityData.Cities[fareFrom].n + "!");
   }
 
+  void ClearHeld() {
+    if (!taxi) return;
+    taxi.gasHeld = taxi.brakeHeld = taxi.leftHeld = taxi.rightHeld =
+      taxi.turboHeld = taxi.driftHeld = false;
+  }
+  void OnApplicationFocus(bool focus) { if (!focus) ClearHeld(); }
   void TogglePause() {
+    ClearHeld();
     if (!started) return;
     paused = !paused;
     Time.timeScale = paused ? 0f : 1f;
@@ -2624,14 +2688,14 @@ public class GameBootstrap : MonoBehaviour {
     boost = Mathf.Clamp(boost + (taxi.boostOn ? -16f : 7f) * Time.deltaTime, 0f, 100f);
     if (taxi.bumpedFlag) { taxi.bumpedFlag = false; damage = Mathf.Min(100f, damage + 6f); }
     bumpSfxCooldown -= Time.deltaTime;
-    if (taxi.lastImpact > 0.55f) {
+    if (taxi.lastImpact > 0.35f) {
       float add = Mathf.Clamp(taxi.lastImpact * 0.9f, 2f, 18f);
       damage = Mathf.Min(100f, damage + add);
+      ShowToast("💥 CRASH!", "Damage " +
+        Mathf.RoundToInt(damage) + "% — stop in a city to repair");
+      if (chase) chase.Shake(Mathf.Clamp01(add / 14f));
       if (bumpSfxCooldown <= 0f) {
         PlayThud(Mathf.Clamp01(add / 16f)); bumpSfxCooldown = 0.35f;
-        if (add >= 3f) ShowToast("💥 CRASH!", "Damage " +
-          Mathf.RoundToInt(damage) + "% — stop in a city to repair");
-        if (chase) chase.Shake(Mathf.Clamp01(add / 14f));
       }
     }
     taxi.lastImpact = 0f;
@@ -2667,7 +2731,7 @@ public class GameBootstrap : MonoBehaviour {
       if (!hasPassenger) {
         hasPassenger = true;
         fareTimer = 0f;
-        PlaySfx(softClip, 0.8f, 1f);
+        PlaySfx(doorClip, 0.8f, 1f); // door close thump
         ShowToast("Passenger in! → " + CityData.Cities[fareTo].n + ", " + CityData.Cities[fareTo].s,
         "Beat the clock for a speed tip!");
         UpdateBeacon();
@@ -2828,7 +2892,8 @@ public class GameBootstrap : MonoBehaviour {
   // Layered engine, tire tone, crash thuds, horn, plus location
   // ambience (city / highway / countryside birds / coast waves /
   // desert / night crickets) crossfaded by place, speed and time.
-  AudioSource tireSrc, citySrc, natureSrc, coastSrc, nightSrc;
+  AudioSource tireSrc, citySrc, natureSrc, coastSrc, nightSrc, roadSrc;
+  AudioClip passClip, doorClip; float passCooldown;
   AudioClip thudClip, softClip, hornClip, sirenClip;
   float ambEventT = 14f;
   void InitAudio() {
@@ -2851,7 +2916,10 @@ public class GameBootstrap : MonoBehaviour {
     nightSrc = AmbienceSource(MakeNightClip());
     sfxSrc = gameObject.AddComponent<AudioSource>();
     sfxSrc.spatialBlend = 0f;
+    roadSrc = AmbienceSource(MakeRoadClip());
     thudClip = MakeThudClip();
+    passClip = MakePassClip();
+    doorClip = MakeDoorClip();
     softClip = MakeSoftClip();
     hornClip = MakeHornClip();
     sirenClip = MakeSirenClip();
@@ -2874,16 +2942,46 @@ public class GameBootstrap : MonoBehaviour {
     float mph = taxi.Mph;
     bool gassing = taxi.gasHeld || Input.GetKey(KeyCode.W) ||
                    Input.GetKey(KeyCode.UpArrow);
-    // RPM/load-based pitch + volume (gear-step feel from physics)
-    engineSrc.pitch = 0.58f + taxi.rpm01 * 1.85f;
-    engineSrc.volume = 0.040f + taxi.rpm01 * 0.105f +
-                       (gassing ? 0.018f : 0f);
+    // RPM/load with real gear steps: revs climb in each gear and
+    // drop on the shift (18 MPH bands), load adds volume/growl
+    float gearF = Mathf.Clamp(mph / 18f, 0f, 5.4f);
+    float inGear = gearF - Mathf.Floor(gearF);
+    float rpm = mph < 1f ? 0.10f + (gassing ? 0.10f : 0f)
+      : 0.34f + inGear * 0.58f + (gassing ? 0.08f : 0f);
+    engineSrc.pitch = 0.55f + rpm * 1.75f;
+    engineSrc.volume = 0.038f + rpm * 0.085f +
+                       (gassing ? 0.030f : 0f);
+    // road-surface loop: pitch/volume with speed, quieter offroad
+    if (roadSrc) {
+      roadSrc.volume = taxi.offroad ? Mathf.Clamp01(mph/40f)*0.03f
+        : Mathf.Clamp01(mph / 65f) * 0.11f;
+      roadSrc.pitch = 0.7f + Mathf.Clamp01(mph / 80f) * 0.9f;
+    }
+    // traffic pass-by whoosh (tonal sweep, no noise/static)
+    passCooldown -= Time.deltaTime;
+    if (passCooldown <= 0f && mph > 12f) {
+      foreach (var tc in trafficPool) {
+        if (!tc.gameObject.activeSelf) continue;
+        float d = Vector3.Distance(tc.transform.position,
+                                   taxi.transform.position);
+        if (d > 9f && d < 26f) {
+          PlaySfx(passClip, 0.16f, 0.9f + mph / 220f);
+          passCooldown = 2.6f;
+          break;
+        }
+      }
+    }
     UpdateAmbience(mph);
     if (tireSrc) {
       float rumble = taxi.offroad
         ? Mathf.Clamp01(mph / 30f) * 0.10f : 0f;
-      tireSrc.volume = Mathf.Max(taxi.drift01 * 0.20f, rumble);
-      tireSrc.pitch = taxi.offroad ? 0.42f : 0.9f + taxi.drift01 * 0.35f;
+      bool braking = (taxi.brakeHeld ||
+        Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow))
+        && mph > 14f;
+      tireSrc.volume = Mathf.Max(taxi.drift01 * 0.20f,
+        Mathf.Max(rumble, braking ? 0.07f : 0f));
+      tireSrc.pitch = taxi.offroad ? 0.42f
+        : braking ? 1.35f : 0.9f + taxi.drift01 * 0.35f;
     }
   }
   AudioSource AmbienceSource(AudioClip clip) {
@@ -2937,10 +3035,12 @@ public class GameBootstrap : MonoBehaviour {
     for (int i = 0; i < len; i++) {
       float t = (float)i / rate;
       float v = 0.46f * Mathf.Sin(2f * Mathf.PI * 55f * t)
-              + 0.30f * Mathf.Sin(2f * Mathf.PI * 110f * t + 0.4f)
-              + 0.17f * Mathf.Sin(2f * Mathf.PI * 165f * t)
-              + 0.09f * Mathf.Sin(2f * Mathf.PI * 220f * t)
-              + 0.05f * Mathf.Sin(2f * Mathf.PI * 330f * t);
+              + 0.32f * Mathf.Sin(2f * Mathf.PI * 110f * t + 0.4f)
+              + 0.20f * Mathf.Sin(2f * Mathf.PI * 165f * t + 0.2f)
+              + 0.11f * Mathf.Sin(2f * Mathf.PI * 220f * t)
+              + 0.07f * Mathf.Sin(2f * Mathf.PI * 275f * t + 0.9f)
+              + 0.045f * Mathf.Sin(2f * Mathf.PI * 385f * t)
+              + 0.025f * Mathf.Sin(2f * Mathf.PI * 495f * t);
       float wob = 0.86f + 0.14f * Mathf.Sin(2f * Mathf.PI * 27.5f * t);
       data[i] = v * wob * 0.72f;
     }
@@ -3083,6 +3183,50 @@ public class GameBootstrap : MonoBehaviour {
     return clip;
   }
 
+  AudioClip MakeRoadClip() { // tire-on-asphalt tonal rumble
+    int rate = 22050, len = rate * 2;
+    var data = new float[len];
+    for (int i = 0; i < len; i++) {
+      float t = (float)i / rate;
+      float v = 0.34f*Mathf.Sin(2f*Mathf.PI*82f*t)
+              + 0.22f*Mathf.Sin(2f*Mathf.PI*123f*t + 0.5f)
+              + 0.13f*Mathf.Sin(2f*Mathf.PI*164f*t)
+              + 0.07f*Mathf.Sin(2f*Mathf.PI*246f*t + 1.1f);
+      data[i] = v * (0.88f + 0.12f*Mathf.Sin(2f*Mathf.PI*0.5f*t)) * 0.8f;
+    }
+    var clip = AudioClip.Create("Road", len, 1, rate, false);
+    clip.SetData(data, 0); return clip;
+  }
+  AudioClip MakePassClip() { // pass-by: doppler-ish tonal sweep
+    int rate = 22050, len = rate * 3 / 4;
+    var data = new float[len];
+    float phase = 0f;
+    for (int i = 0; i < len; i++) {
+      float t = (float)i / rate;
+      float f = 520f - 300f * (t / 0.75f);
+      phase += 2f * Mathf.PI * f / rate;
+      float env = Mathf.Sin(Mathf.PI * t / 0.75f);
+      data[i] = 0.32f * env * env * Mathf.Sin(phase)
+              + 0.10f * env * Mathf.Sin(phase * 2f);
+    }
+    var clip = AudioClip.Create("PassBy", len, 1, rate, false);
+    clip.SetData(data, 0); return clip;
+  }
+  AudioClip MakeDoorClip() { // door close: two soft thumps
+    int rate = 22050, len = rate / 2;
+    var data = new float[len];
+    for (int i = 0; i < len; i++) {
+      float t = (float)i / rate;
+      float v = Mathf.Exp(-t * 22f) * 0.7f *
+                Mathf.Sin(2f*Mathf.PI*96f*t);
+      if (t > 0.14f)
+        v += Mathf.Exp(-(t-0.14f) * 26f) * 0.45f *
+             Mathf.Sin(2f*Mathf.PI*78f*(t-0.14f));
+      data[i] = v;
+    }
+    var clip = AudioClip.Create("Door", len, 1, rate, false);
+    clip.SetData(data, 0); return clip;
+  }
   AudioClip MakeHornClip() {
     int rate = 22050, len = rate / 2;
     var data = new float[len];

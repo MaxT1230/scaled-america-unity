@@ -95,3 +95,31 @@ roads/cities, baked into the terrain model + `ElevationData.cs`.
   concrete_pavement, grass_ground): Poly Haven, CC0 1.0
   (https://polyhaven.com), downscaled to 512px in
   `Assets/Resources/Textures/`.
+
+## Models vs code (Max: "Stop coding everything")
+- **Models (assets):** everything visual is an OBJ+MTL model file in
+  `Assets/Resources/Models/` — terrain, sea, rivers, real OSM
+  downtowns (`city_nyc` etc. from `Tools/make_real_cities.py`),
+  highways/avenues/ramps/interchanges/bridges/gantries, cars
+  (imported CC0 realistic GLBs converted by
+  `Tools/import_real_models.py`), buildings, landmarks, trees,
+  props, sky. Generated geometry is baked to model files by the
+  Python tools in `Tools/` and committed as assets — edit the
+  models in Blender or tweak the generator and re-run it.
+- **Code (only):** placing/loading model assets, gameplay, fares,
+  HUD/UI, physics/collision, traffic logic, sound synthesis.
+  No procedural box-building of cars/buildings/roads/terrain in C#
+  (no CreatePrimitive / runtime mesh building).
+- **See it in the editor:** open the project, then menu
+  **Scaled America > Bake World Into Scene**
+  (`Assets/Editor/BakeWorldScene.cs`) — places the same model
+  assets (terrain, rivers, downtowns, taxi at spawn) into the
+  scene so the world is visible without pressing Play. Delete the
+  `BakedWorld` root before saving/building if you don't want it
+  in the scene; the runtime builds its own copy either way.
+  Next step toward a fully baked scene: save that root as a
+  prefab/scene variant and have runtime load it instead of
+  placing instances (needs an editor pass to verify materials).
+- **Validate:** `python3 Tools/validate_world.py` — buildings-on-
+  road count per city, spawn on asphalt, spawn/route corridor
+  clearance, Hudson/East River water presence.

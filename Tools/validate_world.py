@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Automated world validation (Max spawn/route/buildings/water).
+
+Checks, numerically, from the baked assets themselves:
+ 1. solids-on-road count per real city (OBB corners vs every
+    street ribbon) -- must be 0.
+ 2. NYC spawn on dark asphalt (material under spawn point in
+    city_nyc.obj) and beacon on a street ribbon.
+ 3. Spawn corridor + guidance route corridor: Dijkstra over the
+    street-segment graph from spawn to the downtown edge, then
+    clearance of every solid from the path (> taxi half width).
+ 4. Water present at real Hudson / East River points (water
+    triangles in city_nyc.obj) and not under spawn.
+ 5. taxi_checker has no roof-sign letters (duplicate TXAT fix):
+    its max Y must stay below the taxi_body roof sign.
+Run: python3 Tools/validate_world.py  (exit 1 on any FAIL)
+"""
+import heapq, math, os, re, sys
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+MODELS = os.path.join(ROOT, "Assets", "Resources", "Models")
+
+def parse_cities():
+    s = open(os.path.join(ROOT, "Assets", "Scripts",
+                          "RealCities.cs")).read()
+    cities = {}
+    for m in re.finditer(r'\{ "([^"]+)", new Info \{ slug="([^"]+)", '
+                         r'model="([^"]+)", radius=([\d.]+)f, '
+                         r'beacon=new Vector2\(([\d.-]+)f,([\d.-]+)f\), '
+                         r'spawn=new Vector2\(([\d.-]+)f,([\d.-]+)f\), '
+                         r'spawnYaw=([\d.-]+)f', s):
+        name = m.group(1)
+        chunk = s[m.start():]
+        def arr(field, nxt):
+            mm = re.search(field + r'=new float\[,\]\{(.*?)\}, ' + nxt,
+                           chunk, re.S)
+            if not mm:
+                return []
+            return [[float(x.rstrip('f')) for x in r.split(',')]
+                    for r in re.findall(r'\{([\d.,f-]+)\}', mm.group(1))]
+        cities[name] = {
+            "slug": m.group(2), "radius": float(m.group(4)),
+            "beacon": (float(m.group(5)), float(m.group(6))),
+            "spawn": (float(m.group(7)), float(m.group(8))),
+            "yaw": float(m.group(9)),
+            "solids": arr("solids", "segs"),
+            "segs": arr("segs", "routes"),
+        }
+    return cities
+
+def seg_dist(px, pz, ax, az, bx, bz):
+    dx, dz = bx-ax, bz-az
+    L = dx*dx + dz*dz
+    t = 0 if L == 0 else max(0, min(1, ((px-ax)*dx+(pz-az)*dz)/L))
+    return math.hypot(px-(ax+dx*t), pz-(az+dz*t))
+
+def obb_corners(solid):
+    cx, cz, hx, hz, rot = solid
+    # runtime: lx=dx*cos-dz*sin, lz=dx*sin+dz*cos, rot=atan2(-uz,ux)
+    # inverse: dx = lx*cos+lz*sin ; dz = -lx*sin+lz*cos
+    r = math.radians(rot); c, sn = math.cos(r), math.sin(r)
+    return [(cx + sx*hx*c + sz*hz*sn, cz - sx*hx*sn + sz*hz*c)
+            for sx, sz in ((1,1),(1,-1),(-1,-1),(-1,1))]
+
+def solids_on_road(city):
+    bad = []
+    segs = city["segs"]
+    # spatial index
+    grid = {}
+    for g in segs:
+        for gx in range(int(min(g[0],g[2])//90), int(max(g[0],g[2])//90)+1):
+            for gz in range(int(min(g[1],g[3])//90), int(max(g[1],g[3])//90)+1):
+                grid.setdefault((gx,gz), []).append(g)
+    for solid in city["solids"]:
+        if solid[2] <= 0:
+            continue
+        corners = obb_corners(solid)
+        near = set()
+        for (x, z) in corners + [(solid[0], solid[1])]:
+            for gx in range(int((x-60)//90), int((x+60)//90)+1):
+                for gz in range(int((z-60)//90), int((z+60)//90)+1):
+                    for g in grid.get((gx,gz), []):
+                        near.add(tuple(g))
+        for g in near:
+            # OBB edge vs street centerline distance < halfwidth
+            d = min(seg_dist(x, z, g[0], g[1], g[2], g[3])
+                    for x, z in corners)
+            # also street endpoints inside OBB-ish (center dist)
+            if d < g[4] - 0.01:
+                bad.append((solid, g, round(d - g[4], 2)))
+                break
+    return bad
+
+def load_obj(name):
+    verts, faces, cur = [], [], None
+    for line in open(os.path.join(MODELS, name + ".obj")):
+        if line.startswith("v "):
+            verts.append(tuple(map(float, line.split()[1:4])))
+        elif line.startswith("usemtl "):
+            cur = line.split()[1]
+        elif line.startswith("f "):
+            idx = [int(p.split("/")[0])-1 for p in line.split()[1:4]]
+            # obj x is pre-mirrored for Unity importer
+            pts = [(-verts[i][0], verts[i][1], verts[i][2]) for i in idx]
+            faces.append((cur, pts))
+    return verts, faces
+
+def material_at(faces, x, z):
+    hits = []
+    for mat, pts in faces:
+        (x1,y1,z1),(x2,y2,z2),(x3,y3,z3) = pts
+        den = (z2-z3)*(x1-x3) + (x3-x2)*(z1-z3)
+        if abs(den) < 1e-9:
+            continue
+        a = ((z2-z3)*(x-x3) + (x3-x2)*(z-z3)) / den
+        b = ((z3-z1)*(x-x3) + (x1-x3)*(z-z3)) / den
+        c = 1 - a - b
+        if a >= -0.01 and b >= -0.01 and c >= -0.01:
+            hits.append((round(a*y1+b*y2+c*y3, 2), mat))
+    return sorted(hits)
+
+def route_to_edge(city):
+    """Dijkstra over street SEGMENTS (intersections are not noded
+    in OSM export, so adjacency = segments passing within 9u).
+    Spawn -> downtown edge; corridor clearance vs solids."""
+    segs = city["segs"]
+    grid = {}
+    for i, g in enumerate(segs):
+        for gx in range(int(min(g[0],g[2])//60), int(max(g[0],g[2])//60)+1):
+            for gz in range(int(min(g[1],g[3])//60), int(max(g[1],g[3])//60)+1):
+                grid.setdefault((gx,gz), []).append(i)
+    def seg_seg_dist(a, b):
+        def orient(p, q, r):
+            return (q[0]-p[0])*(r[1]-p[1]) - (q[1]-p[1])*(r[0]-p[0])
+        p1, p2 = (a[0],a[1]), (a[2],a[3])
+        p3, p4 = (b[0],b[1]), (b[2],b[3])
+        if orient(p1,p2,p3)*orient(p1,p2,p4) < 0 and \
+           orient(p3,p4,p1)*orient(p3,p4,p2) < 0:
+            return 0.0  # segments cross at an intersection
+        return min(
+            seg_dist(a[0],a[1],b[0],b[1],b[2],b[3]),
+            seg_dist(a[2],a[3],b[0],b[1],b[2],b[3]),
+            seg_dist(b[0],b[1],a[0],a[1],a[2],a[3]),
+            seg_dist(b[2],b[3],a[0],a[1],a[2],a[3]))
+    adj = [[] for _ in segs]
+    seen_pairs = set()
+    for cell in grid.values():
+        for i in cell:
+            for j in cell:
+                if j <= i or (i,j) in seen_pairs:
+                    continue
+                seen_pairs.add((i,j))
+                if seg_seg_dist(segs[i], segs[j]) < 34:
+                    w = math.hypot(segs[j][0]-segs[i][0],
+                                   segs[j][1]-segs[i][1]) + 10
+                    adj[i].append((j, w)); adj[j].append((i, w))
+    spawn = city["spawn"]
+    src = min(range(len(segs)), key=lambda i: seg_dist(
+        spawn[0], spawn[1], segs[i][0], segs[i][1],
+        segs[i][2], segs[i][3]))
+    dist = {src: 0.0}; prev = {}; pq = [(0.0, src)]; target = None
+    while pq:
+        d, u = heapq.heappop(pq)
+        if d > dist.get(u, 1e18):
+            continue
+        g = segs[u]
+        if max(math.hypot(g[0],g[1]), math.hypot(g[2],g[3])) > \
+                city["radius"] * 0.72:
+            target = u; break
+        for v, w in adj[u]:
+            nd = d + w
+            if nd < dist.get(v, 1e18):
+                dist[v] = nd; prev[v] = u
+                heapq.heappush(pq, (nd, v))
+    if target is None:
+        return None, None
+    chain = [target]
+    while chain[-1] != src:
+        chain.append(prev[chain[-1]])
+    pts = [spawn]
+    for i in reversed(chain):
+        g = segs[i]
+        pts.append((g[0], g[1])); pts.append((g[2], g[3]))
+    worst = 1e9
+    for i in range(len(pts)-1):
+        a, b = pts[i], pts[i+1]
+        steps = max(1, int(math.hypot(b[0]-a[0], b[1]-a[1]) // 6))
+        for k in range(steps+1):
+            x = a[0] + (b[0]-a[0]) * k / steps
+            z = a[1] + (b[1]-a[1]) * k / steps
+            for solid in city["solids"]:
+                if abs(solid[0]-x) > 60 or abs(solid[1]-z) > 60:
+                    continue
+                for (cx, cz) in obb_corners(solid):
+                    worst = min(worst, math.hypot(cx-x, cz-z))
+                worst = min(worst, math.hypot(solid[0]-x, solid[1]-z)
+                            - math.hypot(solid[2], solid[3]))
+    return pts, worst
+
+def main():
+    fails = []
+    cities = parse_cities()
+    print(f"real cities: {sorted(cities)}")
+    for name, city in cities.items():
+        bad = solids_on_road(city)
+        print(f"{name}: solids={len(city['solids'])} "
+              f"segs={len(city['segs'])} solids_on_road={len(bad)}")
+        if bad:
+            fails.append(f"{name} solids_on_road={len(bad)} e.g. {bad[:2]}")
+    nyc = cities["New York City"]
+    _, faces = load_obj("city_nyc")
+    under = material_at(faces, *nyc["spawn"])
+    print(f"NYC spawn {nyc['spawn']} yaw={nyc['yaw']} materials under: {under}")
+    if not any(m in ("asphalt", "asphalt2") for _, m in under):
+        fails.append("spawn not on asphalt")
+    if any(m == "water" for _, m in under):
+        fails.append("water under spawn")
+    # beacon on street ribbon?
+    bd = min(seg_dist(nyc["beacon"][0], nyc["beacon"][1],
+                      g[0], g[1], g[2], g[3]) - g[4]
+             for g in nyc["segs"])
+    print(f"NYC beacon {nyc['beacon']} street-edge distance: {bd:.1f} "
+          f"(negative = on street)")
+    bmats = material_at(faces, *nyc["beacon"])
+    print(f"beacon materials under: {bmats}")
+    if not any(m in ("asphalt", "asphalt2") for _, m in bmats):
+        fails.append("beacon not on asphalt")
+    # spawn corridor solids
+    r = math.radians(nyc["yaw"])
+    fwd = (math.sin(r), math.cos(r))
+    corridor_bad = 0
+    for d in range(-16, 101, 4):
+        x = nyc["spawn"][0] + fwd[0]*d
+        z = nyc["spawn"][1] + fwd[1]*d
+        for solid in nyc["solids"]:
+            if math.hypot(solid[0]-x, solid[1]-z) < \
+               math.hypot(solid[2], solid[3]) + 2.6:
+                corridor_bad += 1
+    print(f"NYC spawn corridor ( -16..100u ) solid intrusions: {corridor_bad}")
+    if corridor_bad:
+        fails.append("spawn corridor blocked")
+    pts, worst = route_to_edge(nyc)
+    if pts is None:
+        fails.append("no street route spawn->downtown edge")
+        print("route: NONE")
+    else:
+        length = sum(math.hypot(pts[i+1][0]-pts[i][0],
+                                pts[i+1][1]-pts[i][1])
+                     for i in range(len(pts)-1))
+        print(f"route spawn->edge: {len(pts)} pts, {length:.0f}u, "
+              f"min solid clearance {worst:.1f}u (taxi half-width ~1.3)")
+        if worst < 2.6:
+            fails.append(f"route corridor clearance {worst:.1f} < 2.6")
+    # water at real Hudson (west of Manhattan) / East River (east)
+    # local coords: center 40.758,-73.9855 F=4.6
+    def local(lat, lon):
+        kx = 111320*math.cos(math.radians(40.758))*(34/1609.34)*4.6
+        kz = 110540*(34/1609.34)*4.6
+        return ((lon+73.9855)*kx, (lat-40.758)*kz)
+    for label, (lat, lon) in [("Hudson", (40.758, -74.01)),
+                              ("East River", (40.75, -73.96)),
+                              ("Reservoir", (40.785, -73.965))]:
+        x, z = local(lat, lon)
+        mats = material_at(faces, x, z)
+        has = any(m == "water" for _, m in mats)
+        print(f"water @ {label} local=({x:.0f},{z:.0f}): "
+              f"{'YES' if has else 'NO'} {mats[-3:]}")
+        if not has:
+            fails.append(f"no water at {label}")
+    # taxi checker duplicate sign check
+    verts, _ = load_obj("taxi_checker")
+    maxy = max(v[1] for v in verts)
+    print(f"taxi_checker maxY={maxy:.2f} (must be < 1.6, no roof sign)")
+    if maxy > 1.6:
+        fails.append("taxi_checker still has roof sign")
+    if fails:
+        print("FAIL:", "; ".join(fails))
+        return 1
+    print("ALL CHECKS PASS")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

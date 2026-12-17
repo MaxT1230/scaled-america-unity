@@ -29,6 +29,7 @@ public class TaxiController : MonoBehaviour {
   public float steerVis;    // smoothed steering -1..1
   Transform bodyRoot;
   float roll, pitch, suspY, prevSpeed, groundY = 0.34f;
+  float throttle; // smoothed gas/brake -1..1
   Vector3 vel;
   float bumpCooldown;
   Transform[] wheels; Transform wheelFL, wheelFR;
@@ -76,7 +77,24 @@ public class TaxiController : MonoBehaviour {
       if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) || leftHeld) steerIn -= 1f;
       if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) || rightHeld) steerIn += 1f;
       handbrake = Input.GetKey(KeyCode.Space) || driftHeld;
+      // gamepad: left stick steer, triggers/stick gas-brake,
+      // A/X handbrake (analog where the pad provides it)
+      try {
+        float padSteer = Input.GetAxisRaw("Horizontal");
+        if (Mathf.Abs(padSteer) > 0.14f && steerIn == 0f)
+          steerIn = Mathf.Clamp(padSteer, -1f, 1f);
+        float padGas = Input.GetAxisRaw("Vertical");
+        if (Mathf.Abs(padGas) > 0.14f && gas == 0f)
+          gas = Mathf.Clamp(padGas, -1f, 1f);
+        if (Input.GetKey(KeyCode.JoystickButton0) ||
+            Input.GetKey(KeyCode.JoystickButton2)) handbrake = true;
+        if (Input.GetKey(KeyCode.JoystickButton5)) boostOn = true;
+      } catch (System.Exception) { /* no pad axes: keys/touch only */ }
     }
+    // smooth throttle: ramp in/out instead of digital steps
+    throttle = Mathf.MoveTowards(throttle, gas,
+      (gas != 0f ? 5.5f : 7f) * dt);
+    gas = throttle;
     // steering rack: quick to apply, self-centers when released
     float steerRate = steerIn != 0f ? 7.5f : 9.5f;
     steerVis = Mathf.MoveTowards(steerVis, steerIn, steerRate * dt);
@@ -99,7 +117,7 @@ public class TaxiController : MonoBehaviour {
       // slight gear-step feel without a gearbox sim
       float gear = 1f - 0.10f * Mathf.Abs(Mathf.Sin(
         Mathf.Max(0f, CityData.UpsToMph(speed)) / 17f * Mathf.PI));
-      float accelMph = (6.5f + 14.5f * headroom) * gear *
+      float accelMph = (6.5f + 14.5f * headroom) * gear * Mathf.Abs(gas) *
                        (turbo ? 1.32f : 1f);
       if (speed < cap) vel += fwd * CityData.MphToUps(accelMph) * dt;
     } else if (gas < 0f) {

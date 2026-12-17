@@ -1229,28 +1229,9 @@ def make_taxi_checker():
     # rear plate + bumper strip
     wht.box(0,0.52,-2.85,0.72,0.30,0.05)
     blk.box(0,0.34,-2.84,2.3,0.16,0.07)
-    # clean roof sign covering the baked one: white box, spaced
-    # black TAXI letters both faces
-    sign=m.part("roofsign","white"); sign.box(0,1.98,-0.1,1.24,0.40,0.30)
-    blk.box(0,1.76,-0.1,0.9,0.10,0.22)
-    def glyph(kind,cx,cz):
-        t=0.05
-        if kind=="T":
-            blk.box(cx,2.10,cz,0.20,t,0.03); blk.box(cx,1.97,cz,t,0.30,0.03)
-        elif kind=="A":
-            blk.box(cx-0.08,1.98,cz,t,0.30,0.03)
-            blk.box(cx+0.08,1.98,cz,t,0.30,0.03)
-            blk.box(cx,2.11,cz,0.20,t,0.03); blk.box(cx,1.97,cz,0.14,t,0.03)
-        elif kind=="X":
-            for sgn in (-1,1):
-                for i in range(5):
-                    blk.box(cx+sgn*(i-2)*0.04,1.98+(i-2)*0.065,cz,0.06,0.08,0.03)
-        else:
-            blk.box(cx,2.11,cz,0.16,t,0.03); blk.box(cx,1.98,cz,t,0.28,0.03)
-            blk.box(cx,1.85,cz,0.16,t,0.03)
-    for i,kind in enumerate("TAXI"):
-        glyph(kind,-0.42+i*0.28,-0.27)   # rear face
-        glyph(kind, 0.42-i*0.28, 0.07)   # front face
+    # NO roof sign here: taxi_body (imported CC0 cab) already has a
+    # baked roof sign with TAXI letters; the overlay sign duplicated
+    # it as a floating mirrored TXAT (live-test defect).
     return m
 
 def make_car_detail():
@@ -1350,7 +1331,18 @@ MX_POLY = [(-117.1,32.5),(-114.8,32.5),(-111.0,31.4),(-108.2,31.8),
  (-92.0,15.0),(-97.0,16.0),(-102.0,18.0),(-105.5,20.5),(-108.0,23.0),
  (-110.5,24.5),(-112.5,29.0),(-114.8,31.5),(-116.5,31.8)]
 LAKES = [(47.0,-88.0,2.6,1.1),(44.0,-87.0,1.1,2.0),(44.5,-82.5,1.6,1.9),
-         (42.2,-81.0,2.0,0.75),(43.6,-77.8,1.8,0.65)]
+         (42.2,-81.0,2.0,0.75),(43.6,-77.8,1.8,0.65),
+         (41.2,-112.6,0.75,0.55),   # Great Salt Lake
+         (26.9,-80.8,0.42,0.36),    # Lake Okeechobee
+         (44.5,-73.35,0.28,1.0),    # Lake Champlain
+         (39.1,-120.0,0.30,0.22),   # Lake Tahoe
+         (33.3,-115.85,0.28,0.45),  # Salton Sea
+         (37.0,-111.3,0.55,0.30),   # Lake Powell
+         (36.1,-114.7,0.45,0.22),   # Lake Mead
+         (35.9,-114.6,0.20,0.35),   # Lake Mohave/Havasu
+         (48.0,-94.6,0.9,0.45),     # Lake of the Woods
+         (43.9,-103.4,0.25,0.18),   # Pactola etc (Black Hills)
+         (31.5,-93.8,0.35,0.25)]    # Toledo Bend
 RANGES = [([(-114,33),(-112,38),(-110,42),(-109,45),(-112,48)],46,2.3),
           ([(-118.5,35),(-120,39),(-121.2,41.5)],38,1.2),
           ([(-122,42),(-122,45),(-121.8,48.5)],34,1.1),
@@ -1368,7 +1360,21 @@ RIVERS = {
    (36.1,-112.1),(35.2,-114.6),(34.3,-114.2),(32.7,-114.6),(31.8,-114.8)],
  "river_riogrande": [(37.8,-107.5),(35.7,-105.9),(35.1,-106.7),(32.3,-106.8),
    (31.8,-106.5),(29.3,-104.0),(27.5,-99.5),(26.0,-97.2)],
- "river_hudson": [(43.9,-73.9),(42.7,-73.8),(41.7,-73.9),(40.8,-74.0)],
+ "river_hudson": [(43.9,-73.9),(42.7,-73.8),(41.7,-73.9),(40.9,-73.95),(40.7,-74.02),(40.55,-74.05)],
+ "river_eastriver": [(40.87,-73.93),(40.78,-73.95),(40.72,-73.97),(40.65,-74.02)],
+ "river_potomac": [(39.6,-78.6),(39.1,-77.8),(38.9,-77.05),(38.3,-76.9),(38.0,-76.3)],
+ "river_delaware": [(42.0,-75.2),(41.0,-75.0),(40.2,-74.9),(39.9,-75.15),(39.5,-75.5)],
+ "river_susquehanna": [(42.1,-75.9),(41.2,-76.0),(40.3,-76.9),(39.55,-76.1)],
+ "river_tennessee": [(35.95,-83.9),(35.0,-85.3),(34.7,-87.6),(37.05,-88.4)],
+ "river_arkansas": [(38.6,-106.3),(38.0,-102.8),(37.7,-97.3),(35.4,-94.4),(34.8,-92.3),(33.9,-91.1)],
+ "river_red": [(34.6,-100.5),(33.9,-96.6),(33.6,-94.0),(32.5,-93.7),(31.3,-91.8)],
+ "river_snake": [(43.8,-110.7),(42.6,-114.5),(43.6,-116.9),(45.9,-117.0),(46.2,-119.0)],
+ "river_sacramento": [(41.3,-122.3),(40.6,-122.4),(39.5,-121.9),(38.6,-121.5)],
+ "river_stlawrence": [(43.6,-76.2),(44.1,-76.5),(44.9,-75.0),(45.5,-73.6)],
+ "river_detroit": [(42.9,-82.5),(42.3,-83.1),(41.9,-83.2)],
+ "river_niagara": [(42.9,-78.9),(43.25,-79.05)],
+ "river_savannah": [(34.4,-83.1),(33.5,-81.9),(32.1,-81.1)],
+ "river_alabama": [(32.4,-86.3),(31.5,-87.1),(30.7,-87.9)],
  "river_columbia": [(49.0,-117.6),(46.2,-119.0),(45.7,-121.5),(46.2,-123.9)],
  "river_ohio": [(40.4,-80.0),(39.1,-84.5),(38.3,-85.8),(37.8,-87.9),(37.0,-89.2)],
 }
@@ -1544,7 +1550,10 @@ def make_rivers():
                                     ("water", 92, 0.42, "water")]:
             pass
         m = Model(name)
-        for wid, y, mat in [(150, 0.30, "sand"), (104, 0.44, "water")]:
+        # realistic widths (old 104u water = 3mi wide, flooded
+        # roads/cities); single-sided quads (the reversed duplicate
+        # z-fought/flickered); bank below water, both above terrain
+        for wid, y, mat in [(64, 0.16, "sand"), (46, 0.30, "water")]:
             part = m.part(mat, mat)
             for k in range(len(pp)-1):
                 ax, az = pp[k]; bx, bz = pp[k+1]
@@ -1552,8 +1561,6 @@ def make_rivers():
                 nx_, nz_ = -dz/L*wid/2, dx/L*wid/2
                 part.quad((ax-nx_, y, az-nz_), (ax+nx_, y, az+nz_),
                           (bx+nx_, y, bz+nz_), (bx-nx_, y, bz-nz_))
-                part.quad((ax+nx_, y, az+nz_), (ax-nx_, y, az-nz_),
-                          (bx-nx_, y, bz-nz_), (bx+nx_, y, bz+nz_))
         total += m.write()
     return total
 
