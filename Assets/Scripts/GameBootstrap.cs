@@ -2412,6 +2412,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       // next32 JUST SITES CODE: connector avenues deleted.
       // Sites has no connector/exit avenues; straight highways
       // meet the city grid directly.
+    }
     // next32 exit avenues deleted (not in Sites)
     // Bridges at real crossings, aligned ON the nearest interstate
     // centerline with the deck flush to the highway (no floating
