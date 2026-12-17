@@ -42,7 +42,7 @@ public class GameBootstrap : MonoBehaviour {
   RectTransform mapDot, mapTarget, bigMapDot, bigMapTarget, destArrow;
   RectTransform fuelFill, boostFill, dmgFill;
   // Drive Forever-style HUD (Max video, 2026-12-16)
-  Text dirSignText, dialText; RectTransform dialNeedle;
+  Text dirSignText, dirSignText2, cashTopText, dialText; RectTransform dialNeedle;
   GameObject bigMapPlate; float mapZoom = 1f;
   UnityEngine.UI.InputField mapSearch;
   RectTransform mapSearchDot;
@@ -112,7 +112,7 @@ public class GameBootstrap : MonoBehaviour {
   readonly List<Transform> rotors = new List<Transform>();
   readonly List<TrafficCar> trafficPool = new List<TrafficCar>();
   GameObject skyDome, sunDisc;
-  float trafficT; float bumpSfxCooldown;
+  float trafficT; float bumpSfxCooldown; float damageCooldown;
   struct SolidBox { public Vector3 c; public Vector2 half; public float cos, sin, height; }
   readonly Dictionary<long, List<SolidBox>> solidGrid =
     new Dictionary<long, List<SolidBox>>();
@@ -343,6 +343,7 @@ public class GameBootstrap : MonoBehaviour {
       // dictionary initializer throws at type load and the game
       // hangs on the blue camera-clear screen with no UI.
       {"signboard", new Color(0.08f,0.42f,0.24f)},
+      {"bikelane", new Color(0.10f,0.48f,0.30f)},
       {"storeglass", new Color(0.38f,0.56f,0.68f)},
       {"gold", new Color(0.95f,0.72f,0.20f)},
       {"pink", new Color(0.90f,0.20f,0.45f)},
@@ -368,7 +369,7 @@ public class GameBootstrap : MonoBehaviour {
     new Dictionary<string, Color> {
       {"sign", new Color(1f,0.98f,0.90f)}, {"headlight", new Color(1f,0.95f,0.70f)},
       {"taillight", new Color(0.90f,0.12f,0.12f)}, {"gold", new Color(1f,0.75f,0.20f)},
-      {"lamp", new Color(1f,0.90f,0.55f)}, {"beacon", new Color(0.55f,0.88f,0.62f)},
+      {"lamp", new Color(1f,0.90f,0.55f)}, {"beacon", new Color(0.45f,0.78f,0.55f)},
     };
 
   static readonly Dictionary<string, Material> texCache =
@@ -815,6 +816,18 @@ public class GameBootstrap : MonoBehaviour {
     tm.color = c;
   }
 
+  // Sign text on BOTH faces, correctly oriented each side: a single
+  // TextMesh reads mirrored from behind (IIXAT/EXIT live defect).
+  // Face A (+Z local) rotY 180, face B (-Z local) rotY 0 -- the
+  // pairing verified on the exit signs.
+  void SignTextBoth(Transform parent, string text, Vector3 localPos,
+                    float size, Color c, float faceOff = 0.24f) {
+    SignText(parent, text,
+             new Vector3(localPos.x, localPos.y, faceOff), size, c, 180f);
+    SignText(parent, text,
+             new Vector3(localPos.x, localPos.y, -faceOff), size, c, 0f);
+  }
+
 
   // ---------------- solid world (no driving through objects) ----
   void AddSolid(Vector3 center, float halfX, float halfZ, float rotYDeg,
@@ -1239,15 +1252,57 @@ public class GameBootstrap : MonoBehaviour {
                                 Vector3.one * 1.35f, faceYaw,
                                 Color.white, false);
           if (sign) {
-            SignText(sign.transform, "EXIT " +
-              lab.Replace(" EXIT", ""),
-              new Vector3(0, 5.3f, 0.24f), 0.42f, Color.white, 180f);
-            SignText(sign.transform, "EXIT " +
-              lab.Replace(" EXIT", ""),
-              new Vector3(0, 5.3f, -0.24f), 0.42f, Color.white, 0f);
+            SignTextBoth(sign.transform,
+              "EXIT " + lab.Replace(" EXIT", ""),
+              new Vector3(0, 5.3f, 0f), 0.42f, Color.white);
           }
           AddSolidCircle(sp, 1.2f);
           break;
+        }
+      }
+      // traffic signals / stop signs / street-name blades at real
+      // intersections (baked from OSM endpoint clusters), each
+      // validated clear of the carriageway before placement
+      if (info.signals != null) {
+        int placedSig = 0;
+        int step = Mathf.Max(1, info.signals.GetLength(0) / 150);
+        for (int i = 0; i < info.signals.GetLength(0) && placedSig < 150;
+             i += step) {
+          Vector3 sp = p + new Vector3(info.signals[i,0], 0.34f,
+                                       info.signals[i,1]);
+          if (RealStreetClearance(c.n, sp) < 1.1f) continue;
+          if (DistToConnectors(sp) < 15f) continue;
+          float yaw = info.signals[i,2];
+          bool isSignal = info.signals[i,3] < 0.5f;
+          var sig = SpawnModel(cityT,
+            isSignal ? "traffic_light" : "stop_sign", sp,
+            Vector3.one * (isSignal ? 0.95f : 2.1f), yaw,
+            Color.white, false);
+          if (!sig) continue;
+          placedSig++;
+          if (!isSignal)
+            SignTextBoth(sig.transform, "STOP",
+                         new Vector3(0, 2.55f, 0f), 0.30f,
+                         Color.white, 0.20f);
+          AddSolidCircle(sp, 0.55f);
+          string nm = (info.signalNames != null &&
+                       i < info.signalNames.Length)
+                      ? info.signalNames[i] : "";
+          if (nm.Contains("|")) {
+            var blade = SpawnModel(cityT, "street_name_sign",
+              sp + new Vector3(2.2f, 0f, 2.2f), Vector3.one * 0.85f,
+              yaw, Color.white, false);
+            if (blade) {
+              string[] parts = nm.Split('|');
+              SignTextBoth(blade.transform, parts[0],
+                           new Vector3(0, 6.35f, 0f), 0.42f,
+                           Color.white, 0.14f);
+              if (parts.Length > 1)
+                SignTextBoth(blade.transform, parts[1],
+                             new Vector3(0, 5.15f, 0f), 0.42f,
+                             Color.white, 0.14f);
+            }
+          }
         }
       }
       BuildWelcomeSign(cityT, c, p);
@@ -1355,6 +1410,28 @@ public class GameBootstrap : MonoBehaviour {
                      Vector3.one * 0.92f, 0f, Color.white, false);
           AddSolidCircle(tp, 0.55f);
         }
+      foreach (int ix in new[] { -60, 60 })
+        foreach (int iz in new[] { -60, 60 }) {
+          Vector3 tp = p + new Vector3(ix - 13.5f, 0.26f, iz + 13.5f);
+          if (!ClearOfRoads(tp, 1.5f)) continue;
+          var stop = SpawnModel(cityT, "stop_sign", tp,
+                     Vector3.one * 2.1f, 180f, Color.white, false);
+          if (stop) {
+            SignTextBoth(stop.transform, "STOP",
+                         new Vector3(0, 2.55f, 0f), 0.30f,
+                         Color.white, 0.20f);
+            AddSolidCircle(tp, 0.55f);
+          }
+        }
+      var nameBlade = SpawnModel(cityT, "street_name_sign",
+        p + new Vector3(13.5f, 0.26f, 13.5f), Vector3.one * 0.9f,
+        0f, Color.white, false);
+      if (nameBlade && ClearOfRoads(p + new Vector3(13.5f, 0f, 13.5f), 1.5f)) {
+        SignTextBoth(nameBlade.transform, "Main Street",
+                     new Vector3(0, 6.35f, 0f), 0.42f, Color.white, 0.14f);
+        SignTextBoth(nameBlade.transform, "1st Avenue",
+                     new Vector3(0, 5.15f, 0f), 0.42f, Color.white, 0.14f);
+      }
       Vector3 fp = p + new Vector3(-30f, 0.26f, -30f);
       if (ClearOfRoads(fp, 3f))
         SpawnModel(cityT, "flag", fp,
@@ -1401,12 +1478,13 @@ public class GameBootstrap : MonoBehaviour {
                              Color.white, false);
     AddSolid(signPos, 0.6f, 7.2f, signRot, 9f);
     if (welcome) {
-      SignText(welcome.transform, "WELCOME TO", new Vector3(0, 6.55f, 0.24f),
-               0.30f, Color.white, 180f);
-      SignText(welcome.transform, c.n.ToUpper(), new Vector3(0, 5.15f, 0.24f),
-               c.n.Length > 13 ? 0.34f : 0.46f, Color.white, 180f);
-      SignText(welcome.transform, c.s, new Vector3(0, 4.15f, 0.24f),
-               0.30f, new Color(1f, 0.85f, 0.4f), 180f);
+      SignTextBoth(welcome.transform, "WELCOME TO",
+                   new Vector3(0, 6.55f, 0f), 0.30f, Color.white);
+      SignTextBoth(welcome.transform, c.n.ToUpper(),
+                   new Vector3(0, 5.15f, 0f),
+                   c.n.Length > 13 ? 0.34f : 0.46f, Color.white);
+      SignTextBoth(welcome.transform, c.s, new Vector3(0, 4.15f, 0f),
+                   0.30f, new Color(1f, 0.85f, 0.4f));
     }
   }
 
@@ -1579,9 +1657,9 @@ public class GameBootstrap : MonoBehaviour {
             var shield = SpawnModel(chunk.transform, "shield", sp,
               Vector3.one * 2.2f, ang + (sgn > 0 ? 180f : 0f),
               Color.white, false);
-            if (shield) SignText(shield.transform,
-              r.hw.Split('·')[0], new Vector3(0, 5.05f, 0.30f), 0.52f,
-              Color.white, 180f);
+            if (shield) SignTextBoth(shield.transform,
+              r.hw.Split('·')[0], new Vector3(0, 5.05f, 0f), 0.52f,
+              Color.white, 0.30f);
           }
         }
         if (!InsideDowntown(mid, 80f) &&
@@ -1589,12 +1667,12 @@ public class GameBootstrap : MonoBehaviour {
           var gantry = SpawnModel(chunk.transform, "sign_gantry", mid,
             Vector3.one * 1.05f, ang + 180f, Color.white, false);
           if (gantry) {
-            SignText(gantry.transform, r.hw.Split('·')[0] + "  " +
+            SignTextBoth(gantry.transform, r.hw.Split('·')[0] + "  " +
               CityData.Cities[CityIndex(r.b)].n.ToUpper(),
-              new Vector3(-9.5f, 9.6f, 0.62f), 0.62f, Color.white, 180f);
-            SignText(gantry.transform, "EXIT  " +
+              new Vector3(9.5f, 9.6f, 0f), 0.62f, Color.white, 0.62f);
+            SignTextBoth(gantry.transform, "EXIT  " +
               CityData.Cities[CityIndex(r.a)].n.ToUpper(),
-              new Vector3(9.5f, 9.6f, 0.62f), 0.62f, Color.white, 180f);
+              new Vector3(-9.5f, 9.6f, 0f), 0.62f, Color.white, 0.62f);
           }
         }
         if (i % 11 == 6 && chunks > 10 && !InsideDowntown(mid, 160f)) {  // overpass
@@ -1607,9 +1685,9 @@ public class GameBootstrap : MonoBehaviour {
           var bb = SpawnModel(chunk.transform, "billboard", bp,
             Vector3.one * 1.25f, ang + 180f,
             billCols[Random.Range(0, billCols.Length)], false);
-          if (bb) SignText(bb.transform,
+          if (bb) SignTextBoth(bb.transform,
             billTexts[Random.Range(0, billTexts.Length)],
-            new Vector3(0, 15.5f, 0.52f), 1.05f, Color.white, 180f);
+            new Vector3(0, 15.5f, 0f), 1.05f, Color.white, 0.52f);
         }
         if (i % 15 == 7 && !InsideDowntown(mid, 420f)) {  // rest stop
           Vector3 rp = mid - side * 52f;
@@ -1759,13 +1837,13 @@ public class GameBootstrap : MonoBehaviour {
                                   Vector3.one * 0.82f, gAng + 180f,
                                   Color.white, false);
           if (gantry) {
-            SignText(gantry.transform, r.hw.Split('·')[0] + "  " +
+            SignTextBoth(gantry.transform, r.hw.Split('·')[0] + "  " +
               CityData.Cities[CityIndex(end.Item3 ? r.a : r.b)].n
                 .ToUpper(),
-              new Vector3(-9.5f, 9.6f, 0.62f), 0.62f, Color.white, 180f);
-            SignText(gantry.transform, "EXIT  " +
+              new Vector3(9.5f, 9.6f, 0f), 0.62f, Color.white, 0.62f);
+            SignTextBoth(gantry.transform, "EXIT  " +
               CityData.Cities[CityIndex(end.Item2)].n.ToUpper(),
-              new Vector3(9.5f, 9.6f, 0.62f), 0.62f, Color.white, 180f);
+              new Vector3(-9.5f, 9.6f, 0f), 0.62f, Color.white, 0.62f);
           }
         }
         // merge signage: shield + green guide sign at the ramp
@@ -1775,18 +1853,18 @@ public class GameBootstrap : MonoBehaviour {
         var shield = SpawnModel(roads, "shield", signPos,
                                 Vector3.one * 2.4f, mAng + 180f,
                                 Color.white, false);
-        if (shield) SignText(shield.transform, r.hw.Split('·')[0],
-                             new Vector3(0, 5.05f, 0.30f), 0.52f,
-                             Color.white, 180f);
+        if (shield) SignTextBoth(shield.transform, r.hw.Split('·')[0],
+                             new Vector3(0, 5.05f, 0f), 0.52f,
+                             Color.white, 0.30f);
         Vector3 guidePos = city + dirOut * (dirR + 60f) +
                            new Vector3(dirOut.z, 0f, -dirOut.x) * 21f;
         var guide = SpawnModel(roads, "roadsign", guidePos,
                                Vector3.one * 1.9f, mAng + 180f,
                                Color.white, false);
-        if (guide) SignText(guide.transform,
+        if (guide) SignTextBoth(guide.transform,
           r.hw.Split('·')[0] + " " +
           CityData.Cities[CityIndex(end.Item3 ? r.a : r.b)].n.ToUpper(),
-          new Vector3(0, 5.3f, 0.24f), 0.40f, Color.white, 180f);
+          new Vector3(0, 5.3f, 0f), 0.40f, Color.white);
       }
     }
     foreach (var c in CityData.Cities) {
@@ -1871,10 +1949,8 @@ public class GameBootstrap : MonoBehaviour {
                             Vector3.one * 1.7f, yaw + 180f,
                             Color.white, false);
       if (sign) {
-        SignText(sign.transform, cr.Item1.ToUpper(),
-                 new Vector3(0, 5.3f, 0.24f), 0.34f, Color.white, 180f);
-        SignText(sign.transform, cr.Item1.ToUpper(),
-                 new Vector3(0, 5.3f, -0.24f), 0.34f, Color.white, 0f);
+        SignTextBoth(sign.transform, cr.Item1.ToUpper(),
+                     new Vector3(0, 5.3f, 0f), 0.34f, Color.white);
       }
     }
   }
@@ -1887,6 +1963,22 @@ public class GameBootstrap : MonoBehaviour {
     void PlaceReal(string city, string model, float lat, float lon,
                    float scale, float rotY, float halfFoot) {
       Vector3 lp = RealLocal(city, lat, lon);
+      bool exempt = model == "landmark_liberty" ||
+                    model == "landmark_goldengate" ||
+                    model == "landmark_hollywood";
+      if (!exempt && !ClearOfRoads(lp, halfFoot * scale, city)) {
+        bool found = false;
+        for (float r = 14f; r <= 84f && !found; r += 14f)
+          for (int k = 0; k < 12 && !found; k++) {
+            float a = k * 30f * Mathf.Deg2Rad;
+            Vector3 cand = lp + new Vector3(Mathf.Cos(a) * r, 0f,
+                                            Mathf.Sin(a) * r);
+            if (ClearOfRoads(cand, halfFoot * scale, city)) {
+              lp = cand; found = true;
+            }
+          }
+        if (!found) return; // never a tower in the street
+      }
       SpawnModel(world, model, lp, Vector3.one * scale, rotY, Color.white);
       if (ClearOfRoads(lp, halfFoot * scale, city))
         AddSolid(lp, halfFoot * scale, halfFoot * scale, rotY, 90f);
@@ -2152,7 +2244,7 @@ public class GameBootstrap : MonoBehaviour {
     beacon = new GameObject("FareBeacon");
     beacon.transform.SetParent(world);
     var bm = SpawnModel(beacon.transform, "beacon", Vector3.zero,
-                        Vector3.one, 0f, Color.white, false);
+                        Vector3.one * 0.62f, 0f, Color.white, false);
     if (bm) beaconRenderer = bm.GetComponentInChildren<Renderer>();
     passenger = new GameObject("Passenger");
     passenger.transform.SetParent(world);
@@ -2724,11 +2816,9 @@ public class GameBootstrap : MonoBehaviour {
     Circle(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
            new Vector2(-12, -12), 164f, new Color(1f, 1f, 1f, 0.85f));
     var map = Circle(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
-           new Vector2(-15, -15), 158f, new Color(0.10f, 0.32f, 0.58f, 0.96f));
+           new Vector2(-15, -15), 158f, new Color(0.05f, 0.09f, 0.07f, 0.96f));
     DrawMapLand(map.transform, 68f, 62f);
-    MakeText(map.transform, "USA", new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-             new Vector2(0, -14), new Vector2(80, 22), TextAnchor.MiddleCenter, 15,
-             new Color(1f, 1f, 1f, 0.75f));
+
     mapTarget = MakeDot(map.transform, GoldCol, 13f);
     mapDot = MakeDot(map.transform, Color.white, 11f);
     var street = Plate(hudRoot.transform, new Vector2(1, 1), new Vector2(1, 1),
@@ -2744,15 +2834,38 @@ public class GameBootstrap : MonoBehaviour {
     lmRt.sizeDelta = new Vector2(158f, 158f);
     localMapRoot = lm.transform;
     // green overhead direction sign (real street + distance)
-    var dirSign = MakePanel(hudRoot.transform, new Vector2(0.5f, 1),
-      new Vector2(0.5f, 1), new Vector2(30, -96), new Vector2(560, 54),
-      new Color(0.03f, 0.38f, 0.20f, 0.94f));
-    var dirOl = dirSign.AddComponent<Outline>();
-    dirOl.effectColor = new Color(1f, 1f, 1f, 0.85f);
-    dirOl.effectDistance = new Vector2(2f, -2f);
-    dirSignText = MakeText(dirSign.transform, "—",
-      new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-      new Vector2(544, 46), TextAnchor.MiddleCenter, 27, Color.white);
+    // TWO green signs top-center like the Drive Forever video:
+    // left = street behind/left, right = street ahead/right
+    for (int si = 0; si < 2; si++) {
+      var dirSign = MakePanel(hudRoot.transform, new Vector2(0.5f, 1),
+        new Vector2(0.5f, 1),
+        new Vector2(si == 0 ? -178 : 178, -96), new Vector2(340, 66),
+        new Color(0.03f, 0.42f, 0.22f, 0.96f));
+      var dirOl = dirSign.AddComponent<Outline>();
+      dirOl.effectColor = new Color(1f, 1f, 1f, 0.9f);
+      dirOl.effectDistance = new Vector2(2f, -2f);
+      var dt = MakeText(dirSign.transform, "—",
+        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+        new Vector2(328, 58), TextAnchor.MiddleCenter, 25, Color.white);
+      dt.resizeTextForBestFit = true;
+      dt.resizeTextMinSize = 15; dt.resizeTextMaxSize = 25;
+      if (si == 0) dirSignText2 = dt; else dirSignText = dt;
+    }
+    // cash top-right like the video (plate keeps the full HUD)
+    cashTopText = MakeText(hudRoot.transform, "$" + cash,
+      new Vector2(1, 1), new Vector2(1, 1), new Vector2(-196, -64),
+      new Vector2(170, 40), TextAnchor.MiddleRight, 32, Color.white);
+    // left icon column: menu / camera / reset (video)
+    string[] icons = { "☰", "📷", "⟲" };
+    for (int i = 0; i < 3; i++) {
+      int idx = i;
+      MakeClickButton(hudRoot.transform, icons[i], new Vector2(0, 1),
+        new Vector2(0, 1), new Vector2(16, -424 - i * 76),
+        new Vector2(64, 64), 30, new Color(0f, 0f, 0f, 0.25f),
+        () => { if (idx == 0) morePanel.SetActive(!morePanel.activeSelf);
+                else if (idx == 1) HudButton(5);
+                else MoreButton(2); });
+    }
     // round speedometer dial, bottom-right above the pedals
     Circle(hudRoot.transform, new Vector2(1, 0), new Vector2(1, 0),
            new Vector2(-18, 246), 154f, new Color(1f,1f,1f,0.9f));
@@ -2764,12 +2877,13 @@ public class GameBootstrap : MonoBehaviour {
       var tick = MakeText(dial.transform, "" + (i * 10),
         new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
         new Vector2(-Mathf.Sin(a) * 56f, Mathf.Cos(a) * 56f),
-        new Vector2(34, 20), TextAnchor.MiddleCenter, 13, Color.white);
+        new Vector2(34, 20), TextAnchor.MiddleCenter, 13,
+        new Color(0.95f, 0.45f, 0.75f, 1f));
       tick.raycastTarget = false;
     }
     var needle = MakePanel(dial.transform, new Vector2(0.5f, 0.5f),
       new Vector2(0.5f, 0f), Vector2.zero, new Vector2(5, 58),
-      new Color(0.92f, 0.18f, 0.14f, 1f));
+      new Color(0.95f, 0.30f, 0.65f, 1f));
     dialNeedle = needle.GetComponent<RectTransform>();
     dialNeedle.localRotation = Quaternion.Euler(0f, 0f, 120f);
     dialText = MakeText(dial.transform, "0 MPH",
@@ -2835,7 +2949,7 @@ public class GameBootstrap : MonoBehaviour {
     // --- full map overlay (Sites #map-overlay) ---
     mapOverlay = MakePanel(hudRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                            Vector2.zero, new Vector2(1280, 720),
-                           new Color(0.02f, 0.05f, 0.1f, 0.94f));
+                           new Color(0.03f, 0.07f, 0.05f, 0.96f));
     var big = Plate(mapOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                     new Vector2(0, 36), new Vector2(980, 520));
     bigMapPlate = big;
@@ -2854,14 +2968,14 @@ public class GameBootstrap : MonoBehaviour {
              new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-400, 38),
              new Vector2(400, 30), TextAnchor.MiddleCenter, 18,
              new Color(0.725f, 0.796f, 0.867f, 1f));
-    MakeClickButton(mapOverlay.transform, "CLOSE MAP", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
-                    new Vector2(390, 22), new Vector2(240, 64), 21,
-                    new Color(1f, 1f, 1f, 0.12f), () => mapOverlay.SetActive(false));
+    MakeClickButton(mapOverlay.transform, "✕ Close map", new Vector2(1, 1), new Vector2(1, 1),
+                    new Vector2(-24, -18), new Vector2(250, 64), 24,
+                    new Color(0f, 0f, 0f, 0.45f), () => mapOverlay.SetActive(false));
     // Drive Forever-style map controls: search, zoom, recentre
     var searchGo = new GameObject("MapSearch");
     searchGo.transform.SetParent(mapOverlay.transform, false);
     var searchImg = searchGo.AddComponent<Image>();
-    searchImg.color = new Color(1f, 1f, 1f, 0.96f);
+    searchImg.color = new Color(0.05f, 0.03f, 0.10f, 0.96f);
     var searchRt = searchGo.GetComponent<RectTransform>();
     searchRt.anchorMin = searchRt.anchorMax = new Vector2(0.5f, 1f);
     searchRt.pivot = new Vector2(0.5f, 1f);
@@ -2871,7 +2985,7 @@ public class GameBootstrap : MonoBehaviour {
     var searchText = MakeText(searchGo.transform, "",
       new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0),
       new Vector2(488, 44), TextAnchor.MiddleLeft, 24,
-      new Color(0.08f, 0.10f, 0.14f));
+      Color.white);
     var searchPh = MakeText(searchGo.transform, "Search city…",
       new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0),
       new Vector2(488, 44), TextAnchor.MiddleLeft, 24,
@@ -2918,21 +3032,22 @@ public class GameBootstrap : MonoBehaviour {
     photoFlash.SetActive(false);
 
     // --- touch controls (Sites #touch-ui): steer left, pedals right ---
-    var steerCol = new Color(0.031f, 0.071f, 0.133f, 0.55f);
-    MakeHoldButton(hudRoot.transform, "< LEFT", false, new Vector2(14, 14),
+    var steerCol = new Color(0f, 0f, 0f, 0.16f);
+    var pedalCol = new Color(0.62f, 0.64f, 0.66f, 0.78f);
+    MakeHoldButton(hudRoot.transform, "‹", false, new Vector2(14, 14),
                    new Vector2(172, 172), steerCol, v => taxi.leftHeld = v);
-    MakeHoldButton(hudRoot.transform, "RIGHT >", false, new Vector2(198, 14),
+    MakeHoldButton(hudRoot.transform, "›", false, new Vector2(198, 14),
                    new Vector2(172, 172), steerCol, v => taxi.rightHeld = v);
     MakeHoldButton(hudRoot.transform, "DRIFT", true, new Vector2(-552, 14),
-                   new Vector2(142, 142), steerCol, v => taxi.driftHeld = v);
+                   new Vector2(142, 142), pedalCol, v => taxi.driftHeld = v);
     MakeHoldButton(hudRoot.transform, "TURBO", true, new Vector2(-396, 14),
-                   new Vector2(142, 142), new Color(0.078f, 0.235f, 0.353f, 0.58f),
+                   new Vector2(142, 142), pedalCol,
                    v => taxi.turboHeld = v);
     MakeHoldButton(hudRoot.transform, "BRAKE", true, new Vector2(-240, 14),
-                   new Vector2(150, 176), new Color(0.314f, 0.086f, 0.071f, 0.58f),
+                   new Vector2(150, 176), pedalCol,
                    v => taxi.brakeHeld = v);
     MakeHoldButton(hudRoot.transform, "GAS", true, new Vector2(-14, 14),
-                   new Vector2(176, 216), new Color(0.078f, 0.275f, 0.118f, 0.58f),
+                   new Vector2(176, 216), pedalCol,
                    v => taxi.gasHeld = v);
     hudRoot.SetActive(false);
 
@@ -3492,16 +3607,32 @@ public class GameBootstrap : MonoBehaviour {
                      Input.GetKey(KeyCode.RightShift);
     taxi.boostOn = wantTurbo && boost > 0f && fuel > 0f;
     boost = Mathf.Clamp(boost + (taxi.boostOn ? -16f : 7f) * Time.deltaTime, 0f, 100f);
-    if (taxi.bumpedFlag) { taxi.bumpedFlag = false; damage = Mathf.Min(100f, damage + 6f); }
+    // Damage scaled by impact speed with a cooldown: lastImpact is
+    // units/sec (72 MPH = 40.8), and wedged contact re-reported it
+    // every frame -- one traffic hit read 100% (live defect).
+    // Now: <8 MPH scrape ~0-1%, 25 MPH ~4%, 50 MPH ~10%, capped
+    // 14% per hit, at most one damage event per 1.4s.
+    damageCooldown -= Time.deltaTime;
+    if (taxi.bumpedFlag) {
+      taxi.bumpedFlag = false;
+      if (damageCooldown <= 0f) {
+        damage = Mathf.Min(100f, damage + 1.5f);
+        damageCooldown = 1.4f;
+      }
+    }
     bumpSfxCooldown -= Time.deltaTime;
     if (taxi.lastImpact > 0.35f) {
-      float add = Mathf.Clamp(taxi.lastImpact * 0.9f, 2f, 18f);
-      damage = Mathf.Min(100f, damage + add);
-      ShowToast("💥 CRASH!", "Damage " +
-        Mathf.RoundToInt(damage) + "% — stop in a city to repair");
-      if (chase) chase.Shake(Mathf.Clamp01(add / 14f));
-      if (bumpSfxCooldown <= 0f) {
-        PlayThud(Mathf.Clamp01(add / 16f)); bumpSfxCooldown = 0.35f;
+      float impactMph = CityData.UpsToMph(taxi.lastImpact);
+      float add = Mathf.Clamp((impactMph - 6f) * 0.20f, 0f, 14f);
+      if (add > 0.4f && damageCooldown <= 0f) {
+        damage = Mathf.Min(100f, damage + add);
+        damageCooldown = 1.4f;
+        ShowToast("💥 CRASH!", "Damage " +
+          Mathf.RoundToInt(damage) + "% — stop in a city to repair");
+        if (chase) chase.Shake(Mathf.Clamp01(add / 14f));
+        if (bumpSfxCooldown <= 0f) {
+          PlayThud(Mathf.Clamp01(add / 16f)); bumpSfxCooldown = 0.35f;
+        }
       }
     }
     taxi.lastImpact = 0f;
@@ -3588,6 +3719,10 @@ public class GameBootstrap : MonoBehaviour {
                                         out streetArrow);
       if (streetText) streetText.text = onNamed && streetDist < 14f
         ? streetName : nearCity.n + ", " + nearCity.s;
+      if (cashTopText) cashTopText.text = "$" + cash.ToString("N0");
+      if (dirSignText2)
+        dirSignText2.text = onNamed
+          ? "← " + streetName : "← " + nearCity.n;
       if (dirSignText) {
         if (!string.IsNullOrEmpty(guidanceText) && dist > 420f) {
           dirSignText.text = guidanceText;

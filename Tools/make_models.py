@@ -761,12 +761,12 @@ def make_beacon():
     # (Was a 140-tall, r22 bright-green pillar that ate the skyline.)
     m=Model("beacon")
     ring=m.part("ring","beacon")
-    ring.cylinder(0,0.22,0,7.5,7.5,0.44,seg=36)
-    ring.cylinder(0,0.55,0,4.6,4.6,0.34,seg=28)
+    ring.cylinder(0,0.22,0,4.4,4.4,0.44,seg=36)
+    ring.cylinder(0,0.55,0,2.7,2.7,0.34,seg=28)
     pil=m.part("pillar","beacon")
-    pil.cylinder(0,21,0,0.85,0.45,42,seg=14)
+    pil.cylinder(0,13,0,0.42,0.24,26,seg=14)
     orb=m.part("orb","beacon")
-    orb.sphere(0,44.5,0,2.1,seg=14,rings=10)
+    orb.sphere(0,27.5,0,1.15,seg=14,rings=10)
     return m
 
 def make_tree():
@@ -1197,6 +1197,16 @@ def make_avenue():
         lane.box(sx*8.9,0.36,0,0.32,0.04,L)         # edge line
         for z in range(-44,50,24):
             lane.box(sx*4.85,0.36,z,0.34,0.04,11)   # lane dashes
+    park=m.part("parking","lane")
+    for sx in (-1,1):
+        park.box(sx*7.0,0.355,0,0.26,0.04,L)        # parking-lane line
+        for z in range(-46,50,9):
+            park.box(sx*8.05,0.355,z,2.0,0.04,0.30) # stall ticks
+    bike=m.part("bikelane","bikelane")
+    bike.box(8.0,0.345,0,1.6,0.03,L)                # green bike lane
+    for zz in (-47.5,47.5):                          # crosswalks
+        for k in range(-4,5):
+            lane.box(k*2.0,0.37,zz,1.05,0.04,3.4)
     med.box(0,0.30,0,1.7,0.42,L)                    # planted median
     yell.box(-1.15,0.36,0,0.3,0.04,L)
     yell.box(1.15,0.36,0,0.3,0.04,L)
@@ -1255,8 +1265,10 @@ def make_taxi_checker():
             letters.box(cx,y,cz,t,0.32,d)
             letters.box(cx,y-0.13,cz,0.16,t,d)
     for i,kind in enumerate("TAXI"):
-        glyph(kind,-0.42+i*0.28,-0.44)  # rear face, reads TAXI
-        glyph(kind, 0.42-i*0.28, 0.14)  # front face, reads TAXI
+        # importer negates X: pre-mirror so BOTH faces read TAXI
+        # in Unity (was IIXAT from behind, live test 2026-12-16)
+        glyph(kind, 0.42-i*0.28,-0.44)  # rear face
+        glyph(kind,-0.42+i*0.28, 0.14)  # front face
     return m
 
 def make_car_detail():
@@ -1651,6 +1663,13 @@ def make_highway():
         # mile marker post + green plate
         post.box(sx*18.2, 0.8, -250, 0.16, 1.6, 0.16)
         med.box(sx*18.2, 1.75, -250, 0.75, 0.95, 0.08)
+    for sx in (-1,1):  # pavement arrows in each carriageway
+        for zz in (-320, 180):
+            cx=sx*8.6
+            lane.tri((cx,0.50,zz+13),(cx-2.2,0.50,zz+2),(cx+2.2,0.50,zz+2))
+            lane.box(cx,0.50,zz-4,0.9,0.05,13)
+        for k in range(6):  # exit gore chevrons at chunk end
+            lane.box(sx*(13.6+k*0.55),0.50,452+k*7,2.6,0.05,0.55)
     med.box(0, 0.26, 0, 5.6, 0.52, L)                      # grass median
     conc.box(0, 0.75, 0, 0.85, 0.85, L)                    # concrete barrier
     conc.box(0, 1.23, 0, 1.15, 0.14, L)
@@ -1901,6 +1920,12 @@ def make_traffic_light():
     for i, mat in enumerate(["taillight", "gold", "beacon"]):
         lamp = m.part("lamp"+str(i), mat)
         lamp.cylinder(0, 8.25-i*0.72, 5.18, 0.26, 0.26, 0.12, seg=12, axis="z")
+    ped = m.part("pedsignal", "black")
+    ped.bevel_box(0.55, 3.6, 0.3, 0.7, 0.9, 0.5, 0.08)
+    walk = m.part("walklamp", "lamp")
+    walk.box(0.55, 3.75, 0.58, 0.4, 0.35, 0.05)
+    blade = m.part("nameblade", "signboard")
+    blade.bevel_box(0, 9.15, 2.3, 6.4, 0.95, 0.14, 0.07)
     base = m.part("base", "concrete")
     base.cylinder(0, 0.35, 0, 0.55, 0.45, 0.7, seg=10)
     return m
@@ -1924,8 +1949,16 @@ def make_city_grid():
         walk.box(s+10.2, 0.30, 0, 3.2, 0.22, 240)
         walk.box(0, 0.31, s-10.2, 240, 0.22, 3.2)
         walk.box(0, 0.31, s+10.2, 240, 0.22, 3.2)
-        yell.box(s, 0.37, 0, 0.4, 0.05, 240)
-        yell.box(0, 0.38, s, 240, 0.05, 0.4)
+        for o in (-0.42,0.42):  # double-yellow center
+            yell.box(s+o, 0.37, 0, 0.30, 0.05, 240)
+            yell.box(0, 0.38, s+o, 240, 0.05, 0.30)
+        for o in (-6.9,6.9):    # parking-lane lines + stalls
+            lane.box(s+o, 0.37, 0, 0.26, 0.05, 240)
+            lane.box(0, 0.38, s+o, 240, 0.05, 0.26)
+            for t in range(-114,116,11):
+                if abs(abs(t)-60)<15 or abs(t)<15: continue
+                lane.box(s+o+(1.0 if o>0 else -1.0),0.37,t,1.9,0.05,0.28)
+                lane.box(t,0.38,s+o+(1.0 if o>0 else -1.0),0.28,0.05,1.9)
         for t in range(-112, 116, 28):
             if abs(t) < 14 or abs(abs(t)-60) < 14: continue
             lane.box(s-4.2, 0.37, t, 0.32, 0.05, 12)
@@ -1957,12 +1990,27 @@ def make_shield():
     blue = m.part("shield", "shieldblue"); red = m.part("band", "shieldred")
     wht = m.part("border", "white")
     outline = [(-1.55,6.9),(1.55,6.9),(1.62,5.9),(1.25,4.7),(0,3.95),(-1.25,4.7),(-1.62,5.9)]
-    for part, sc, z in [(wht, 1.10, 0.0), (blue, 1.0, 0.07)]:
+    for part, sc, z in [(wht, 1.10, 0.0), (blue, 1.0, 0.07),
+                        (wht, 1.10, -0.14), (blue, 1.0, -0.07)]:
         pts = [(x*sc, 5.42+(y-5.42)*sc) for x, y in outline]
         for i in range(1, len(pts)-1):
             part.tri((pts[0][0], pts[0][1], z), (pts[i][0], pts[i][1], z),
                      (pts[i+1][0], pts[i+1][1], z))
     red.box(0, 6.62, 0.10, 3.0, 0.62, 0.05)
+    red.box(0, 6.62, -0.10, 3.0, 0.62, 0.05)
+    return m
+
+def make_street_name_sign():
+    """Green street-name blades on a pole (both faces, text in code)."""
+    m=Model("street_name_sign")
+    pole=m.part("pole","steel"); pole.cylinder(0,3.4,0,0.11,0.09,6.8,seg=8)
+    board=m.part("blades","signboard"); trim=m.part("trim","white")
+    board.bevel_box(0,6.35,0,7.6,1.05,0.16,0.08)
+    board.bevel_box(0,5.15,0,7.6,1.05,0.16,0.08)
+    for yy in (6.35,5.15):
+        for zz in (0.10,-0.10):
+            trim.box(0,yy+0.44,zz,7.3,0.12,0.04)
+            trim.box(0,yy-0.44,zz,7.3,0.12,0.04)
     return m
 
 def make_welcome_sign():
@@ -2166,6 +2214,12 @@ def make_lighthouse():
     gal = m.part("gallery", "black"); gal.cylinder(0, 30.6, 0, 2.7, 2.7, 0.7, seg=16)
     lamp = m.part("lamp", "lamp"); lamp.cylinder(0, 32.6, 0, 1.7, 1.7, 3.2, seg=12)
     roof = m.part("roof", "red"); roof.cylinder(0, 35.6, 0, 2.3, 0.2, 2.8, seg=12)
+    ped = m.part("pedsignal", "black")
+    ped.bevel_box(0.55, 3.6, 0.3, 0.7, 0.9, 0.5, 0.08)
+    walk = m.part("walklamp", "lamp")
+    walk.box(0.55, 3.75, 0.58, 0.4, 0.35, 0.05)
+    blade = m.part("nameblade", "signboard")
+    blade.bevel_box(0, 9.15, 2.3, 6.4, 0.95, 0.14, 0.07)
     base = m.part("base", "concrete"); base.cylinder(0, 0.6, 0, 5.2, 4.4, 1.2, seg=16)
     return m
 
@@ -2206,7 +2260,10 @@ def main():
         "tunnel_tube": make_tunnel_tube, "bridge": make_bridge,
         "terrain_america": None, "avenue_100": make_avenue,
         "highway_1000": make_highway, "sign_gantry": make_gantry,
-        "shield": make_shield,
+        "shield": make_shield, "street_name_sign": make_street_name_sign,
+        "beacon": make_beacon, "taxi_checker": make_taxi_checker,
+        "city_grid": make_city_grid, "traffic_light": make_traffic_light,
+        "roadsign": make_roadsign,
     }
     if only:
         total = 0
@@ -2228,7 +2285,7 @@ def main():
             make_needle(),make_whitehouse(),make_hollywood(),
             make_vegas(),make_highway(),make_ramp(),make_interchange(),
             make_bridge(),make_bridge_city(),make_bridge_truss(),make_tunnel_tube(),make_city_grid(),make_shield(),make_gantry(),
-            make_overpass(),make_welcome_sign(),make_billboard(),make_flag(),
+            make_overpass(),make_street_name_sign(),make_welcome_sign(),make_billboard(),make_flag(),
             make_rest_stop(),make_empire(),make_chrysler(),make_one_wtc(),make_willis(),make_transamerica(),make_washington_monument(),make_capitol(),make_la_tower(),make_stratosphere(),make_boa_atlanta(),make_reunion(),make_hancock(),make_miami_tower(),make_denver_tower(),make_avenue(),make_taxi_checker(),make_car_detail(),make_sea(),
             make_rock(),make_cloud(),make_bird(),make_turbine(),
             make_turbine_rotor(),make_water_tower(),make_barn(),

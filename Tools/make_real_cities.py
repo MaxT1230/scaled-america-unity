@@ -378,7 +378,8 @@ class Mesh:
                 "facade_c": (.62,.68,.78), "facade_d": (.80,.70,.62),
                 "facade_e": (.66,.58,.50), "facade_f": (.76,.74,.70),
                 "teal": (.10,.55,.55), "red": (.78,.16,.14),
-                "urbanground": (.23,.24,.27), "plaza": (.40,.40,.42)}
+                "urbanground": (.23,.24,.27), "plaza": (.40,.40,.42),
+                "bikelane": (.10,.48,.30), "orange": (.85,.42,.12)}
         mtl = [f"# materials for {name}"]
         for mat in order:
             r, g, b = cols.get(mat, (.7, .7, .7))
@@ -401,15 +402,35 @@ class Mesh:
                     "  assetBundleName:\n  assetBundleVariant:\n")
         return self.tris()
 
-def ribbon(mesh, pts, width, y, mat, uv_scale=14.0):
+def ribbon(mesh, pts, width, y, mat, uv_scale=14.0, offset=0.0):
     hw = width / 2
     for i in range(len(pts) - 1):
         ax, az = pts[i]; bx, bz = pts[i + 1]
         dx, dz = bx - ax, bz - az
         L = math.hypot(dx, dz) or 1
-        nx, nz = -dz / L * hw, dx / L * hw
-        mesh.quad(mat, (ax-nx, y, az-nz), (ax+nx, y, az+nz),
-                  (bx+nx, y, bz+nz), (bx-nx, y, bz-nz))
+        ux, uz = -dz / L, dx / L
+        nx, nz = ux * hw, uz * hw
+        ox, oz = ux * offset, uz * offset
+        mesh.quad(mat, (ax+ox-nx, y, az+oz-nz), (ax+ox+nx, y, az+oz+nz),
+                  (bx+ox+nx, y, bz+oz+nz), (bx+ox-nx, y, bz+oz-nz))
+
+def dash_line(mesh, pts, offset, y, mat="lane", dash=5.5, gap=7.0, w=0.30):
+    acc = 0.0
+    for i in range(len(pts) - 1):
+        a, b = pts[i], pts[i + 1]
+        dx, dz = b[0]-a[0], b[1]-a[1]
+        L = math.hypot(dx, dz) or 1
+        ux, uz = dx / L, dz / L
+        nx, nz = -uz, ux
+        d = dash - (acc % (dash + gap))
+        while d + dash < L - 3:
+            cx, cz = a[0] + ux*d + nx*offset, a[1] + uz*d + nz*offset
+            ex, ez = cx + ux*dash, cz + uz*dash
+            hw = w / 2
+            mesh.quad(mat, (cx-nx*hw, y, cz-nz*hw), (cx+nx*hw, y, cz+nz*hw),
+                      (ex+nx*hw, y, ez+nz*hw), (ex-nx*hw, y, ez-nz*hw))
+            d += dash + gap
+        acc += L
 
 def parse_height(tags):
     for k in ("height", "building:height"):
@@ -593,54 +614,189 @@ def build_city(spec, data):
                       (a[0], .95, a[1]), (b[0], .95, b[1]))
             seawall_segs += 1
 
-    # draw streets: sidewalk underlay, asphalt, median, dashes, arrows
+    # draw streets like real US roads (Max: "MAKE THE ROADS LIKE
+    # REAL LIFE"): sidewalk + curb, asphalt, solid white edge lines,
+    # parking-lane lines, lane dashes by REAL lane count, double-
+    # yellow center on two-way streets (none on one-ways), planted
+    # median + yellow edges on motorway/trunk, green bike lane on
+    # wide one-way avenues. Per-class heights stop z-fighting;
+    # bridge-tagged streets draw at ground level in downtowns.
     _y_by_cls = {"motorway": .40, "trunk": .39, "primary": .37,
                  "secondary": .355, "tertiary": .34,
                  "motorway_link": .385, "trunk_link": .385,
                  "primary_link": .36, "secondary_link": .35,
                  "tertiary_link": .335}
     for st in streets:
-        # bridge-tagged streets draw at ground level in downtowns:
-        # the old 5.6u deck + concrete pillar quads were the huge
-        # bridge structure / brown pillars blocking spawn streets.
-        # Per-class heights stop intersection z-fighting.
         y = _y_by_cls.get(st["cls"], .34)
-        if st["cls"] not in ("motorway", "motorway_link"):
-            ribbon(mesh, st["pts"], st["width"] + 2.6, y - 0.11, "sidewalk")
-        ribbon(mesh, st["pts"], st["width"], y,
+        _mx = sum(q[0] for q in st["pts"])/len(st["pts"])
+        _mz = sum(q[1] for q in st["pts"])/len(st["pts"])
+        _near = math.hypot(_mx, _mz) < 620
+        wdt = st["width"]; hw = wdt / 2
+        divided = st["cls"] in ("motorway", "trunk")
+        if st["cls"] in ("primary", "secondary", "trunk"):
+            ribbon(mesh, st["pts"], wdt + 3.4, y - 0.13, "sidewalk")
+            if _near and st["cls"] in ("primary", "secondary"):
+                for sgn in (1, -1):
+                    ribbon(mesh, st["pts"], 0.55, y - 0.045, "concrete",
+                           offset=sgn * (hw + 0.28))
+        ribbon(mesh, st["pts"], wdt, y,
                "asphalt" if st["cls"] in ("motorway", "trunk", "primary")
                else "asphalt2")
-        if st["cls"] in ("motorway", "trunk"):
+        if _near and st["cls"] != "tertiary":
+            for sgn in (1, -1):
+                ribbon(mesh, st["pts"], 0.30, y + 0.055, "lane",
+                       offset=sgn * (hw - 0.45))
+        if divided:
             ribbon(mesh, st["pts"], 3.4, y + 0.04, "median")
             ribbon(mesh, st["pts"], 0.9, y + 0.10, "concrete")
-        # center dashes + oneway arrows (bigger roads only)
-        if st["cls"] in ("tertiary_link",):
+            for sgn in (1, -1):
+                ribbon(mesh, st["pts"], 0.30, y + 0.06, "lance",
+                       offset=sgn * 2.05)
+        lanes = st["lanes"] or max(2, round(wdt / 2.7))
+        lanes = max(1, min(8, lanes))
+        if st["oneway"] or divided:
+            for k in range(1, lanes):
+                off = -hw + wdt * k / lanes
+                if divided and abs(off) < 2.4:
+                    continue
+                dash_line(mesh, st["pts"], off, y + 0.07)
+            if st["cls"] in ("primary", "secondary", "trunk"):
+                acc = 0.0
+                for i in range(len(st["pts"]) - 1):
+                    a, b = st["pts"][i], st["pts"][i + 1]
+                    dx, dz = b[0]-a[0], b[1]-a[1]
+                    L = math.hypot(dx, dz) or 1
+                    ux, uz = dx / L, dz / L
+                    if L > 42 and (acc // 130) != ((acc + L) // 130):
+                        cx, cz = (a[0]+b[0])/2, (a[1]+b[1])/2
+                        nx, nz = -uz * 1.7, ux * 1.7
+                        mesh.tri("lane", (cx+ux*4.6, y+0.09, cz+uz*4.6),
+                                 (cx-ux*3.4-nx, y+0.09, cz-uz*3.4-nz),
+                                 (cx-ux*3.4+nx, y+0.09, cz-uz*3.4+nz))
+                        mesh.quad("lane",
+                                  (cx-ux*7.2-uz*0.42, y+0.09, cz-uz*7.2+ux*0.42),
+                                  (cx-ux*7.2+uz*0.42, y+0.09, cz-uz*7.2-ux*0.42),
+                                  (cx-ux*3.2+uz*0.42, y+0.09, cz-uz*3.2-ux*0.42),
+                                  (cx-ux*3.2-uz*0.42, y+0.09, cz-uz*3.2+ux*0.42))
+                    acc += L
+        else:
+            for sgn in (1, -1):
+                ribbon(mesh, st["pts"], 0.30, y + 0.065, "lance",
+                       offset=sgn * 0.38)
+            per = max(1, lanes // 2)
+            for sgn in (1, -1):
+                for k in range(1, per):
+                    dash_line(mesh, st["pts"],
+                              sgn * (0.75 + (hw - 1.1) * k / per),
+                              y + 0.07)
+        if _near and not divided and st["cls"] in ("primary","secondary") and wdt >= 8.6:
+            for sgn in (1, -1):
+                ribbon(mesh, st["pts"], 0.26, y + 0.05, "lane",
+                       offset=sgn * (hw - 2.35))
+                dash_line(mesh, st["pts"], sgn * (hw - 1.15),
+                          y + 0.045, dash=0.35, gap=6.4, w=2.2)
+        if st["oneway"] and st["cls"] in ("primary", "secondary") \
+                and wdt >= 9.5 and slug in ("nyc", "chicago"):
+            ribbon(mesh, st["pts"], 1.7, y + 0.035, "bikelane",
+                   offset=-(hw - 1.25))
+            ribbon(mesh, st["pts"], 0.26, y + 0.06, "lane",
+                   offset=-(hw - 2.25))
+
+    # ---- intersections: crosswalks, stop lines, turn arrows ----
+    approaches = []
+    for st in streets:
+        if st["cls"] not in ("primary", "secondary", "tertiary"):
             continue
-        acc = 0.0
-        for i in range(len(st["pts"]) - 1):
-            a, b = st["pts"][i], st["pts"][i + 1]
-            dx, dz = b[0]-a[0], b[1]-a[1]
+        pts = st["pts"]
+        for end in (0, 1):
+            p = pts[0] if end == 0 else pts[-1]
+            q = pts[1] if end == 0 else pts[-2]
+            dx, dz = p[0]-q[0], p[1]-q[1]
             L = math.hypot(dx, dz) or 1
-            ux, uz = dx / L, dz / L
-            d = 9.0 - (acc % 18.0)
-            while d < L - 6:
-                cx, cz = a[0] + ux * d, a[1] + uz * d
-                nx, nz = -uz * 0.24, ux * 0.24
-                mesh.quad("lance" if st["cls"] in ("primary", "trunk")
-                          else "lane",
-                          (cx-ux*3.2-nx, y+0.09, cz-uz*3.2-nz),
-                          (cx-ux*3.2+nx, y+0.09, cz-uz*3.2+nz),
-                          (cx+ux*3.2+nx, y+0.09, cz+uz*3.2+nz),
-                          (cx+ux*3.2-nx, y+0.09, cz+uz*3.2-nz))
-                d += 18.0
-            acc += L
-            if st["oneway"] and st["cls"] in ("primary", "secondary") \
-               and i % 3 == 0 and L > 30:
-                cx, cz = (a[0]+b[0])/2, (a[1]+b[1])/2
-                nx, nz = -uz * 2.0, ux * 2.0
-                mesh.tri("lane", (cx+ux*4.5, y+0.10, cz+uz*4.5),
-                         (cx-ux*3.5-nx, y+0.10, cz-uz*3.5-nz),
-                         (cx-ux*3.5+nx, y+0.10, cz-uz*3.5+nz))
+            approaches.append({"p": p, "dir": (dx/L, dz/L),
+                               "w": st["width"], "cls": st["cls"],
+                               "name": st["name"], "oneway": st["oneway"],
+                               "y": _y_by_cls.get(st["cls"], .34)})
+    clusters = {}
+    for ap in approaches:
+        key = (round(ap["p"][0] / 9), round(ap["p"][1] / 9))
+        clusters.setdefault(key, []).append(ap)
+    signals = []
+    signal_names = []
+    xwalk_count = 0
+    for key, aps in clusters.items():
+        uniq = []
+        for ap in aps:
+            if any(ap["name"] == u["name"] and
+                   ap["dir"][0]*u["dir"][0] + ap["dir"][1]*u["dir"][1] > 0.92
+                   for u in uniq):
+                continue
+            uniq.append(ap)
+        if len(uniq) < 3:
+            if len(uniq) < 2:
+                continue
+            dot = abs(uniq[0]["dir"][0]*uniq[1]["dir"][0] +
+                      uniq[0]["dir"][1]*uniq[1]["dir"][1])
+            if dot > 0.85 or uniq[0]["name"] == uniq[1]["name"]:
+                continue
+        cx = sum(a["p"][0] for a in uniq) / len(uniq)
+        cz = sum(a["p"][1] for a in uniq) / len(uniq)
+        if math.hypot(cx, cz) > 470:
+            continue
+        names = []
+        for a in uniq:
+            if a["name"] and a["name"] not in names:
+                names.append(a["name"])
+        big = any(a["cls"] in ("primary", "secondary") for a in uniq)
+        for ap in uniq:
+            ux, uz = ap["dir"]
+            nx, nz = -uz, ux
+            cross_hw = min(9.5, max(
+                (o["w"] / 2 for o in uniq if o is not ap), default=5))
+            back = cross_hw + 1.6
+            bx, bz = cx - ux * back, cz - uz * back
+            hw2 = ap["w"] / 2 - 0.7
+            y = ap["y"] + 0.10
+            nbar = max(3, int((hw2 * 2) / 2.4))
+            for k in range(nbar):
+                off = -hw2 + (k + 0.5) * (hw2 * 2 / nbar)
+                px, pz = bx + nx * off, bz + nz * off
+                mesh.quad("lane",
+                          (px - ux*1.5 - nx*0.42, y, pz - uz*1.5 - nz*0.42),
+                          (px - ux*1.5 + nx*0.42, y, pz - uz*1.5 + nz*0.42),
+                          (px + ux*1.5 + nx*0.42, y, pz + uz*1.5 + nz*0.42),
+                          (px + ux*1.5 - nx*0.42, y, pz + uz*1.5 - nz*0.42))
+            xwalk_count += 1
+            sx, sz = cx - ux * (back + 2.6), cz - uz * (back + 2.6)
+            lo, hi = (-hw2, hw2) if ap["oneway"] else (-hw2, -0.6)
+            mesh.quad("lane",
+                      (sx + nx*lo - ux*0.3, y, sz + nz*lo - uz*0.3),
+                      (sx + nx*hi - ux*0.3, y, sz + nz*hi - uz*0.3),
+                      (sx + nx*hi + ux*0.3, y, sz + nz*hi + uz*0.3),
+                      (sx + nx*lo + ux*0.3, y, sz + nz*lo + uz*0.3))
+            if ap["cls"] in ("primary", "secondary"):
+                ax_, az_ = (cx - ux * (back + 10.5) - nx * ap["w"] * 0.22,
+                            cz - uz * (back + 10.5) - nz * ap["w"] * 0.22)
+                mesh.tri("lane",
+                         (ax_ + ux*3.6, y, az_ + uz*3.6),
+                         (ax_ - ux*1.6 - nx*1.35, y, az_ - uz*1.6 - nz*1.35),
+                         (ax_ - ux*1.6 + nx*1.35, y, az_ - uz*1.6 + nz*1.35))
+                mesh.quad("lane",
+                          (ax_ - ux*5.2 - nx*0.42, y, az_ - uz*5.2 - nz*0.42),
+                          (ax_ - ux*5.2 + nx*0.42, y, az_ - uz*5.2 + nz*0.42),
+                          (ax_ - ux*1.4 + nx*0.42, y, az_ - uz*1.4 + nz*0.42),
+                          (ax_ - ux*1.4 - nx*0.42, y, az_ - uz*1.4 - nz*0.42))
+        if len(signals) < 260:
+            ap0 = max(uniq, key=lambda a: a["w"])
+            ux, uz = ap0["dir"]; nx, nz = -uz, ux
+            px = cx + ux * (ap0["w"]/2 + 2.6) - nx * (ap0["w"]/2 + 2.8)
+            pz = cz + uz * (ap0["w"]/2 + 2.6) - nz * (ap0["w"]/2 + 2.8)
+            yaw = math.degrees(math.atan2(-ux, -uz))
+            signals.append([round(px, 1), round(pz, 1), round(yaw, 1),
+                            0 if big else 1])
+            signal_names.append("|".join(names[:2]) if names else "")
+    print(f"{slug}: crosswalks {xwalk_count}, signals/stops "
+          f"{len(signals)}")
 
     # buildings: tall/large first, inflate to playable min, validate
     def poly_area(poly):
@@ -725,10 +881,10 @@ def build_city(spec, data):
             poly = list(reversed(poly))
         cx = sum(q[0] for q in poly)/len(poly)
         cz = sum(q[1] for q in poly)/len(poly)
-        mat = "glass" if h > 62 and hsh % 3 else facades[hsh % 6]
+        mat = "glass" if h > 78 and hsh % 4 == 0 else facades[hsh % 6]
         if h < 16 and hsh % 4 == 0:
             mat = "brick"
-        base_y, store_h = -0.06, min(3.4, h*0.35)
+        base_y, store_h = -0.35, min(3.4, h*0.35)
         n = len(poly)
         front = max(range(n), key=lambda i: math.hypot(
             poly[(i+1) % n][0]-poly[i][0], poly[(i+1) % n][1]-poly[i][1]))
@@ -738,12 +894,19 @@ def build_city(spec, data):
             if edge < 0.4:
                 continue
             # kick plate + light storefront glass (never black base)
-            mesh.quad("trim", (a[0], base_y, a[1]), (c[0], base_y, c[1]),
-                      (c[0], base_y+0.55, c[1]), (a[0], base_y+0.55, a[1]))
-            mesh.quad("storeglass", (a[0], base_y+0.55, a[1]),
-                      (c[0], base_y+0.55, c[1]),
+            mesh.quad("concrete", (a[0], base_y, a[1]), (c[0], base_y, c[1]),
+                      (c[0], base_y+0.95, c[1]), (a[0], base_y+0.95, a[1]))
+            mesh.quad(mat, (a[0], base_y+0.95, a[1]),
+                      (c[0], base_y+0.95, c[1]),
                       (c[0], base_y+store_h, c[1]),
                       (a[0], base_y+store_h, a[1]),
+                      ((0, 0), (edge/7, 0), (edge/7, store_h/7),
+                       (0, store_h/7)))
+            mesh.quad("storeglass",
+                      (a[0], base_y+store_h*0.45, a[1]),
+                      (c[0], base_y+store_h*0.45, c[1]),
+                      (c[0], base_y+store_h*0.92, c[1]),
+                      (a[0], base_y+store_h*0.92, a[1]),
                       ((0, 0), (edge/7, 0), (edge/7, store_h/7),
                        (0, store_h/7)))
             if i == front and h < 52:
@@ -857,7 +1020,8 @@ def build_city(spec, data):
         xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
         min_dim = min(max(xs)-min(xs), max(zs)-min(zs))
         max_dim = max(max(xs)-min(xs), max(zs)-min(zs))
-        if min_dim < 3.2 or max_dim > min_dim*6.5 or \
+        if min_dim < 3.2 or max_dim > min_dim*5.0 or \
+           poly_area(poly) < 0.34 * max_dim * min_dim or \
            not clear_of_streets(poly, 1.0):
             stats["skipped_on_road"] += 1
             continue
@@ -1143,6 +1307,7 @@ def build_city(spec, data):
             "junctions": [(round(p[0], 1), round(p[1], 1), ref, nm)
                           for p, ref, nm in junctions[:14]],
             "solids": [[round(v, 1) for v in s] for s in solids],
+            "signals": signals, "signal_names": signal_names,
             "water_polys": [[[round(x, 1), round(z, 1)]
                               for x, z in simplify(poly, 22)[:240]]
                              for poly in waters[:14]
@@ -1226,6 +1391,8 @@ def write_csharp(infos):
       "    public float[,] junctions; // x,z (local)",
       "    public float[][,] waters; // water rings (local): not drivable",
       "    public string[] junctionLabels;",
+      "    public float[,] signals; // x,z,yawDeg,kind 0=signal 1=stop",
+      "    public string[] signalNames;",
       "  }",
       "  public static readonly Dictionary<string, Info> ByCity =",
       "    new Dictionary<string, Info> {"]
@@ -1243,7 +1410,8 @@ def write_csharp(infos):
           ' solids=new float[,]%s,'
           ' segs=new float[,]%s, routes=new float[][,]%s,'
           ' routeNames=new string[]%s, junctions=new float[,]%s,'
-          ' junctionLabels=new string[]%s, waters=new float[][,]%s } },' % (
+          ' junctionLabels=new string[]%s, waters=new float[][,]%s,'
+          ' signals=new float[,]%s, signalNames=new string[]%s } },' % (
             inf["name"], inf["slug"], inf["slug"], inf["radius"],
             inf["radius_x"], inf["radius_z"],
             inf["beacon"][0], inf["beacon"][1],
@@ -1259,7 +1427,10 @@ def write_csharp(infos):
             "{" + ",".join(json.dumps(s) for s in (jlabels or ["EXIT"])) + "}",
             "{" + ",".join("new float[,]{" + ",".join(
                 "{%sf,%sf}" % (x, z) for x, z in ring) + "}"
-                for ring in inf.get("water_polys", [])) + "}"))
+                for ring in inf.get("water_polys", [])) + "}",
+            arr2(inf.get("signals") or [[0,0,0,1]]),
+            "{" + ",".join(json.dumps(x) for x in
+                           (inf.get("signal_names") or [""])) + "}"))
     lines += ["  };", "}"]
     path = os.path.join(ROOT, "Assets", "Scripts", "RealCities.cs")
     open(path, "w").write("\n".join(lines) + "\n")
