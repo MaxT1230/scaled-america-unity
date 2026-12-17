@@ -488,10 +488,11 @@ public class GameBootstrap : MonoBehaviour {
     if (key == "asphalt") return Mat(new Color(0.09f,0.09f,0.10f));
     if (key == "asphalt2") return Mat(new Color(0.13f,0.13f,0.14f));
     if (key == "sidewalk") return Mat(new Color(0.72f,0.71f,0.67f));
-    if (key == "urbanground" || key == "median" || key == "farm1") return Mat(new Color(0.16f,0.62f,0.16f));
+    if (key == "urbanground") return Mat(new Color(0.23f,0.24f,0.27f)); // next22 natural grass: no neon
+    if (key == "median" || key == "farm1") return Mat(new Color(0.25f,0.45f,0.21f));
     if (key == "concrete") return Mat(new Color(0.78f,0.78f,0.76f));
-    if (key == "leaves") return Mat(new Color(0.10f,0.42f,0.16f));
-    if (key == "leaves2") return Mat(new Color(0.18f,0.55f,0.20f));
+    if (key == "leaves") return Mat(new Color(0.16f,0.40f,0.19f));
+    if (key == "leaves2") return Mat(new Color(0.24f,0.48f,0.22f));
     if (key == "df_win") return Mat(new Color(0.08f,0.14f,0.26f), false, 1);
     if (key == "brick") return Mat(new Color(0.78f,0.52f,0.42f));
     // real-city building facades: procedural window-grid texture,
@@ -509,11 +510,11 @@ public class GameBootstrap : MonoBehaviour {
     // desert/sand warm, rock grey-brown, snow only on peaks
     if (key == "desert") return Mat(new Color(0.78f,0.50f,0.22f));
     if (key == "sand") return Mat(new Color(0.85f,0.64f,0.34f));
-    if (key == "farm2") return Mat(new Color(0.42f,0.62f,0.12f));
-    if (key == "plains") return Mat(new Color(0.18f,0.58f,0.14f));
-    if (key == "forest") return Mat(new Color(0.05f,0.38f,0.12f));
-    if (key == "forest2") return Mat(new Color(0.14f,0.54f,0.20f));
-    if (key == "canada") return Mat(new Color(0.30f,0.58f,0.32f));
+    if (key == "farm2") return Mat(new Color(0.48f,0.55f,0.26f));
+    if (key == "plains") return Mat(new Color(0.37f,0.50f,0.25f));
+    if (key == "forest") return Mat(new Color(0.15f,0.36f,0.19f));
+    if (key == "forest2") return Mat(new Color(0.22f,0.45f,0.23f));
+    if (key == "canada") return Mat(new Color(0.34f,0.50f,0.32f));
     if (key == "mexico") return Mat(new Color(0.82f,0.58f,0.30f));
     if (key == "rock") return Mat(new Color(0.46f,0.42f,0.40f));
     if (key == "dirt") return Mat(new Color(0.48f,0.34f,0.20f));
@@ -603,20 +604,43 @@ public class GameBootstrap : MonoBehaviour {
       string n = r.gameObject.name.ToLowerInvariant();
       if (n.Contains("guardrail") || n.Contains("barrier") ||
           n.Contains("median") || n.Contains("posts") ||
-          n.Contains("reflectors"))
+          n.Contains("reflectors") || n.Contains("apron") ||
+          n.Contains("embankment"))
         r.enabled = false;
     }
   }
   bool ChunkCrossesRoad(Vector3 mid) {
-    // near a city = avenues/highways/grid all cross here
-    if (DistToCities(mid) < 560f) return true;
-    foreach (var line in roadLines) {
-      if (LineFar(line, mid, 70f)) continue;
-      for (int i = 0; i + 1 < line.Count; i++) {
-        Vector3 a = line[i], ab = line[i+1] - a; ab.y = 0f;
-        float seg2 = ab.sqrMagnitude; if (seg2 < 1f) continue;
-        float t = Mathf.Clamp01(Vector3.Dot(mid - a, ab) / seg2);
-        if (Vector3.Distance(mid, a + ab * t) < 46f) return true;
+    return ChunkCrossesRoadSeg(mid, mid, null);
+  }
+  // next22 guardrails never through road/taxi (Max portrait
+  // screenshot: rails diagonal across the cab). Old check tested
+  // only the chunk MIDPOINT against interstates, so a crossing
+  // near a chunk end -- or any avenue crossing -- kept its
+  // guardrails/median/apron straight across the drivable road.
+  // Now sample the WHOLE chunk segment against interstates AND
+  // connector/exit avenues (excluding its own line), plus the
+  // city grid zone. Barriers only survive on clean road edges.
+  bool ChunkCrossesRoadSeg(Vector3 p0, Vector3 p1,
+                           List<Vector3> own) {
+    Vector3 mid = (p0 + p1) / 2f;
+    if (DistToCities(mid) < 700f) return true;
+    float len = Vector3.Distance(p0, p1);
+    int samples = Mathf.Clamp(Mathf.CeilToInt(len / 24f), 1, 14);
+    for (int si = 0; si <= samples; si++) {
+      Vector3 q = Vector3.Lerp(p0, p1, (float)si / samples);
+      if (DistToCities(q) < 560f) return true;
+      foreach (var lines in new[] { roadLines, connectorLines }) {
+        foreach (var line in lines) {
+          if (line == own) continue;
+          if (LineFar(line, q, 52f)) continue;
+          for (int i = 0; i + 1 < line.Count; i++) {
+            Vector3 a = line[i], ab = line[i+1] - a; ab.y = 0f;
+            float seg2 = ab.sqrMagnitude; if (seg2 < 1f) continue;
+            float t = Mathf.Clamp01(Vector3.Dot(q - a, ab) / seg2);
+            Vector3 d = q - (a + ab * t); d.y = 0f;
+            if (d.magnitude < 40f) return true;
+          }
+        }
       }
     }
     return false;
@@ -1354,9 +1378,13 @@ public class GameBootstrap : MonoBehaviour {
     // barriers do not apply at merges, intersections, on a
     // connector avenue crossing the interstate, or inside a city
     // street grid (grid streets cross the highway/avenue decks).
-    bool barrierExempt = NearCrossing(pos, 46f) ||
-      DistToConnectors(pos) < 26f || DistToCities(pos) < 560f;
-    bool medianExempt = barrierExempt || NearCrossing(pos, 40f);
+    // next22 invisible wall around highway junction (Max):
+    // exemptions were too tight -- shallow merges are not in
+    // mergeCrossings (parallel segments skipped) and the taxi
+    // hit a barrier wall where avenue meets interstate.
+    bool barrierExempt = NearCrossing(pos, 95f) ||
+      DistToConnectors(pos) < 42f || DistToCities(pos) < 760f;
+    bool medianExempt = barrierExempt || NearCrossing(pos, 80f);
     for (int iter = 0; iter < 2; iter++) {
       for (int ci = -1; ci <= 1; ci += 2) {
         Vector3 center = pos + fwd * (ci * 1.65f);
@@ -1466,6 +1494,8 @@ public class GameBootstrap : MonoBehaviour {
               continue;
             float t = Mathf.Clamp01(Vector3.Dot(center - a, ab) / seg2);
             Vector3 closest = a + ab * t;
+            // junction zone: no barrier wall near any crossing
+            if (NearCrossing(closest, 95f)) continue;
             Vector3 d = center - closest; d.y = 0f;
             float lat = d.magnitude;
             if (lat > 19f) continue;
@@ -2204,8 +2234,8 @@ public class GameBootstrap : MonoBehaviour {
           Mathf.Rad2Deg;
         QueueProp(chunk.transform, "highway_1000",
                   mid + Vector3.up * (i % 2) * 0.008f,
-                  new Vector3(1.06f, 1f, segLen / 1000f * 1.14f), ang,
-                  false, pitch, ChunkCrossesRoad(mid));
+                  new Vector3(1.06f, 1f, segLen / 1000f * 1.05f), ang, // next22 clean overlaps
+                  false, pitch, ChunkCrossesRoadSeg(p0, p1, line));
                   // next17: 14% overlap + wider deck seals gaps;
                   // barriers stripped where roads cross
         // joint pad at every vertex: fills the wedge gap that
@@ -2468,14 +2498,16 @@ public class GameBootstrap : MonoBehaviour {
                        : (k % 2) * 0.008f;
           QueueProp(chunk.transform, "avenue_100",
                     mid + Vector3.up * lift,
-                    new Vector3(1.06f, 1f, segLen / 100f * 1.16f), ang,
-                    false, pitch, ChunkCrossesRoad(mid));
+                    new Vector3(1.06f, 1f, segLen / 100f * 1.07f), ang,
+                    false, pitch, ChunkCrossesRoadSeg(p0, p1, conn));
           if (k > 0)
             QueueProp(chunk.transform, "road_joint",
                       p0 + Vector3.up * (lift + 0.01f),
                       new Vector3(0.78f, 1f, 0.78f), ang, false, pitch);
           RegisterCull(chunk, mid, 8400f);
         }
+        AvenueRouteSigns(roads, conn, r.hw.Split('·')[0],
+          CityData.Cities[CityIndex(end.Item3 ? r.a : r.b)].n);
         // (avenue gantry removed: giant sign filled the screen)
         // merge signage: shield + green guide sign at the ramp
         Vector3 mSide = new Vector3(hwDir.z, 0f, -hwDir.x);
@@ -2521,6 +2553,46 @@ public class GameBootstrap : MonoBehaviour {
   // avenues for uncovered directions, merging onto the nearest
   // interstate, with shields/guide signs, bridge decks over water
   // and roadside buildings/trees so the city never just vanishes.
+  // next22 highway signs visible on route from spawn: shields +
+  // green guide signs along the avenue itself, so drivers see
+  // them before reaching the interstate (next21 test drive
+  // found no highway furniture beyond spawn).
+  void AvenueRouteSigns(Transform roads, List<Vector3> conn,
+                        string hw, string dest) {
+    if (conn.Count < 4) return;
+    foreach (float frac in new[] { 0.30f, 0.62f, 0.88f }) {
+      int k = Mathf.Clamp(Mathf.RoundToInt(frac * (conn.Count - 1)),
+                          1, conn.Count - 2);
+      Vector3 p = conn[k];
+      Vector3 dir = conn[k+1] - conn[k-1]; dir.y = 0f;
+      if (dir.sqrMagnitude < 1f) continue;
+      dir.Normalize();
+      Vector3 side = new Vector3(dir.z, 0f, -dir.x);
+      float ang = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+      foreach (int sgn in new[] { 1, -1 }) {
+        Vector3 sp = p + side * sgn * 20f; sp.y = p.y;
+        if (DistToRoads(sp) < 17f || DistToConnectors(sp) < 16f) continue;
+        var shield = SpawnModel(roads, "shield", sp,
+          Vector3.one * 2.7f, ang + (sgn > 0 ? 180f : 0f),
+          Color.white, false);
+        if (shield) {
+          SignTextBoth(shield.transform, hw,
+            new Vector3(0, 5.05f, 0f), 0.52f, Color.white, 0.30f);
+          AddSolidCircle(sp, 0.32f, 7f);
+        }
+        Vector3 gp = p - side * sgn * 20f; gp.y = p.y;
+        if (DistToRoads(gp) < 17f || DistToConnectors(gp) < 16f) continue;
+        var guide = SpawnModel(roads, "roadsign", gp,
+          Vector3.one * 1.9f, ang + (sgn > 0 ? 0f : 180f),
+          Color.white, false);
+        if (guide) {
+          SignTextBoth(guide.transform, hw + " " + dest.ToUpper(),
+            new Vector3(0, 5.3f, 0f), 0.40f, Color.white);
+          AddSolidCircle(gp, 0.32f, 7f);
+        }
+      }
+    }
+  }
   void BuildExitAvenues(Transform roads) {
     Vector3[] cardinals = { Vector3.right, -Vector3.right,
                             Vector3.forward, -Vector3.forward };
@@ -2634,8 +2706,8 @@ public class GameBootstrap : MonoBehaviour {
                        : (k % 2) * 0.008f;
           QueueProp(chunk.transform, "avenue_100",
                     mid + Vector3.up * lift,
-                    new Vector3(1.06f,1f,segLen/100f*1.16f), ang, false, pitch,
-                    ChunkCrossesRoad(mid));
+                    new Vector3(1.06f,1f,segLen/100f*1.07f), ang, false, pitch,
+                    ChunkCrossesRoadSeg(p0, p1, conn));
           if (k > 0)
             QueueProp(chunk.transform, "road_joint",
                       p0 + Vector3.up * (lift + 0.01f),
@@ -2655,6 +2727,7 @@ public class GameBootstrap : MonoBehaviour {
           // roadside density: BuildRoadsideDensity (validated
           // against ALL lines, next16)
         }
+        AvenueRouteSigns(roads, conn, hwName, c.n);
         // shield + green guide sign where the street becomes avenue
         Vector3 side0 = new Vector3(dir.z, 0f, -dir.x);
         float sAng = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;

@@ -560,7 +560,7 @@ def main():
     if "LOAD HANG FIX" not in gb:
         fails.append("line-bounds load fix missing")
     # --- next14: no invisible walls / connect-all / minimap ---
-    for token in ("BuildCrossings", "NearCrossing(pos, 46f)",
+    for token in ("BuildCrossings", "NearCrossing(pos, 95f)",
                   "barrierExempt", "TRUE circle",
                   "post solids only",
                   "PoolLocalLine", "routeAimPos", "mapNorth",
@@ -599,8 +599,8 @@ def main():
     # drivable corridor spawn -> avenue -> interstate: barrier
     # exemption must cover the merge (connector proximity) and
     # city grid, per the constants in ResolveTaxiCollision
-    for token in ("DistToConnectors(pos) < 26f",
-                  "DistToCities(pos) < 560f"):
+    for token in ("DistToConnectors(pos) < 42f",
+                  "DistToCities(pos) < 760f"):
         if token not in gb:
             fails.append(f"corridor exemption missing {token}")
     print("corridor spawn->avenue->interstate: barrier-exempt "
@@ -716,6 +716,21 @@ def main():
         if token not in gb:
             fails.append(f"next21 missing {token}")
     print("next21: shields/gantries frequent, exit+speed signs, lights, trees, roadside")
+    # --- next22: guardrails/overlaps/grass/signs, HUD untouched ---
+    for token in ("next22 guardrails never through road/taxi",
+                  "ChunkCrossesRoadSeg(p0, p1, line)",
+                  "ChunkCrossesRoadSeg(p0, p1, conn)",
+                  "next22 natural grass: no neon",
+                  "next22 clean overlaps",
+                  "next22 highway signs visible on route from spawn",
+                  "AvenueRouteSigns(roads, conn",
+                  "next22 invisible wall around highway junction",
+                  "NearCrossing(pos, 95f)"):
+        if token not in gb:
+            fails.append(f"next22 missing {token}")
+    if "0.16f,0.62f,0.16f" in gb:
+        fails.append("next22 neon grass override still present")
+    print("next22: segment barrier strip, natural grass, clean overlaps, avenue signs")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:
