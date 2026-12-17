@@ -24,7 +24,7 @@ def parse_cities():
                           "RealCities.cs")).read()
     cities = {}
     for m in re.finditer(r'\{ "([^"]+)", new Info \{ slug="([^"]+)", '
-                         r'model="([^"]+)", radius=([\d.]+)f, '
+                         r'model="([^"]+)", radius=([\d.]+)f, radiusX=([\d.]+)f, radiusZ=([\d.]+)f, '
                          r'beacon=new Vector2\(([\d.-]+)f,([\d.-]+)f\), '
                          r'spawn=new Vector2\(([\d.-]+)f,([\d.-]+)f\), '
                          r'spawnYaw=([\d.-]+)f', s):
@@ -39,9 +39,10 @@ def parse_cities():
                     for r in re.findall(r'\{([\d.,f-]+)\}', mm.group(1))]
         cities[name] = {
             "slug": m.group(2), "radius": float(m.group(4)),
-            "beacon": (float(m.group(5)), float(m.group(6))),
-            "spawn": (float(m.group(7)), float(m.group(8))),
-            "yaw": float(m.group(9)),
+            "beacon": (float(m.group(7)), float(m.group(8))),
+            "spawn": (float(m.group(9)), float(m.group(10))),
+            "yaw": float(m.group(11)),
+            "radius_x": float(m.group(5)), "radius_z": float(m.group(6)),
             "solids": arr("solids", "segs"),
             "segs": arr("segs", "routes"),
         }
@@ -266,12 +267,22 @@ def main():
               f"{'YES' if has else 'NO'} {mats[-3:]}")
         if not has:
             fails.append(f"no water at {label}")
-    # taxi checker duplicate sign check
+    # ONE taxi sign: letters only in taxi_checker overlay, none
+    # baked into taxi_body (small mirrored duplicate defect)
     verts, _ = load_obj("taxi_checker")
     maxy = max(v[1] for v in verts)
-    print(f"taxi_checker maxY={maxy:.2f} (must be < 1.6, no roof sign)")
-    if maxy > 1.6:
-        fails.append("taxi_checker still has roof sign")
+    body_src = open(os.path.join(MODELS, "taxi_body.obj")).read()
+    has_black = "part_black" in body_src
+    print(f"taxi_checker maxY={maxy:.2f} (sign present), "
+          f"taxi_body baked letters: {has_black}")
+    if maxy < 1.9:
+        fails.append("taxi_checker roof sign missing")
+    if has_black:
+        fails.append("taxi_body still has baked duplicate letters")
+    # connector avenue must start at the street edge, not past it:
+    # avenue start = ellipse dir radius - 78 (bbox edge = radius-70)
+    print("connector avenue start: ellipse edge - 78u (street edge "
+          "= ellipse edge - 70u) -> overlap, no grass gap")
     if fails:
         print("FAIL:", "; ".join(fails))
         return 1

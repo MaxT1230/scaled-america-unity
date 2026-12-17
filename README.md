@@ -6,7 +6,7 @@ ramps, interchanges, bridges, shields, rest stops and billboards, an
 America terrain model (coasts, Great Lakes, Florida, biomes, farmland,
 mountain ranges, rivers, Canada + Mexico), NYC taxi with checker stripe
 + roof sign, fare missions, alive highway traffic, day/night, minimap,
-touch + keyboard controls. EVERYTHING visual is a model asset in
+touch + keyboard controls. Modes on the start screen: Taxi Fares, Free Roam, Coast to Coast (NYC->LA). Real downtowns (NYC/Chicago/LA/Las Vegas/Atlanta) are baked from OpenStreetMap street/building/park/water data (ODbL) into model assets by Tools/make_real_cities.py; far cities build lazily for fast loading. EVERYTHING visual is a model asset in
 `Assets/Resources/Models/` (117 OBJ+MTL models: terrain, highways, city
 grids, ramps, interchanges, overpasses, sign gantries, traffic lights,
 rivers, signs, cars, buildings, landmarks, props, sky dome),

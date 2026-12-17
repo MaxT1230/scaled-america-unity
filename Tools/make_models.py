@@ -1229,9 +1229,34 @@ def make_taxi_checker():
     # rear plate + bumper strip
     wht.box(0,0.52,-2.85,0.72,0.30,0.05)
     blk.box(0,0.34,-2.84,2.3,0.16,0.07)
-    # NO roof sign here: taxi_body (imported CC0 cab) already has a
-    # baked roof sign with TAXI letters; the overlay sign duplicated
-    # it as a floating mirrored TXAT (live-test defect).
+    # ONE clean roof sign here. The imported taxi_body letters were
+    # baked across the whole roof band (small mirrored duplicate
+    # under the sign, live-test defect) and are stripped from
+    # taxi_body.obj; this sign is the only TAXI text on the cab.
+    sign=m.part("roofsign","sign")
+    sign.bevel_box(0,2.06,-0.15,1.24,0.44,0.52,0.07)
+    base=m.part("signbase","black")
+    base.box(0,1.82,-0.15,0.72,0.10,0.36)
+    letters=m.part("taxiletters","black")
+    def glyph(kind,cx,cz):
+        y=2.06; t=0.055; d=0.05
+        if kind=="T":
+            letters.box(cx,y+0.13,cz,0.20,t,d)
+            letters.box(cx,y-0.02,cz,t,0.34,d)
+        elif kind=="A":
+            letters.tube((cx-0.09,y-0.16,cz),(cx,y+0.16,cz),0.032,seg=6)
+            letters.tube((cx+0.09,y-0.16,cz),(cx,y+0.16,cz),0.032,seg=6)
+            letters.box(cx,y-0.03,cz,0.13,t,d)
+        elif kind=="X":
+            letters.tube((cx-0.09,y-0.16,cz),(cx+0.09,y+0.16,cz),0.032,seg=6)
+            letters.tube((cx-0.09,y+0.16,cz),(cx+0.09,y-0.16,cz),0.032,seg=6)
+        else:
+            letters.box(cx,y+0.13,cz,0.16,t,d)
+            letters.box(cx,y,cz,t,0.32,d)
+            letters.box(cx,y-0.13,cz,0.16,t,d)
+    for i,kind in enumerate("TAXI"):
+        glyph(kind,-0.42+i*0.28,-0.44)  # rear face, reads TAXI
+        glyph(kind, 0.42-i*0.28, 0.14)  # front face, reads TAXI
     return m
 
 def make_car_detail():

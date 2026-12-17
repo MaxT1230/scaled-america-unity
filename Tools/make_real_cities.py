@@ -46,42 +46,42 @@ U_PER_M = 34.0 / 1609.34  # game units per real meter at map scale
 # building cap, landmark exclusions [(lat,lon,radius_units)], beacon (lat,lon)
 CITIES = [
  ("nyc", "New York City", (40.7580, -73.9855),
-  (40.698, -74.025, 40.805, -73.945), 4.6, 680,
+  (40.698, -74.025, 40.805, -73.945), 4.6, 1250,
   [(40.7484, -73.9857, 30), (40.7516, -73.9755, 26), (40.7127, -74.0134, 34)],
   (40.7577, -73.9787)),
  ("chicago", "Chicago", (41.8781, -87.6298),
-  (41.845, -87.675, 41.915, -87.585), 4.4, 430,
+  (41.845, -87.675, 41.915, -87.585), 4.4, 760,
   [(41.8789, -87.6359, 32)], (41.8796, -87.6240)),
  ("losangeles", "Los Angeles", (34.0522, -118.2437),
-  (34.015, -118.295, 34.085, -118.195), 4.4, 430,
+  (34.015, -118.295, 34.085, -118.195), 4.4, 760,
   [(34.0537, -118.2423, 26), (34.0517, -118.2550, 26)], (34.0544, -118.2439)),
  ("sanfrancisco", "San Francisco", (37.7749, -122.4194),
-  (37.735, -122.465, 37.815, -122.385), 4.4, 430,
+  (37.735, -122.465, 37.815, -122.385), 4.4, 760,
   [(37.7952, -122.4028, 26)], (37.7849, -122.4094)),
  ("seattle", "Seattle", (47.6062, -122.3321),
-  (47.575, -122.375, 47.640, -122.290), 4.4, 430,
+  (47.575, -122.375, 47.640, -122.290), 4.4, 760,
   [(47.6205, -122.3493, 30)], (47.6097, -122.3331)),
  ("miami", "Miami", (25.7617, -80.1918),
-  (25.725, -80.235, 25.800, -80.145), 4.4, 430,
+  (25.725, -80.235, 25.800, -80.145), 4.4, 760,
   [(25.7753, -80.1860, 26)], (25.7743, -80.1937)),
  ("lasvegas", "Las Vegas", (36.1400, -115.1600),
-  (36.085, -115.195, 36.190, -115.115), 4.0, 380,
+  (36.085, -115.195, 36.190, -115.115), 4.0, 700,
   [(36.1475, -115.1565, 30)], (36.1147, -115.1728)),
  ("washington", "Washington", (38.8977, -77.0365),
-  (38.860, -77.085, 38.935, -76.990), 4.4, 430,
+  (38.860, -77.085, 38.935, -76.990), 4.4, 760,
   [(38.8895, -77.0353, 30), (38.8899, -77.0091, 40),
    (38.8977, -77.0365, 34)], (38.8977, -77.0365)),
  ("boston", "Boston", (42.3601, -71.0589),
-  (42.325, -71.105, 42.390, -71.015), 4.4, 430,
+  (42.325, -71.105, 42.390, -71.015), 4.4, 760,
   [(42.3467, -71.0972, 26)], (42.3601, -71.0589)),
  ("atlanta", "Atlanta", (33.7490, -84.3880),
-  (33.715, -84.435, 33.790, -84.345), 4.4, 430,
+  (33.715, -84.435, 33.790, -84.345), 4.4, 760,
   [(33.7589, -84.3878, 28)], (33.7490, -84.3880)),
  ("dallas", "Dallas", (32.7767, -96.7970),
-  (32.740, -96.845, 32.815, -96.750), 4.4, 430,
+  (32.740, -96.845, 32.815, -96.750), 4.4, 760,
   [(32.7763, -96.8088, 30)], (32.7767, -96.7970)),
  ("denver", "Denver", (39.7392, -104.9903),
-  (39.705, -105.035, 39.780, -104.945), 4.4, 430,
+  (39.705, -105.035, 39.780, -104.945), 4.4, 760,
   [], (39.7392, -104.9903)),
 ]
 
@@ -367,6 +367,8 @@ class Mesh:
                 "gold": (1,.75,.20), "beacon": (.35,.85,.45),
                 "facade_a": (.85,.80,.72), "facade_b": (.72,.66,.60),
                 "facade_c": (.62,.68,.78), "facade_d": (.80,.70,.62),
+                "facade_e": (.66,.58,.50), "facade_f": (.76,.74,.70),
+                "teal": (.10,.55,.55), "red": (.78,.16,.14),
                 "urbanground": (.23,.24,.27), "plaza": (.40,.40,.42)}
         mtl = [f"# materials for {name}"]
         for mat in order:
@@ -500,9 +502,9 @@ def build_city(spec, data):
             x1, z1 = poly[i]; x2, z2 = poly[(i + 1) % len(poly)]
             a += x1 * z2 - x2 * z1
         return abs(a) / 2
-    parks = sorted([p for p in parks if _area(p) > 1800],
-                   key=lambda p: -_area(p))[:70]
-    waters = sorted([p for p in waters if _area(p) > 900],
+    parks = sorted([p for p in parks if _area(p) > 1100],
+                   key=lambda p: -_area(p))[:90]
+    waters = sorted([p for p in waters if _area(p) > 2400],
                     key=lambda p: -_area(p))[:60]
     # extent / ground pad
     s, w, n, e = bbox
@@ -524,6 +526,12 @@ def build_city(spec, data):
         for a, b, c in triangulate(poly):
             mesh.tri(mat, (a[0], y, a[1]), (b[0], y, b[1]),
                      (c[0], y, c[1]))
+    # proper banks: stone rim around every real water polygon so
+    # channels read as Hudson/East River, not puddles on the land
+    for poly in waters:
+        ring = simplify(poly, 16)
+        if len(ring) >= 3:
+            ribbon(mesh, ring + [ring[0]], 3.6, .155, "concrete")
 
     # street segment index (for building validation + export)
     seg_index = {}
@@ -616,9 +624,15 @@ def build_city(spec, data):
         b["area"] = poly_area(b["poly"])
         b["score"] = b["h_m"] * math.sqrt(max(b["area"], 1))
     buildings = [b for b in buildings
-                 if b["h_m"] >= 11 or b["area"] > 650]
-    buildings.sort(key=lambda b: -b["score"])
-    buildings = buildings[:2600]
+                 if b["h_m"] >= 8 or b["area"] > 420]
+    # densest near the center/spawn first (street walls where the
+    # player actually drives), tall/large first within each band
+    def _bdist(b):
+        return math.hypot(sum(q[0] for q in b["poly"])/len(b["poly"]),
+                          sum(q[1] for q in b["poly"])/len(b["poly"]))
+    buildings.sort(key=lambda b: (0 if _bdist(b) < 430 else 1,
+                                  -b["score"]))
+    buildings = buildings[:4200]
     excl_pts = [(proj(la, lo), r) for la, lo, r in excl]
     # guaranteed clear spawn lane: find spawn street segment first
     # (same rule as export below), keep buildings out of the lane
@@ -650,7 +664,8 @@ def build_city(spec, data):
     stats = {"fetched_buildings": len(buildings), "placed": 0,
              "skipped_on_road": 0, "shrunk": 0, "skipped_overlap": 0,
              "skipped_landmark_park_water": 0}
-    facades = ["facade_a", "facade_b", "facade_c", "facade_d"]
+    facades = ["facade_a", "facade_b", "facade_c", "facade_d",
+               "facade_e", "facade_f"]
     for b in buildings:
         if stats["placed"] >= cap:
             break
@@ -672,13 +687,13 @@ def build_city(spec, data):
             continue
         if spawn_corr and seg_dist(cx, cz, spawn_corr[0][0],
                 spawn_corr[0][1], spawn_corr[1][0],
-                spawn_corr[1][1]) < 30:
+                spawn_corr[1][1]) < 11.5:
             stats["skipped_on_road"] += 1
             continue
         xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
         wdt, dep = max(xs)-min(xs), max(zs)-min(zs)
         # inflate small footprints to playable size (min dim ~9u)
-        target = 5.4
+        target = 4.6
         scale = 1.0
         if min(wdt, dep) < target:
             scale = min(3.2, target / max(1.5, min(wdt, dep)))
@@ -686,18 +701,18 @@ def build_city(spec, data):
             scale = 34 / max(wdt, dep)
         poly = [(cx + (x-cx)*scale, cz + (z-cz)*scale) for x, z in poly]
         tries = 0
-        while not clear_of_streets(poly, 2.2) and tries < 8:
+        while not clear_of_streets(poly, 1.1) and tries < 14:
             poly = [(cx + (x-cx)*0.85, cz + (z-cz)*0.85) for x, z in poly]
             tries += 1
         if tries:
             stats["shrunk"] += 1
         xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
-        if min(max(xs)-min(xs), max(zs)-min(zs)) < 3.6 or \
-           not clear_of_streets(poly, 2.0):
+        if min(max(xs)-min(xs), max(zs)-min(zs)) < 2.7 or \
+           not clear_of_streets(poly, 1.0):
             stats["skipped_on_road"] += 1
             continue
-        if any(abs(cx-ax) < (max(xs)-min(xs)+aw)/2 * 0.82 and
-               abs(cz-az) < (max(zs)-min(zs)+ad)/2 * 0.82
+        if any(abs(cx-ax) < (max(xs)-min(xs)+aw)/2 * 0.68 and
+               abs(cz-az) < (max(zs)-min(zs)+ad)/2 * 0.68
                for ax, az, aw, ad in accepted):  # denser street walls
             stats["skipped_overlap"] += 1
             continue
@@ -731,7 +746,7 @@ def build_city(spec, data):
             h = min(112.0, b["h_m"] * 0.24)
         hsh = int(hashlib.md5(f"{slug}{cx:.0f}{cz:.0f}".encode())
                   .hexdigest()[:6], 16)
-        mat = "glass" if h > 62 and hsh % 3 else facades[hsh % 4]
+        mat = "glass" if h > 62 and hsh % 3 else facades[hsh % 6]
         if h < 16 and hsh % 4 == 0:
             mat = "brick"
         base_y, store_h = 0.18, min(3.4, h * 0.35)
@@ -743,6 +758,20 @@ def build_city(spec, data):
             mesh.quad("glass", (a[0], base_y, a[1]), (c[0], base_y, c[1]),
                       (c[0], base_y+store_h, c[1]), (a[0], base_y+store_h, a[1]),
                       ((0, 0), (edge/7, 0), (edge/7, store_h/7), (0, store_h/7)))
+            # awning + sign band: real street-wall storefronts
+            if h < 46:
+                _awn = ("orange", "teal", "red", "trim")[hsh % 4]
+                _ix, _iz = cx-a[0], cz-a[1]
+                _il = math.hypot(_ix, _iz) or 1
+                _ox, _oz = -_ix/_il*1.15, -_iz/_il*1.15
+                mesh.quad(_awn, (a[0], base_y+store_h+0.55, a[1]),
+                          (c[0], base_y+store_h+0.55, c[1]),
+                          (c[0]+_ox, base_y+store_h-0.25, c[1]+_oz),
+                          (a[0]+_ox, base_y+store_h-0.25, a[1]+_oz))
+                mesh.quad("trim", (a[0], base_y+store_h+0.55, a[1]),
+                          (c[0], base_y+store_h+0.55, c[1]),
+                          (c[0], base_y+store_h+1.25, c[1]),
+                          (a[0], base_y+store_h+1.25, a[1]))
             mesh.quad(mat, (a[0], base_y+store_h, a[1]),
                       (c[0], base_y+store_h, c[1]),
                       (c[0], base_y+h, c[1]), (a[0], base_y+h, a[1]),
@@ -972,6 +1001,8 @@ def build_city(spec, data):
             "streets": len(streets), "parks": len(parks),
             "waters": len(waters), "trees": tree_count,
             "lights": light_count, "radius": round(radius),
+            "radius_x": round(max(abs(x0), abs(x1))),
+            "radius_z": round(max(abs(z0), abs(z1))),
             "beacon": [round(best[0], 1), round(best[1], 1)],
             "routes": [(nm, [[round(x, 1), round(z, 1)] for x, z in pts])
                        for _, nm, pts in routes],
@@ -1045,7 +1076,7 @@ def write_csharp(infos):
       "public static class RealCities {",
       "  public class Info {",
       "    public string slug, model;",
-      "    public float radius;",
+      "    public float radius; public float radiusX, radiusZ;",
       "    public Vector2 beacon; // local (x,z) on a real street",
       "    public Vector2 spawn; public float spawnYaw;",
       "    public float centerLat, centerLon, exaggeration;",
@@ -1066,7 +1097,7 @@ def write_csharp(infos):
         jlabels = [((j[2] + " " if j[2] else "") + (j[3] or "EXIT")).strip()
                    for j in inf["junctions"]]
         lines.append(
-          '    { "%s", new Info { slug="%s", model="city_%s", radius=%sf,'
+          '    { "%s", new Info { slug="%s", model="city_%s", radius=%sf, radiusX=%sf, radiusZ=%sf,'
           ' beacon=new Vector2(%sf,%sf), spawn=new Vector2(%sf,%sf),'
           ' spawnYaw=%sf, centerLat=%sf, centerLon=%sf, exaggeration=%sf,'
           ' solids=new float[,]%s,'
@@ -1074,6 +1105,7 @@ def write_csharp(infos):
           ' routeNames=new string[]%s, junctions=new float[,]%s,'
           ' junctionLabels=new string[]%s } },' % (
             inf["name"], inf["slug"], inf["slug"], inf["radius"],
+            inf["radius_x"], inf["radius_z"],
             inf["beacon"][0], inf["beacon"][1],
             inf["spawn"][0], inf["spawn"][1], inf["spawn_yaw"],
             inf["center"][0], inf["center"][1], inf["F"],
