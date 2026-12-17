@@ -1653,12 +1653,14 @@ def make_highway():
         asp2.box(sx*15.6, 0.16, 0, 2.4, 0.32, L)           # outer shoulder
         for z in range(-492, 500, 24):                      # rumble strip
             lane.box(sx*14.55, 0.36, z, 0.55, 0.07, 9)
-        lane.box(cx-sx*5.55, 0.49, 0, 0.34, 0.05, L)       # inner edge line
-        lane.box(cx+sx*5.55, 0.49, 0, 0.34, 0.05, L)       # outer edge line
+        lane.box(cx-sx*5.55, 0.50, 0, 0.46, 0.06, L)       # inner edge line next21
+        lane.box(cx+sx*5.55, 0.50, 0, 0.46, 0.06, L)       # outer edge line next21
         yell.box(sx*3.1, 0.49, 0, 0.30, 0.05, L)           # median-side yellow
-        for z in range(-480, 500, 72):                     # lane dashes
-            lane.box(cx, 0.49, z, 0.36, 0.05, 30)
-        rail.box(sx*16.9, 0.78, 0, 0.14, 0.42, L)          # guardrail beam
+        for z in range(-480, 500, 60):                     # lane dashes next21
+            lane.box(cx, 0.50, z, 0.48, 0.06, 34)
+        for z in range(-450, 500, 60):                     # cat-eye reflectors
+            refl.box(cx, 0.52, z, 0.34, 0.10, 0.34)
+        rail.box(sx*16.9, 0.82, 0, 0.16, 0.50, L)          # guardrail beam next21
         rail.box(sx*16.9, 0.52, 0, 0.10, 0.20, L)
         for z in range(-490, 500, 56):
             post.box(sx*17.05, 0.42, z, 0.22, 0.84, 0.22)

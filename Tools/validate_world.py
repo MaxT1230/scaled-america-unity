@@ -708,6 +708,13 @@ def main():
               f"({_rx:.0f},{_rz:.0f}), corridor clear")
     print("next20: landmarks on skyline ring outside grid, "
           "grid streets in ClearOfRoads, roadside subdivided")
+    # --- next21: highways better ---
+    for token in ("next21 highways better", "advance exit signs",
+                  "SPEED 65", "highway lights along both edges",
+                  "denser highway roadside"):
+        if token not in gb:
+            fails.append(f"next21 missing {token}")
+    print("next21: shields/gantries frequent, exit+speed signs, lights, trees, roadside")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:
