@@ -43,7 +43,7 @@ public class TrafficCar : MonoBehaviour {
     if (loop) return false;
     if (pts == null) return true;
     if (dist < 60f || dist > total - 60f) return true;
-    return Vector3.Distance(transform.position, playerPos) > 3400f;
+    return Vector3.Distance(transform.position, playerPos) > 2600f; // next28 alive: respawn closer
   }
 
   public static Vector3 PointAt(List<Vector3> points, float d) {

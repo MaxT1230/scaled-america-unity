@@ -50,6 +50,8 @@ PALETTE = {
     "median": (0.30,0.52,0.28), "guardrail": (0.68,0.70,0.74),
     "lane": (0.96,0.96,0.94), "lance": (0.98,0.80,0.18),
     "water": (0.05,0.42,0.85), "forest": (0.20,0.48,0.26),
+    "forest2": (0.28,0.55,0.24), "meadow": (0.42,0.60,0.28),
+    "scrub": (0.55,0.52,0.30),
     "plains": (0.62,0.66,0.34), "desert": (0.84,0.68,0.42),
     "farm1": (0.46,0.64,0.30), "farm2": (0.76,0.70,0.36),
     "canada": (0.52,0.64,0.50), "mexico": (0.78,0.64,0.40),
@@ -1269,10 +1271,11 @@ def make_taxi_checker():
             letters.box(cx,y,cz,t,0.32,d)
             letters.box(cx,y-0.13,cz,0.16,t,d)
     for i,kind in enumerate("TAXI"):
-        # importer negates X: pre-mirror so BOTH faces read TAXI
-        # in Unity (was IIXAT from behind, live test 2026-12-16)
-        glyph(kind,-0.42+i*0.28,-0.44)  # rear: import X-flip -> TAXI
-        glyph(kind, 0.42-i*0.28, 0.14)  # front: import X-flip -> TAXI
+        # next28: live next27 sign read MIRRORED from the chase
+        # cam, so letter order flips on both faces (glyphs are
+        # symmetric; only order matters)
+        glyph(kind, 0.42-i*0.28,-0.44)  # rear
+        glyph(kind,-0.42+i*0.28, 0.14)  # front
     return m
 
 def make_car_detail():
@@ -1333,15 +1336,31 @@ def write_indexed(name, verts, faces_by_mat):
     os.makedirs(OUT, exist_ok=True)
     obj = [f"# Scaled America model: {name} (Tools/make_models.py)",
            f"mtllib {name}.mtl", f"o {name}"]
-    for x, y, z in verts:
+    # next28 better terrain: smooth vertex normals (accumulated
+    # face normals) so hills/mountains shade as continuous land,
+    # not flat facets. Winding in file is (a,c,b) pre-mirrored.
+    normals = [[0.0, 0.0, 0.0] for _ in verts]
+    for faces in faces_by_mat.values():
+        for a, b, c in faces:
+            ax, ay, az = verts[a]; bx, by, bz = verts[b]
+            cx, cy, cz = verts[c]
+            ux, uy, uz = bx-ax, by-ay, bz-az
+            vx, vy, vz = cx-ax, cy-ay, cz-az
+            nx = uy*vz-uz*vy; ny = uz*vx-ux*vz; nz = ux*vy-uy*vx
+            for idx in (a, b, c):
+                normals[idx][0] += nx; normals[idx][1] += ny
+                normals[idx][2] += nz
+    for (x, y, z), (nx, ny, nz) in zip(verts, normals):
+        ln = math.sqrt(nx*nx+ny*ny+nz*nz) or 1.0
         obj.append(f"v {-x:.2f} {y:.2f} {z:.2f}")  # pre-mirror X (see Model.write)
         obj.append(f"vt {x/85.0:.3f} {z/85.0:.3f}")  # biome texture tiling
+        obj.append(f"vn {-nx/ln:.4f} {ny/ln:.4f} {nz/ln:.4f}")
     tris = 0
     for mat, faces in faces_by_mat.items():
         if not faces: continue
         obj.append(f"usemtl {mat}")
         for a, b, c in faces:
-            obj.append(f"f {a+1}/{a+1} {c+1}/{c+1} {b+1}/{b+1}"); tris += 1
+            obj.append(f"f {a+1}/{a+1}/{a+1} {c+1}/{c+1}/{c+1} {b+1}/{b+1}/{b+1}"); tris += 1
     mats = sorted(m for m, f in faces_by_mat.items() if f)
     mtl = [f"# materials for {name}"]
     for m in mats:
@@ -1528,6 +1547,11 @@ def make_terrain():
                 y = -4.5 if not lake else -2.2
             else:
                 roll = 0.55 + 0.5*math.sin(lon*1.7+lat*0.6)*math.cos(lat*1.3-lon*0.4)
+                # next28 better terrain: multi-octave detail so
+                # plains/foothills roll instead of reading flat
+                detail = (0.9*math.sin(lon*5.3+lat*2.1)*math.cos(lat*4.7-lon*1.9)
+                          + 0.45*math.sin(lon*11.7-lat*6.3)
+                          + 0.22*math.sin(lon*23.9+lat*17.1))
                 # REAL DEM height (log-compressed, see elev_height)
                 mtn = elev_height(elev_m(lat, lon))
                 d_road = min(_dist_seg(x, z, a[0], a[1], b[0], b[1])
@@ -1539,8 +1563,8 @@ def make_terrain():
                 # Old code damped to flat for 900-3400u (~100mi) around
                 # every road = flat world. Now 200-1500u, to deck height.
                 deck = deck_height(elev_m(lat, lon))
-                full = roll + mtn + min(7.0, mtn*0.16) * \
-                    abs(math.sin(lon*3.1+lat*1.7))  # ridge detail
+                full = roll + detail + mtn + min(9.0, mtn*0.22) * \
+                    abs(math.sin(lon*3.1+lat*1.7))  # ridge detail next28
                 # next25 HIGHWAY IN GROUND: d_road is to the STRAIGHT
                 # city-city line; the real highway bends up to ~730u
                 # off it and terrain triangles are 457x586u, so the
@@ -1570,11 +1594,12 @@ def make_terrain():
                for la, lo, rx, rz in LAKES): return "water"
         if _in_poly(lon, lat, US_POLY):
             em = elev_m(lat, lon)
-            if em > 2600: return "snow"
+            # next28 better terrain: snowline drops with latitude,
+            # rock on steep slopes, scrub/meadow transition biomes
+            if em > 2600 - max(0.0, (lat-38.0))*90.0: return "snow"
             if em > 1500 or y > 24: return "rock"
-            # canyon/cliff rock where DEM slope is steep
             slope = abs(elev_m(lat+0.25, lon) - em) + abs(elev_m(lat, lon+0.25) - em)
-            if slope > 650: return "rock"
+            if slope > 480: return "rock"
             if -112.6 < lon < -111.3 and 35.7 < lat < 36.5 and em > 900:
                 return "rock"  # Grand Canyon walls
             # beaches: low land next to below-sea-level DEM cells
@@ -1583,15 +1608,23 @@ def make_terrain():
                             elev_m(lat, lon+0.25) < -2 or
                             elev_m(lat, lon-0.25) < -2):
                 return "sand"
-            if lon < -104 and lat < 42: return "desert"
+            if lon < -104 and lat < 42:
+                # desert core, scrub fringe, pine high country
+                if em > 1700: return "forest"
+                if lon > -108 or lat > 39.5: return "scrub"
+                return "desert"
             if -104 < lon < -94 and 34 < lat < 49:
-                return "farm1" if (int(lon*2)+int(lat*2)) % 2 else "farm2"
+                # farm patchwork, finer cells + meadow breaks
+                h = (int(lon*3.1)+int(lat*2.7)*5) % 6
+                return "farm1" if h < 2 else "farm2" if h < 4 else "meadow" if h == 4 else "plains"
+            if lon < -116 and lat > 40: return "forest"  # NW forests
             if lon > -82:
                 # patchwork east: forest / farmland / meadow cells
-                h = (int(lon*2.3)+int(lat*1.9)*7) % 5
-                return ("forest" if h < 2 else "forest2") if h < 3 else ("farm1" if h == 3 else "plains")
+                h = (int(lon*2.3)+int(lat*1.9)*7) % 6
+                return ("forest" if h < 2 else "forest2") if h < 3 else ("farm1" if h == 3 else "meadow" if h == 4 else "plains")
             if lat < 33 and lon > -100: return "forest"
-            return "plains"
+            if em > 900: return "scrub"
+            return "meadow" if (int(lon*2.9)+int(lat*2.3)) % 3 == 0 else "plains"
         if _in_poly(lon, lat, MX_POLY): return "mexico"
         if lat >= 44.6: return "canada"
         return "water"
@@ -1942,6 +1975,15 @@ def make_traffic_light():
     base.cylinder(0, 0.35, 0, 0.55, 0.45, 0.7, seg=10)
     return m
 
+def _street_gaps():
+    # intervals along a street between cross streets (offsets
+    # -300..300, halfwidth 13.4 incl sidewalk) within +-430
+    cuts = sorted([(-430.0, -313.4)] +
+                  [(o+13.4, n-13.4) for o, n in
+                   zip((-300,-180,-60,0,60,180,300),
+                       (-180,-60,0,60,180,300,430))])
+    return [(a, b) for a, b in cuts if b - a > 4]
+
 def make_city_grid():
     """240x240 city ground: pad, street grid, sidewalks, crosswalks."""
     m = Model("city_grid")
@@ -1966,10 +2008,14 @@ def make_city_grid():
     for s in (-60, 0, 60):
         asp.box(s, 0.26, 0, 17, 0.16, 860)
         asp.box(0, 0.27, s, 860, 0.16, 17)
-        walk.box(s-11.0, 0.30, 0, 4.8, 0.22, 860)
-        walk.box(s+11.0, 0.30, 0, 4.8, 0.22, 860)
-        walk.box(0, 0.31, s-11.0, 860, 0.22, 4.8)
-        walk.box(0, 0.31, s+11.0, 860, 0.22, 4.8)
+        # next28: sidewalks segmented at intersections -- full-
+        # length strips crossed the perpendicular street as pale
+        # bands over the asphalt (corridor validation caught it)
+        for a0, b0 in _street_gaps():
+            walk.box(s-11.0, 0.30, (a0+b0)/2, 4.8, 0.22, b0-a0)
+            walk.box(s+11.0, 0.30, (a0+b0)/2, 4.8, 0.22, b0-a0)
+            walk.box((a0+b0)/2, 0.31, s-11.0, b0-a0, 0.22, 4.8)
+            walk.box((a0+b0)/2, 0.31, s+11.0, b0-a0, 0.22, 4.8)
         for o in (-0.42,0.42):  # double-yellow center
             yell.box(s+o, 0.37, 0, 0.30, 0.05, 860)
             yell.box(0, 0.38, s+o, 860, 0.05, 0.30)
@@ -1989,8 +2035,9 @@ def make_city_grid():
     curb = m.part("curbs", "concrete")
     for s in (-60, 0, 60):
         for sx in (-1, 1):
-            curb.box(s+sx*8.9, 0.34, 0, 0.7, 0.30, 860)   # raised curbs
-            curb.box(0, 0.34, s+sx*8.9, 860, 0.30, 0.7)
+            for a0, b0 in _street_gaps():  # next28 segmented curbs
+                curb.box(s+sx*8.9, 0.34, (a0+b0)/2, 0.7, 0.30, b0-a0)
+                curb.box((a0+b0)/2, 0.34, s+sx*8.9, b0-a0, 0.30, 0.7)
     for ix in (-60, 0, 60):                     # stop lines + manholes
         for iz in (-60, 0, 60):
             lane.box(ix-4.2, 0.40, iz-13.5, 7.6, 0.05, 0.8)

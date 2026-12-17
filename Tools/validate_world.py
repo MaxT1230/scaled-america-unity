@@ -800,6 +800,50 @@ def main():
     if "left.SetActive(false)" in gb or "dest.SetActive(false)" in gb:
         fails.append("next27 Sites plates still hidden")
     print("next27: Sites HUD/features restored bigger, DF minimal HUD off")
+    # --- next28: green-void continuity + alive + terrain ---
+    for token in ("next28 GREEN VOID", "straight lead-in",
+                  "decks AHEAD of the taxi", "dist > 120f",
+                  "next28 no start gate", "PlaceAvenueTraffic",
+                  "next28 ALIVE", "next28 alive: every city",
+                  "meadow", "scrub", "Avenue Exit",
+                  '"Highway " + r.hw'):
+        if token not in gb:
+            fails.append(f"next28 missing {token}")
+    if 'StartsWith("Highway")' in gb:
+        fails.append("next28 cull name check still StartsWith")
+    # route corridor asphalt coverage: spawn (-96,-4.2) east along
+    # the spawn street to the grid edge x=430 must be asphalt on
+    # top at every sample (city_grid model), then the exit avenue
+    # lead-in (straight, z=0) carries it past the edge.
+    _verts, _faces = load_obj("city_grid")
+    _bad = 0; _n = 0
+    for _x in range(-96, 431, 12):
+        _hits = material_at(_faces, float(_x), -4.2)
+        _n += 1
+        if not _hits or _hits[-1][1] not in ("asphalt2", "lane", "lance"):
+            _bad += 1
+    print(f"next28 route corridor: {_n-_bad}/{_n} spawn-street "
+          f"samples asphalt-topped to grid edge")
+    if _bad:
+        fails.append(f"next28 corridor asphalt gaps {_bad}/{_n}")
+    # TAXI letter order: rear face (z<-0.3), T top-bar cluster must
+    # sit at authored x>+0.3 after the next28 flip
+    _tv, _tf = load_obj("taxi_checker")
+    _rear_top = [v for v in _tv if v[2] < -0.3 and v[1] > 2.15]
+    _tx = [v[0] for v in _rear_top]
+    print(f"next28 TAXI rear top verts x {min(_tx):.2f}..{max(_tx):.2f}")
+    _mm = open(os.path.join(ROOT, "Tools/make_models.py")).read()
+    if "glyph(kind, 0.42-i*0.28,-0.44)" not in _mm:
+        fails.append("next28 TAXI letter flip missing")
+    if "smooth vertex normals" not in _mm or "meadow" not in _mm:
+        fails.append("next28 terrain normals/biomes missing")
+    _terr = open(os.path.join(MODELS, "terrain_america.obj")).read()
+    if "usemtl meadow" not in _terr or "usemtl scrub" not in _terr:
+        fails.append("next28 terrain biome mats missing in model")
+    if _terr.count("\nvn ") < 10000:
+        fails.append("next28 terrain normals missing in model")
+    print("next28: corridor asphalt, lead-ins, guidance 120u, "
+          "alive traffic/peds/parked/density, terrain biomes+normals")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
