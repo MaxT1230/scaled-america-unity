@@ -723,10 +723,10 @@ public class GameBootstrap : MonoBehaviour {
       if (big || mid) {
         foreach (int ix in new[] { -60, 0, 60 })
           foreach (int iz in new[] { -60, 0, 60 })
-            SpawnModel(city.transform, "traffic_light",
-              p + new Vector3(ix + 11f, 0.3f, iz - 11f),
-              Vector3.one * 1.1f, 0f, Color.white, false);
-            AddSolidCircle(p + new Vector3(ix + 11f, 0f, iz - 11f), 0.55f);
+            { SpawnModel(city.transform, "traffic_light",
+                p + new Vector3(ix + 11f, 0.3f, iz - 11f),
+                Vector3.one * 1.1f, 0f, Color.white, false);
+              AddSolidCircle(p + new Vector3(ix + 11f, 0f, iz - 11f), 0.55f); }
       }
       if (big || mid)
         SpawnModel(city.transform, "flag", p + new Vector3(24f, 0.26f, 24f),
