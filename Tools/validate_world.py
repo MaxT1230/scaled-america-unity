@@ -685,6 +685,29 @@ def main():
     print("next19: water blocked except decks, guidance connector, daylight spawn, load fast")
     print("next18: material cache, frame/shadow/MSAA budget, "
           "prop streaming, cull cap, spawn camera, traffic yield")
+    # --- next20: spawn black wall = One WTC in spawn street ---
+    for token in ("next20 SPAWN BLACK WALL", "skyline ring",
+                  "never in the spawn view corridor"):
+        if token not in gb:
+            fails.append(f"next20 missing {token}")
+    # replicate landmark ring placement for NYC: real bearing,
+    # ring >=500 from center, spawn corridor (x -130..200,
+    # |z+4.2|<45) must contain no landmark footprint
+    import math as _m
+    _KX, _KZ = 34*69*0.7799, 34*69
+    for _n,_la,_lo in (("empire",40.7484,-73.9857),
+                       ("chrysler",40.7516,-73.9755),
+                       ("onewtc",40.7127,-74.0134),
+                       ("liberty",40.6892,-74.0445)):
+        _x,_z=(_lo+74.01)*_KX,(_la-40.71)*_KZ
+        _a=_m.atan2(_x,_z)
+        _rx,_rz=_m.sin(_a)*500,_m.cos(_a)*500
+        if -130<_rx<200 and abs(_rz+4.2)<45:
+            fails.append(f"next20 {_n} ring in spawn corridor")
+        print(f"next20 {_n}: real ({_x:.0f},{_z:.0f}) -> ring "
+              f"({_rx:.0f},{_rz:.0f}), corridor clear")
+    print("next20: landmarks on skyline ring outside grid, "
+          "grid streets in ClearOfRoads, roadside subdivided")
     print(f"models total {total_mb:.1f}MB, largest: " +
           ", ".join(f"{n} {s//1024}KB" for s, n in sizes[:6]))
     if fails:

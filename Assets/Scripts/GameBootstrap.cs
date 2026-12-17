@@ -815,6 +815,11 @@ public class GameBootstrap : MonoBehaviour {
   bool ClearOfRoads(Vector3 p, float radius, string city = null) {
     if (DistToRoads(p) < radius + 20f) return false;
     if (DistToConnectors(p) < radius + 14f) return false;
+    // next20 SPAWN BLACK WALL root cause: this check never knew
+    // about generic city GRID streets, so landmarks (One WTC at
+    // (-6,6), 90u dead ahead of spawn, dark glass, 157 tall)
+    // spawned IN the spawn street. Grid bands are roads too.
+    if (!ClearOfGridStreets(p, radius + 10f)) return false;
     if (city != null && RealStreetClearance(city, p) < radius + 2.5f)
       return false;
     return true;
@@ -2658,9 +2663,12 @@ public class GameBootstrap : MonoBehaviour {
     // avenues: buildings/trees/parking both sides, city feel
     for (int li = 0; li < connectorLines.Count; li++) {
       var line = connectorLines[li];
-      for (int i = 0; i + 1 < line.Count; i++) {
+      for (int i = 0; i + 1 < line.Count; i++)
+      for (float st = 0f; st < 1f; st += 85f /
+           Mathf.Max(85f, Vector3.Distance(line[i], line[i+1]))) {
         Vector3 p0 = line[i], p1 = line[i+1];
-        Vector3 mid = (p0 + p1) / 2f;
+        Vector3 mid = Vector3.Lerp(p0, p1, st + 0.5f * 85f /
+          Mathf.Max(85f, Vector3.Distance(p0, p1)));
         if (DistToCities(mid) > 1550f) continue;
         float ang = Mathf.Atan2(p1.x - p0.x, p1.z - p0.z) *
                     Mathf.Rad2Deg;
@@ -2670,7 +2678,7 @@ public class GameBootstrap : MonoBehaviour {
           Vector3 bp = mid + side * sgn * 27f;
           bp.y = mid.y + 0.1f;
           if (!RoadsideClear(bp, line, false)) continue;
-          int seed = li * 31 + i * 7 + (sgn > 0 ? 3 : 0);
+          int seed = li * 31 + i * 7 + (int)(st * 97f) + (sgn > 0 ? 3 : 0);
           var cell = PropCell(world, bp);
           int pick = seed % 5;
           if (pick == 3) RoadsideTree(cell, bp, seed);
@@ -2688,9 +2696,12 @@ public class GameBootstrap : MonoBehaviour {
     // farm/gas props in the country -- no empty void
     for (int li = 0; li < roadLines.Count; li++) {
       var line = roadLines[li];
-      for (int i = 0; i + 1 < line.Count; i++) {
+      for (int i = 0; i + 1 < line.Count; i++)
+      for (float st = 0f; st < 1f; st += 95f /
+           Mathf.Max(95f, Vector3.Distance(line[i], line[i+1]))) {
         Vector3 p0 = line[i], p1 = line[i+1];
-        Vector3 mid = (p0 + p1) / 2f;
+        Vector3 mid = Vector3.Lerp(p0, p1, st + 0.5f * 95f /
+          Mathf.Max(95f, Vector3.Distance(p0, p1)));
         float ang = Mathf.Atan2(p1.x - p0.x, p1.z - p0.z) *
                     Mathf.Rad2Deg;
         Vector3 side = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), 0f,
@@ -2699,7 +2710,7 @@ public class GameBootstrap : MonoBehaviour {
         if (fwd.sqrMagnitude > 1f) fwd.Normalize();
         bool nearCity = DistToCities(mid) < 1650f;
         foreach (int sgn in new[] { 1, -1 }) {
-          int seed = li * 17 + i * 5 + (sgn > 0 ? 2 : 0);
+          int seed = li * 17 + i * 5 + (int)(st * 89f) + (sgn > 0 ? 2 : 0);
           // tree row (staggered along the chunk)
           Vector3 tp = mid + side * sgn * 31f +
                        fwd * ((seed % 3) - 1) * 55f;
@@ -2788,29 +2799,47 @@ public class GameBootstrap : MonoBehaviour {
     // only where validated clear of every road.
     void PlaceReal(string city, string model, float lat, float lon,
                    float scale, float rotY, float halfFoot) {
+      // next20 SPAWN BLACK WALL root cause, definitively: real
+      // lat/lon at map scale lands INSIDE the generic city grid
+      // (One WTC (-6,6) dead ahead of spawn (-96,-4) facing east;
+      // Empire (45,90), Chrysler (63,98), Liberty (-63,-49) all
+      // in grid streets). ClearOfRoads ignored grid streets and
+      // the model spawned even when its solid was rejected, so
+      // SpawnCorridorClear (solids only) passed. Fix: landmarks
+      // keep their real BEARING from the city center but sit on
+      // a skyline ring OUTSIDE the grid (500-640u), validated
+      // clear of highways/avenues/grid streets; solid always
+      // matches the visual; no clear spot = no spawn.
+      Vector3 center = cityPos[city];
       Vector3 lp = RealLocal(city, lat, lon);
-      bool exempt = model == "landmark_liberty" ||
-                    model == "landmark_goldengate" ||
-                    model == "landmark_hollywood";
-      if (!exempt && !ClearOfRoads(lp, halfFoot * scale, city)) {
-        bool found = false;
-        for (float r = 14f; r <= 84f && !found; r += 14f)
-          for (int k = 0; k < 12 && !found; k++) {
-            float a = k * 30f * Mathf.Deg2Rad;
-            Vector3 cand = lp + new Vector3(Mathf.Cos(a) * r, 0f,
-                                            Mathf.Sin(a) * r);
-            if (ClearOfRoads(cand, halfFoot * scale, city)) {
-              lp = cand; found = true;
-            }
+      Vector3 rel = lp - center; rel.y = 0f;
+      float foot = halfFoot * scale * 1.4f;
+      bool waterOk = model == "landmark_liberty" ||
+                     model == "landmark_goldengate";
+      Vector3 chosen = Vector3.zero; bool found = false;
+      if (rel.magnitude > 500f && ClearOfRoads(lp, foot, city) &&
+          (waterOk || !PointInWaterWorld(lp))) {
+        chosen = lp; found = true;
+      } else {
+        float baseAng = rel.sqrMagnitude > 1f
+          ? Mathf.Atan2(rel.x, rel.z) : 0f;
+        for (float ring = 500f; ring <= 680f && !found; ring += 45f)
+          for (int k = 0; k < 24 && !found; k++) {
+            float a = baseAng + (k % 2 == 0 ? 1f : -1f) *
+                      (k / 2) * 0.13f;
+            Vector3 cand = center + new Vector3(
+              Mathf.Sin(a) * ring, 0f, Mathf.Cos(a) * ring);
+            if (!ClearOfRoads(cand, foot, city)) continue;
+            if (!waterOk && PointInWaterWorld(cand)) continue;
+            // never in the spawn view corridor
+            if (Vector3.Distance(cand, spawnApproxPos) < 420f) continue;
+            chosen = cand; found = true;
           }
-        if (!found) return; // never a tower in the street
       }
+      if (!found) return; // never a tower in the street
+      lp = chosen;
       SpawnModel(world, model, lp, Vector3.one * scale * 1.4f, rotY, Color.white);
-      // collider matches the 1.4x visual scale (was 1.0x: taxi
-      // clipped into landmark walls before any collision)
-      if (ClearOfRoads(lp, halfFoot * scale * 1.4f, city))
-        AddSolid(lp, halfFoot * scale * 1.4f,
-                 halfFoot * scale * 1.4f, rotY, 110f);
+      AddSolid(lp, foot, foot, rotY, 110f);
       Vector3 fp = lp + new Vector3(halfFoot * scale + 14f, 0f, 10f);
       if (ClearOfRoads(fp, 3f, city))
         SpawnModel(world, "flag", fp, Vector3.one * 1.6f, rotY,
