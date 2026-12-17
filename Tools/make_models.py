@@ -1541,9 +1541,15 @@ def make_terrain():
                 deck = deck_height(elev_m(lat, lon))
                 full = roll + mtn + min(7.0, mtn*0.16) * \
                     abs(math.sin(lon*3.1+lat*1.7))  # ridge detail
-                y_road = -0.08 + deck + (full-deck) * _smooth(200, 1500, d_road)
+                # next25 HIGHWAY IN GROUND: d_road is to the STRAIGHT
+                # city-city line; the real highway bends up to ~730u
+                # off it and terrain triangles are 457x586u, so the
+                # old 200-1500u corridor let full-height terrain
+                # interpolate up through the deck. Corridor now
+                # 900-2600u, sunk 0.65u under deck height.
+                y_road = -0.65 + deck + (full-deck) * _smooth(900, 2600, d_road)
                 y = y_road * _smooth(260, 1300, d_city)
-                damp = _smooth(200, 1500, min(d_road, d_city))
+                damp = _smooth(900, 2600, min(d_road, d_city))  # next25
                 # Grand Canyon: carve the Colorado River gorge (DEM
                 # grid is too coarse to show it) -- real location,
                 # rock walls via biome below
@@ -2324,6 +2330,41 @@ def make_road_joint():
     asp2.cylinder(0, 0.48, 0, 15.2, 15.2, 0.04, seg=20)
     return m
 
+def make_ramp_wedge():
+    """next25 actual highway system: merge/exit gore wedge, 140u
+    long (+Z travel), tapering asphalt acceleration lane with
+    chevron gore markings, edge lines, guardrail + posts on the
+    outer edge, embankment apron. Top y~0.46 flush highway deck."""
+    m = Model("ramp_wedge")
+    asp = m.part("asphalt", "asphalt"); lane = m.part("dashes", "lane")
+    yell = m.part("edgeyellow", "lance"); rail = m.part("guardrail", "guardrail")
+    post = m.part("posts", "steel"); apron = m.part("apron", "median")
+    # tapered lane: wide (9u) at z=-70 narrowing to a point z=+70
+    asp.quad((-4.5, 0.42, -70), (4.5, 0.42, -70),
+             (0.4, 0.42, 70), (-4.5, 0.42, 70))
+    asp.quad((4.5, 0.42, -70), (-4.5, 0.42, -70),
+             (-4.5, 0.42, 70), (0.4, 0.42, 70))
+    # gore chevrons in the taper
+    for k in range(6):
+        z = -52 + k * 20; w = 3.6 - k * 0.55
+        lane.tri((-w, 0.47, z), (w, 0.47, z), (0, 0.47, z + 9))
+    # edge lines: straight inner, diagonal outer
+    lane.box(-4.3, 0.47, 0, 0.4, 0.05, 140)
+    yell.quad((4.3, 0.47, -70), (4.7, 0.47, -70),
+              (0.8, 0.47, 70), (0.4, 0.47, 70))
+    # guardrail along outer diagonal edge + posts
+    for k in range(8):
+        t0, t1 = k / 8, (k + 1) / 8
+        x0, z0 = 5.2 - 4.1 * t0, -70 + 140 * t0
+        x1, z1 = 5.2 - 4.1 * t1, -70 + 140 * t1
+        rail.tube((x0, 0.95, z0), (x1, 0.95, z1), 0.14, seg=6)
+        post.box(x0, 0.5, z0, 0.22, 1.0, 0.22)
+    apron.quad((5.4, 0.30, -70), (13, -1.8, -70),
+               (5, -1.8, 70), (1.2, 0.30, 70))
+    apron.quad((13, -1.8, -70), (5.4, 0.30, -70),
+               (1.2, 0.30, 70), (5, -1.8, 70))
+    return m
+
 def make_sun_disc():
     m = Model("sun_disc")
     core = m.part("core", "gold"); core.sphere(0, 0, 0, 190, seg=18, rings=12)
@@ -2346,7 +2387,7 @@ def main():
         "beacon": make_beacon, "taxi_checker": make_taxi_checker,
         "city_grid": make_city_grid, "traffic_light": make_traffic_light,
         "df_parking": make_df_parking, "df_tree": make_df_tree,
-        "road_joint": make_road_joint,
+        "road_joint": make_road_joint, "ramp_wedge": make_ramp_wedge,
         **{n: (lambda n=n,w=w_,a=a,b=b,c=c,d=d: make_df_block(n,w,a,b,c,d)) for n,w_,a,b,c,d in DF_BLOCKS},
         "roadsign": make_roadsign,
     }

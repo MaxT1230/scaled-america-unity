@@ -641,12 +641,16 @@ public class GameBootstrap : MonoBehaviour {
   bool ChunkCrossesRoadSeg(Vector3 p0, Vector3 p1,
                            List<Vector3> own) {
     Vector3 mid = (p0 + p1) / 2f;
-    if (DistToCities(mid) < 700f) return true;
+    // next25 highway system: strip zone 700/560 -> 445 so
+    // median + guardrails are VISIBLE on the route out of town
+    // (grid streets end at 430; crossing check still strips
+    // rails that would cross another drivable road)
+    if (DistToCities(mid) < 445f) return true;
     float len = Vector3.Distance(p0, p1);
     int samples = Mathf.Clamp(Mathf.CeilToInt(len / 24f), 1, 14);
     for (int si = 0; si <= samples; si++) {
       Vector3 q = Vector3.Lerp(p0, p1, (float)si / samples);
-      if (DistToCities(q) < 560f) return true;
+      if (DistToCities(q) < 445f) return true;
       foreach (var lines in new[] { roadLines, connectorLines }) {
         foreach (var line in lines) {
           if (line == own) continue;
@@ -931,8 +935,14 @@ public class GameBootstrap : MonoBehaviour {
     float lat = m.z / CityData.KZ + CityData.CLAT;
     float h = ElevHeight(ElevMeters(lat, lon));
     float deck = h * 0.60f; // next21 graded deck
-    float yRoad = -0.08f + deck +
-      (h - deck) * Smooth01(200f, 1500f, DistToRoads(p));
+    // next25 HIGHWAY IN GROUND: terrain corridor was 200-1500u
+    // around the STRAIGHT city-city line while the real highway
+    // bends up to ~730u off it, and coarse 457x586u terrain
+    // triangles interpolated up through the deck (top ~deck+0.5).
+    // Corridor now 900-2600u and sunk 0.65u under deck height,
+    // mirrored in make_models.py make_terrain.
+    float yRoad = -0.65f + deck +
+      (h - deck) * Smooth01(900f, 2600f, DistToRoads(p));
     return yRoad * Smooth01(260f, 1300f, DistToCities(p));
   }
   // nearest point on a polyline set: distance + interpolated deck Y
@@ -2193,7 +2203,9 @@ public class GameBootstrap : MonoBehaviour {
         line[i] = new Vector3(line[i].x,
           ElevHeight(ElevMeters(lat, lon)) * 0.60f * blend, line[i].z);
       }
-      for (int pass = 0; pass < 3; pass++)
+      var rawDeck = new float[line.Count];
+      for (int i = 0; i < line.Count; i++) rawDeck[i] = line[i].y;
+      for (int pass = 0; pass < 1; pass++) // next25: 3 passes sank peaks
         for (int i = 1; i + 1 < line.Count; i++)
           line[i] = new Vector3(line[i].x,
             (line[i-1].y + line[i].y * 2f + line[i+1].y) / 4f,
@@ -2202,10 +2214,18 @@ public class GameBootstrap : MonoBehaviour {
         float segH = Vector3.Distance(
           new Vector3(line[i].x, 0, line[i].z),
           new Vector3(line[i-1].x, 0, line[i-1].z));
-        float maxDy = segH * 0.055f + 2f;
+        float maxDy = segH * 0.085f + 3f; // next25 gentler grade cap
         float dy = Mathf.Clamp(line[i].y - line[i-1].y, -maxDy, maxDy);
         line[i] = new Vector3(line[i].x, line[i-1].y + dy, line[i].z);
       }
+      // next25 HIGHWAY IN GROUND floor: smoothing + grade cap
+      // could pull the deck units below DEM deck height while
+      // terrain sits at deck-0.65, burying the asphalt. Deck
+      // never drops more than 0.35u under raw DEM deck; taxi
+      // GroundHeightAt uses these same line Ys (+0.46).
+      for (int i = 0; i < line.Count; i++)
+        if (line[i].y < rawDeck[i] - 0.35f)
+          line[i] = new Vector3(line[i].x, rawDeck[i] - 0.35f, line[i].z);
       roadLines.Add(line); roadNames.Add(r.hw);
       roadFrom.Add(CityIndex(r.a)); roadTo.Add(CityIndex(r.b));
       int drawn = 0;
@@ -2252,7 +2272,7 @@ public class GameBootstrap : MonoBehaviour {
             new Vector3(p0.x,0,p0.z), new Vector3(p1.x,0,p1.z)))) *
           Mathf.Rad2Deg;
         QueueProp(chunk.transform, "highway_1000",
-                  mid + Vector3.up * (0.07f + (i % 2) * 0.008f), // next24 green highway deck lift
+                  mid + Vector3.up * (0.18f + (i % 2) * 0.008f), // next25 deck above ground (was 0.07)
                   new Vector3(1.06f, 1f, segLen / 1000f * 1.05f), ang, // next22 clean overlaps
                   false, pitch, ChunkCrossesRoadSeg(p0, p1, line));
                   // next17: 14% overlap + wider deck seals gaps;
@@ -2384,10 +2404,11 @@ public class GameBootstrap : MonoBehaviour {
                      Vector3.one * 1.5f, ang + 180f, Color.white);
           AddSolid(rp + side * 20f, 12f, 10.2f, ang, 17f);
         }
-        if (true) {  // next21 roadside trees every chunk, both sides
-          foreach (int sgn in new[] { 1, -1 }) {
+        if (true) {  // next25 denser roadside: 2 trees/side/chunk
+          foreach (int sgn in new[] { 1, -1, 2, -2 }) {
+            int sgn2 = sgn > 0 ? 1 : -1;
             if (Random.value < 0.08f) continue;
-            Vector3 tp2 = mid + side * sgn * Random.Range(30f, 52f) +
+            Vector3 tp2 = mid + side * sgn2 * Random.Range(28f, 54f) +
               new Vector3(p1.x - p0.x, 0f, p1.z - p0.z).normalized *
               Random.Range(-140f, 140f);
             if (InsideDowntown(tp2, 80f)) continue;
@@ -2533,7 +2554,7 @@ public class GameBootstrap : MonoBehaviour {
           // raised deck inside the city grid so avenue asphalt
           // never z-fights / doubles markings with grid streets
           float lift = DistToCities(mid) < 448f ? 0.24f // next24 green highway: deck clear of city pad
-                       : 0.07f + (k % 2) * 0.008f;
+                       : 0.16f + (k % 2) * 0.008f; // next25 deck above ground
           QueueProp(chunk.transform, "avenue_100",
                     mid + Vector3.up * lift,
                     new Vector3(1.06f, 1f, segLen / 100f * 1.07f), ang,
@@ -2543,6 +2564,43 @@ public class GameBootstrap : MonoBehaviour {
                       p0 + Vector3.up * (lift + 0.01f),
                       new Vector3(0.78f, 1f, 0.78f), ang, false, pitch);
           RegisterCull(chunk, mid, 8400f);
+        }
+        // next25 actual highway system: merge + exit ramp wedges
+        // (gore asphalt + guardrail + chevrons, model file
+        // ramp_wedge) and an overhead gantry AT the merge so the
+        // route reads divided highway / ramps / exits / signs.
+        {
+          float mAng0 = Mathf.Atan2(hwDir.x, hwDir.z) * Mathf.Rad2Deg;
+          Vector3 mSide0 = new Vector3(hwDir.z, 0f, -hwDir.x);
+          float mergeDeckY; float md0;
+          mergeDeckY = NearestLineY(roadLines, merge, out md0);
+          Vector3 mergePos = merge; mergePos.y = mergeDeckY;
+          // on-ramp acceleration wedge downstream of the merge
+          QueueProp(roads, "ramp_wedge",
+            mergePos + hwDir * 70f + mSide0 * 13f +
+              Vector3.up * 0.16f,
+            Vector3.one, mAng0, false, 0f, false);
+          // off-ramp exit wedge upstream, mirrored
+          QueueProp(roads, "ramp_wedge",
+            mergePos - hwDir * 150f + mSide0 * 13f +
+              Vector3.up * 0.16f,
+            new Vector3(-1f, 1f, -1f), mAng0, false, 0f, false);
+          var mg = SpawnModel(roads, "sign_gantry",
+            mergePos + hwDir * 40f,
+            new Vector3(1.05f, 0.72f, 0.72f), mAng0 + 180f,
+            Color.white, false);
+          if (mg) {
+            foreach (int sgn in new[] { 1, -1 })
+              AddSolidCircle(mergePos + hwDir * 40f +
+                mSide0 * sgn * 19.95f, 0.5f, 9f);
+            SignTextBoth(mg.transform, r.hw.Split('·')[0] + "  " +
+              CityData.Cities[CityIndex(end.Item3 ? r.a : r.b)].n
+                .ToUpper(),
+              new Vector3(9.5f, 9.6f, 0f), 0.40f, Color.white, 0.62f);
+            SignTextBoth(mg.transform, "EXIT  " +
+              CityData.Cities[CityIndex(end.Item2)].n.ToUpper(),
+              new Vector3(-9.5f, 9.6f, 0f), 0.40f, Color.white, 0.62f);
+          }
         }
         AvenueRouteSigns(roads, conn, r.hw.Split('·')[0],
           CityData.Cities[CityIndex(end.Item3 ? r.a : r.b)].n);
@@ -2741,7 +2799,7 @@ public class GameBootstrap : MonoBehaviour {
           chunk.transform.SetParent(roads);
           chunk.transform.position = mid;
           float lift = DistToCities(mid) < 448f ? 0.24f // next24 green highway: deck clear of city pad
-                       : 0.07f + (k % 2) * 0.008f;
+                       : 0.16f + (k % 2) * 0.008f; // next25 deck above ground
           QueueProp(chunk.transform, "avenue_100",
                     mid + Vector3.up * lift,
                     new Vector3(1.06f,1f,segLen/100f*1.07f), ang, false, pitch,

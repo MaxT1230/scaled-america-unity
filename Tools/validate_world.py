@@ -757,6 +757,20 @@ def main():
         if os.path.exists(os.path.join(
                 ROOT, f"Assets/Resources/Models/{_u}.obj")):
             fails.append(f"next24 unused model ships: {_u}")
+    # --- next25: highway in ground + actual highway system ---
+    for token in ("next25 HIGHWAY IN GROUND", "next25 actual highway system",
+                  "ramp_wedge", "next25 denser roadside",
+                  "next25 deck above ground"):
+        if token not in gb:
+            fails.append(f"next25 missing {token}")
+    _mm = open(os.path.join(ROOT, "Tools/make_models.py")).read()
+    if "_smooth(900, 2600, d_road)" not in _mm:
+        fails.append("next25 terrain corridor not widened")
+    if not os.path.exists(os.path.join(
+            ROOT, "Assets/Resources/Models/ramp_wedge.obj")):
+        fails.append("next25 ramp_wedge model missing")
+    print("next25: terrain corridor 900-2600 sunk under deck, deck floor, "
+          "merge/exit wedges + gantry, median/guardrails visible sooner")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
