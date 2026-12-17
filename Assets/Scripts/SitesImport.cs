@@ -483,9 +483,9 @@ public partial class GameBootstrap {
       eventT = Random.Range(70f, 150f);
       ShowToast(EventLines[Random.Range(0, EventLines.Length)]);
     }
-    // coast-to-coast ghost best
-    if (gameMode == 2 && coastStartT < 0f) coastStartT = Time.time;
-    if (gameMode != 2) coastStartT = -1f;
+    // Sites ghost: NYC -> LA fare timer
+    if (hasPassenger && fareFrom == 0 && coastStartT < 0f &&
+        fareTo == CityIndex("Los Angeles")) coastStartT = Time.time;
   }
 
   void SitesPhoto() {

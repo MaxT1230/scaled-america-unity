@@ -8,6 +8,7 @@ using UnityEngine.EventSystems;
 // (terrain, highways, city grids, rivers, signs, cars, buildings,
 // landmarks, props), authored by Tools/make_models.py. Code only
 // places instances and runs gameplay/HUD/physics/traffic logic.
+// next31 REMOVE EVERYTHING non-Sites + exact Sites map/world bigger.
 // next30 EXACT SITES PORT: start/HUD/layout/colors/texts/
 // fare formula/sky/map/garage ported from Sites source
 // (scaled-america-road-trip-sites.html), bigger Unity world.
@@ -48,7 +49,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   CapsuleCollider keepCapsuleCollider; TextMesh keepTextMesh;
 
   TaxiController taxi; ChaseCamera chase; Light sun;
-  Text hud, fareText, toastText, subToastText, cityBigText;
+  Text hud, fareText, toastText, subToastText;
   // Sites-version UI parity fields (dark navy plates, gold trim)
   Text cityText, cashText, speedText, gearText, wxText, radioText, clockText;
   Text streetText, destKind, destName, destTimer, offerRoute, offerMeta, offerKindText;
@@ -56,11 +57,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   Camera gameCam; // fresh code-created camera (scene cam destroyed)
   RectTransform mapDot, mapTarget, bigMapDot, bigMapTarget, destArrow;
   RectTransform fuelFill, boostFill, dmgFill;
-  // Drive Forever-style HUD (Max video, 2026-12-16)
-  Text dirSignText, dirSignText2, cashTopText, dialText; RectTransform dialNeedle;
-  GameObject bigMapPlate; float mapZoom = 1f;
-  UnityEngine.UI.InputField mapSearch;
-  RectTransform mapSearchDot;
+  GameObject bigMapPlate;
   readonly System.Collections.Generic.List<RectTransform> localLines =
     new System.Collections.Generic.List<RectTransform>();
   Transform localMapRoot; float localMapT;
@@ -68,12 +65,11 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   readonly List<Vector3> parkedSpots = new List<Vector3>();
   readonly List<GameObject> parkedCars = new List<GameObject>(); // next28 alive: culled by distance
   readonly List<TrafficCar> avenueCars = new List<TrafficCar>(); // next28 alive avenue traffic
-  readonly List<RectTransform> bigStreetLines = new List<RectTransform>();
   int engineLvl, gripLvl, turboLvl; Text garageText;
   GameObject hudRoot, startRoot, morePanel, pauseLabel, offerPanel;
   GameObject logPanel, mapOverlay, garagePanel, pauseOverlay, photoFlash;
   bool offerPending;
-  int gameMode; // 0 taxi fares, 1 free roam, 2 coast-to-coast
+  int gameMode; // Sites only: 0 fares, 3 cargo (Sites CARGO)
   readonly List<int> pendingCities = new List<int>();
   // lazy visual props (far highway/avenue decks, scatter): queued at
   // Start, instantiated near the taxi -- load-time fix (60s live test)
@@ -99,7 +95,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   float fuel = 100f, boost = 100f, damage = 0f, flashT, stoppedT;
   int radioIdx;
   static readonly string[] RadioNames = {
-    "♪ RADIO OFF", "♪ 101.1 CITY FM", "♪ HIGHWAY GOLD", "♪ ROUTE 66 RADIO", "♪ COAST TO COAST" };
+    "♪ RADIO OFF", "♪ EMPIRE ROCK 101.1", "♪ LONE STAR COUNTRY 98.5", "♪ BAYOU JAZZ 90.7", "♪ PACIFIC CHILL 94.3", "♪ ROUTE 66 RADIO" };
   static readonly Color PlateCol = new Color(0.031f, 0.071f, 0.133f, 0.78f); // Sites .plate rgba(8,18,34,.78)
   static readonly Color GoldCol = new Color(1f, 0.776f, 0.102f, 1f);
   static readonly Color GoldText = new Color(1f, 0.851f, 0.302f, 1f);
@@ -155,7 +151,6 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   readonly List<Vector4> visibleMedianSegs = new List<Vector4>();
   Vector3 routeAimPos; bool routeAimValid;
   float mapHeadingSmooth; bool mapHeadingInit;
-  Vector2 mapFocus; float mapPanX, mapPanY;
   readonly List<RectTransform> localTextPool =
     new List<RectTransform>();
   int localLineCursor, localTextCursor;
@@ -452,7 +447,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       {"asphalt", new Color(0.10f,0.10f,0.12f)}, {"asphalt2", new Color(0.16f,0.16f,0.18f)},
       {"median", new Color(0.19f,0.40f,0.20f)}, {"guardrail", new Color(0.70f,0.72f,0.76f)},
       {"lane", new Color(0.97f,0.97f,0.95f)}, {"lance", new Color(0.99f,0.81f,0.18f)},
-      {"water", new Color(0.05f,0.42f,0.85f)}, {"forest", new Color(0.14f,0.35f,0.18f)}, {"forest2", new Color(0.20f,0.43f,0.21f)},
+      {"water", new Color(0.090f,0.314f,0.498f)}, {"forest", new Color(0.14f,0.35f,0.18f)}, {"forest2", new Color(0.20f,0.43f,0.21f)},
       {"meadow", new Color(0.42f,0.60f,0.28f)}, {"scrub", new Color(0.55f,0.52f,0.30f)},
       {"plains", new Color(0.48f,0.54f,0.28f)}, {"desert", new Color(0.76f,0.59f,0.37f)},
       {"farm1", new Color(0.32f,0.50f,0.24f)}, {"farm2", new Color(0.63f,0.58f,0.31f)},
@@ -501,7 +496,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   static Material WaterMat() {
     if (waterMat) return waterMat;
     waterMat = new Material(Template(false));
-    waterMat.color = new Color(0.06f, 0.42f, 0.82f);
+    waterMat.color = new Color(0.090f, 0.314f, 0.498f); // Sites ocean #17507f
     if (waterMat.HasProperty("_Glossiness"))
       waterMat.SetFloat("_Glossiness", 0.85f);
     if (waterMat.HasProperty("_Metallic"))
@@ -554,14 +549,14 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     // saturated natural biomes, no pale void (Max, 2026-12-17):
     // real DEM terrain tinted by biome -- forest/plains/farm green,
     // desert/sand warm, rock grey-brown, snow only on peaks
-    if (key == "desert") return Mat(new Color(0.78f,0.50f,0.22f));
+    if (key == "desert") return Mat(new Color(0.839f,0.643f,0.376f)); // Sites #d6a460
     if (key == "sand") return Mat(new Color(0.85f,0.64f,0.34f));
     if (key == "farm2") return Mat(new Color(0.48f,0.55f,0.26f));
-    if (key == "plains") return Mat(new Color(0.37f,0.50f,0.25f));
-    if (key == "forest") return Mat(new Color(0.15f,0.36f,0.19f));
-    if (key == "forest2") return Mat(new Color(0.22f,0.45f,0.23f));
-    if (key == "meadow") return Mat(new Color(0.40f,0.58f,0.27f)); // next28 better terrain
-    if (key == "scrub") return Mat(new Color(0.54f,0.50f,0.29f)); // next28 better terrain
+    if (key == "plains") return Mat(new Color(0.663f,0.678f,0.427f)); // Sites #a9ad6d
+    if (key == "forest") return Mat(new Color(0.243f,0.502f,0.259f)); // Sites #3e8042
+    if (key == "forest2") return Mat(new Color(0.404f,0.651f,0.345f)); // Sites #679a58
+    if (key == "meadow") return Mat(new Color(0.498f,0.651f,0.388f)); // Sites #7fa663
+    if (key == "scrub") return Mat(new Color(0.718f,0.627f,0.420f)); // Sites #b7a06b
     if (key == "canada") return Mat(new Color(0.34f,0.50f,0.32f));
     if (key == "mexico") return Mat(new Color(0.82f,0.58f,0.30f));
     if (key == "rock") return Mat(new Color(0.46f,0.42f,0.40f));
@@ -3776,7 +3771,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   Vector2 MapXY(Vector3 worldPos, float sx, float sy) {
     // Same lon/lat window as UsOutlineSprite (-125..-66, 24..50)
     // so outline, roads, city dots and the taxi dot all line up
-    // at their real positions (Drive Forever-style map).
+    // at their real positions (Sites map).
     Vector3 m = worldPos + CityData.WorldOffset;
     float lon = m.x / CityData.KX + CityData.CLON;
     float lat = m.z / CityData.KZ + CityData.CLAT;
@@ -3800,19 +3795,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   static Sprite usSprite;
   static Sprite UsOutlineSprite() {
     if (usSprite) return usSprite;
-    // simplified CONUS border/coast (lon,lat), clockwise from Maine
-    float[,] poly = {
-      {-67f,47f},{-69f,44f},{-70.5f,42f},{-72f,41f},{-74f,40f},{-75.5f,38.5f},
-      {-76f,37f},{-75.8f,35f},{-77f,34f},{-79f,33f},{-81f,31f},{-81.5f,28.5f},
-      {-80f,26.5f},{-81f,25.5f},{-82f,28f},{-84f,30f},{-86f,30.4f},{-89f,30.2f},
-      {-89.5f,29f},{-92f,29.5f},{-94f,29.7f},{-97f,26f},{-99f,27.5f},{-101f,29.8f},
-      {-104.5f,29f},{-106.5f,31.8f},{-108.5f,31.8f},{-111f,31.3f},{-114.8f,32.5f},
-      {-117f,32.5f},{-117.5f,34f},{-120.5f,34.6f},{-122f,37f},{-122.5f,38.5f},
-      {-124f,40.5f},{-124f,43f},{-124f,46.3f},{-123f,48.4f},{-120f,49f},
-      {-110f,49f},{-100f,49f},{-97f,49f},{-95f,49f},{-92f,48f},{-89f,47.5f},
-      {-87f,46.8f},{-84.5f,46.5f},{-84f,45.8f},{-82.5f,43f},{-79f,43.3f},
-      {-76.5f,43.6f},{-73.5f,45f},{-71f,45f},{-69f,47.3f} };
-    int W = 200, H = 120;
+    float[,] poly = SitesMapData.Outline; // exact Sites US_OUTLINE
+    int W = 590, H = 260;
     var tex = new Texture2D(W, H);
     for (int y = 0; y < H; y++)
       for (int x = 0; x < W; x++) {
@@ -3835,176 +3819,78 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     return usSprite;
   }
   void DrawMapLand(Transform parent, float sx, float sy) {
-    // stylized America landmass + interstate web on the map (UI)
-    var land = new Color(0.30f, 0.58f, 0.32f, 0.95f);
+    // next31 EXACT Sites drawMap(detailed): ocean #14486e, land
+    // #7ba05b, lakes ocean ellipses, white roads, state borders,
+    // orange Route 66, park triangles+labels, interstate labels.
     Vector2 P(float lat, float lon) {
       return MapXY(CityData.Proj(lat, lon), sx, sy);
     }
-    // recognizable USA outline (simplified real border/coast points,
-    // rasterized once) instead of blobby ellipses
-    var outline = MakeDot(parent, land, 2f);
+    var ocean = MakeDot(parent, new Color(0.078f,0.282f,0.431f,1f), 2f);
+    ocean.anchoredPosition = Vector2.zero;
+    ocean.sizeDelta = new Vector2(sx * 2f, sy * 2f);
+    var outline = MakeDot(parent, new Color(0.482f,0.627f,0.357f,1f), 2f);
     outline.anchoredPosition = Vector2.zero;
     outline.sizeDelta = new Vector2(sx * 2f, sy * 2f);
     outline.GetComponent<Image>().sprite = UsOutlineSprite();
-    // Great Lakes in blue at real positions
-    var lakeCol = new Color(0.10f, 0.42f, 0.82f, 0.95f);
-    float[,] lakes = { {47f,-88f,9f}, {44f,-87f,7f},
-      {44.8f,-82.5f,7f}, {42.2f,-81f,6f}, {43.6f,-77.8f,5f} };
-    for (int i = 0; i < lakes.GetLength(0); i++) {
-      var lk = MakeDot(parent, lakeCol, lakes[i,2] * sx / 68f);
-      lk.anchoredPosition = P(lakes[i,0], lakes[i,1]);
+    for (int i = 0; i < SitesMapData.Lakes.GetLength(0); i++) {
+      var lk = MakeDot(parent, new Color(0.078f,0.282f,0.431f,1f), 2f);
+      lk.anchoredPosition = P(SitesMapData.Lakes[i,1], SitesMapData.Lakes[i,0]);
+      lk.sizeDelta = new Vector2(SitesMapData.Lakes[i,2] / 59f * sx * 2f,
+                                 SitesMapData.Lakes[i,3] / 26f * sy * 2f);
+      lk.localRotation = Quaternion.Euler(0f, 0f, -SitesMapData.Lakes[i,4]);
     }
-    var roadCol = new Color(1f, 0.80f, 0.25f, 0.85f);
+    var roadCol = new Color(1f, 1f, 1f, 0.4f);
     foreach (var r in CityData.Roads) {
-      var ca = CityData.Cities[System.Array.FindIndex(CityData.Cities,
-        c => c.n == r.a)];
-      var cb = CityData.Cities[System.Array.FindIndex(CityData.Cities,
-        c => c.n == r.b)];
-      MapLine(parent, P(ca.lat, ca.lon), P(cb.lat, cb.lon), roadCol,
-              sx > 200f ? 2.2f : 1.4f);
+      var ca = CityData.Cities[System.Array.FindIndex(CityData.Cities, c => c.n == r.a)];
+      var cb = CityData.Cities[System.Array.FindIndex(CityData.Cities, c => c.n == r.b)];
+      if (ca.n == null || cb.n == null) continue;
+      MapLine(parent, P(ca.lat, ca.lon), P(cb.lat, cb.lon), roadCol, 1.2f);
+    }
+    var borderCol = new Color(0.078f, 0.118f, 0.078f, 0.55f);
+    foreach (var sp in SitesMapData.StatePolys) {
+      var pts = sp.Substring(3).Split(';');
+      for (int i = 0; i < pts.Length; i++) {
+        var a = pts[i].Split(','); var b = pts[(i + 1) % pts.Length].Split(',');
+        MapLine(parent,
+          P(float.Parse(a[1]), float.Parse(a[0])),
+          P(float.Parse(b[1]), float.Parse(b[0])), borderCol, 1.3f);
+      }
+    }
+    var r66 = new Color(1f, 0.549f, 0.18f, 1f);
+    for (int i = 0; i + 1 < SitesMapData.Route66.Length; i++) {
+      var ca = CityData.Cities[System.Array.FindIndex(CityData.Cities, c => c.n == SitesMapData.Route66[i])];
+      var cb = CityData.Cities[System.Array.FindIndex(CityData.Cities, c => c.n == SitesMapData.Route66[i + 1])];
+      if (ca.n != null && cb.n != null)
+        MapLine(parent, P(ca.lat, ca.lon), P(cb.lat, cb.lon), r66, 3.4f);
+    }
+    foreach (var pk in SitesMapData.Parks) {
+      var f = pk.Split('|');
+      var pos = P(float.Parse(f[1]), float.Parse(f[2]));
+      var tri = MakeText(parent, "▲", new Vector2(0.5f,0.5f), new Vector2(0.5f,0.5f),
+        pos, new Vector2(20, 18), TextAnchor.MiddleCenter, 15,
+        new Color(0.18f, 0.49f, 0.20f, 1f));
+      tri.raycastTarget = false;
+      var lab = MakeText(parent, f[0], new Vector2(0.5f,0.5f), new Vector2(0.5f,0.5f),
+        pos + new Vector2(0, -16), new Vector2(130, 16), TextAnchor.MiddleCenter, 11,
+        new Color(0.863f, 1f, 0.863f, 0.95f));
+      lab.raycastTarget = false;
+    }
+    foreach (var r in CityData.Roads) {
+      if (string.IsNullOrEmpty(r.hw)) continue;
+      var ca = CityData.Cities[System.Array.FindIndex(CityData.Cities, c => c.n == r.a)];
+      var cb = CityData.Cities[System.Array.FindIndex(CityData.Cities, c => c.n == r.b)];
+      if (ca.n == null || cb.n == null) continue;
+      var mid = (P(ca.lat, ca.lon) + P(cb.lat, cb.lon)) * 0.5f;
+      var bg = MakeDot(parent, new Color(0.039f,0.078f,0.137f,0.75f), 2f);
+      bg.anchoredPosition = mid;
+      bg.sizeDelta = new Vector2(r.hw.Length * 7f + 8f, 15f);
+      var lab = MakeText(parent, r.hw, new Vector2(0.5f,0.5f), new Vector2(0.5f,0.5f),
+        mid, new Vector2(110, 15), TextAnchor.MiddleCenter, 11,
+        new Color(1f, 0.851f, 0.302f, 1f));
+      lab.raycastTarget = false;
     }
   }
 
-  void ApplyMapTransform() {
-    if (!bigMapPlate) return;
-    bigMapPlate.transform.localScale =
-      new Vector3(mapZoom, mapZoom, 1f);
-    bigMapPlate.GetComponent<RectTransform>().anchoredPosition =
-      new Vector2(mapPanX - mapFocus.x * (mapZoom - 1f),
-                  36f + mapPanY - mapFocus.y * (mapZoom - 1f));
-  }
-  void SetMapZoom(float z) {
-    mapZoom = Mathf.Clamp(z, 1f, 8f);
-    if (mapZoom <= 1.01f) { mapPanX = 0f; mapPanY = 0f; }
-    ApplyMapTransform();
-    RefreshBigMapStreets();
-  }
-  void RecentreMap() {
-    // RECENTRE: back to the taxi, street-level zoom (reference)
-    mapFocus = MapXY(taxi ? taxi.transform.position
-                           : Vector3.zero, 460f, 225f);
-    mapPanX = 0f; mapPanY = 0f;
-    SetMapZoom(Mathf.Max(mapZoom, 2.6f));
-  }
-  // Full-map gestures: drag to look around, pinch / wheel /
-  // buttons to zoom (Max, 2026-12-17, like the reference)
-  float pinchDist; Vector2 lastDragPos; bool draggingMap;
-  void UpdateMapGestures() {
-    if (!mapOverlay || !mapOverlay.activeSelf) return;
-    if (Input.touchCount == 2) {
-      var t0 = Input.GetTouch(0); var t1 = Input.GetTouch(1);
-      float d = Vector2.Distance(t0.position, t1.position);
-      if (pinchDist > 1f && d > 1f)
-        SetMapZoom(mapZoom * d / pinchDist);
-      pinchDist = d; draggingMap = false;
-      return;
-    }
-    pinchDist = 0f;
-    float wheel = Input.GetAxis("Mouse ScrollWheel");
-    if (Mathf.Abs(wheel) > 0.01f)
-      SetMapZoom(mapZoom * (wheel > 0f ? 1.18f : 0.85f));
-    bool down = Input.GetMouseButton(0) || Input.touchCount == 1;
-    Vector2 pos = Input.touchCount == 1
-      ? Input.GetTouch(0).position
-      : (Vector2)Input.mousePosition;
-    // ignore drags starting on search/buttons (top + bottom bars)
-    float topBar = Screen.height * 0.86f;
-    float botBar = Screen.height * 0.14f;
-    if (down && !draggingMap && pos.y < topBar && pos.y > botBar) {
-      draggingMap = true; lastDragPos = pos;
-    } else if (down && draggingMap) {
-      Vector2 delta = pos - lastDragPos; lastDragPos = pos;
-      float sc = Mathf.Max(0.35f, Screen.height / 1080f);
-      mapPanX += delta.x / sc; mapPanY += delta.y / sc;
-      float lim = 520f * mapZoom;
-      mapPanX = Mathf.Clamp(mapPanX, -lim, lim);
-      mapPanY = Mathf.Clamp(mapPanY, -lim * 0.7f, lim * 0.7f);
-      ApplyMapTransform();
-    } else if (!down) draggingMap = false;
-  }
-  void RefreshBigMapStreets() {
-    foreach (var rt in bigStreetLines) if (rt) Destroy(rt.gameObject);
-    bigStreetLines.Clear();
-    if (!bigMapPlate || !taxi || mapZoom < 2.2f) return;
-    Vector3 p = taxi.transform.position; int drawn = 0;
-    // generic city grid streets (yellow main / white streets)
-    {
-      int nearI = NearestCity(p);
-      Vector3 cp = cityPos[CityData.Cities[nearI].n];
-      if (Vector3.Distance(p, cp) < 1400f)
-        foreach (float o in new[]{-300f,-180f,-60f,0f,60f,180f,300f}) {
-          foreach (var seg in new[] {
-              new[]{cp+new Vector3(o,0,-430f), cp+new Vector3(o,0,430f)},
-              new[]{cp+new Vector3(-430f,0,o), cp+new Vector3(430f,0,o)} }) {
-            Vector2 A = MapXY(seg[0], 460f, 225f);
-            Vector2 B = MapXY(seg[1], 460f, 225f);
-            var g = new GameObject("BigStreet");
-            g.transform.SetParent(bigMapPlate.transform, false);
-            var img = g.AddComponent<Image>();
-            img.color = o == 0f ? new Color(1f,0.82f,0.25f,0.95f)
-                                : new Color(1f,1f,1f,0.85f);
-            img.raycastTarget = false;
-            var rt = g.GetComponent<RectTransform>();
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = (A + B) * 0.5f;
-            rt.sizeDelta = new Vector2(
-              Mathf.Max(1.5f, Vector2.Distance(A, B)),
-              1.8f / mapZoom + 0.6f);
-            rt.localRotation = Quaternion.Euler(0f, 0f,
-              Mathf.Atan2(B.y - A.y, B.x - A.x) * Mathf.Rad2Deg);
-            bigStreetLines.Add(rt); drawn++;
-          }
-        }
-    }
-    foreach (var kv in RealCities.ByCity) {
-      var info = kv.Value;
-      if (Vector3.Distance(p, cityPos[kv.Key]) > info.radius + 600f)
-        continue;
-      for (int i = 0; i < info.segs.GetLength(0) && drawn < 260; i++) {
-        Vector3 a = cityPos[kv.Key] +
-          new Vector3(info.segs[i,0], 0f, info.segs[i,1]);
-        Vector3 b = cityPos[kv.Key] +
-          new Vector3(info.segs[i,2], 0f, info.segs[i,3]);
-        if (Vector3.Distance(p, (a + b) * 0.5f) > 1100f) continue;
-        Vector2 A = MapXY(a, 460f, 225f), B = MapXY(b, 460f, 225f);
-        var g = new GameObject("BigStreet");
-        g.transform.SetParent(bigMapPlate.transform, false);
-        var img = g.AddComponent<Image>();
-        img.color = new Color(1f, 1f, 1f, 0.85f);
-        img.raycastTarget = false;
-        var rt = g.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = (A + B) * 0.5f;
-        rt.sizeDelta = new Vector2(
-          Mathf.Max(1.5f, Vector2.Distance(A, B)), 1.6f / mapZoom + 0.6f);
-        rt.localRotation = Quaternion.Euler(0f, 0f,
-          Mathf.Atan2(B.y - A.y, B.x - A.x) * Mathf.Rad2Deg);
-        bigStreetLines.Add(rt); drawn++;
-      }
-    }
-  }
-  void SearchMapCity() {
-    if (!mapSearch) return;
-    string q = mapSearch.text.Trim().ToLowerInvariant();
-    if (q.Length == 0) return;
-    foreach (var c in CityData.Cities) {
-      if (c.n.ToLowerInvariant().Contains(q)) {
-        if (mapSearchDot) {
-          mapSearchDot.gameObject.SetActive(true);
-          mapSearchDot.anchoredPosition =
-            MapXY(CityData.Proj(c.lat, c.lon), 460f, 225f);
-        }
-        mapFocus = MapXY(CityData.Proj(c.lat, c.lon), 460f, 225f);
-        mapPanX = 0f; mapPanY = 0f;
-        SetMapZoom(2.6f);
-        ShowToast(c.n + ", " + c.s, "found on the map");
-        return;
-      }
-    }
-    ShowToast("City not found", "try NYC, Chicago, Miami…");
-  }
   // Nearest real named street (route polyline) to the taxi:
   // name, distance in local units, direction arrow vs heading.
   bool NearestNamedStreet(out string name, out float dist,
@@ -4179,7 +4065,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       }
     }
     // route line: taxi -> guidance aim (green, white casing)
-    if (routeAimValid && gameMode != 1) {
+    if (routeAimValid) {
       DrawLocalSeg(p, cos, sin, p, routeAimPos, 8f,
                    new Color(1f,1f,1f,0.9f));
       DrawLocalSeg(p, cos, sin, p, routeAimPos, 5f,
@@ -4378,68 +4264,6 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     mapNorth = northTx.rectTransform;
     mapTarget.SetAsLastSibling(); mapDot.SetAsLastSibling();
     mapNorth.SetAsLastSibling();
-    // green overhead direction sign (real street + distance)
-    // TWO green signs top-center like the Drive Forever video:
-    // left = street behind/left, right = street ahead/right
-    for (int si = 0; si < 2; si++) {
-      var dirSign = MakePanel(hudRoot.transform, new Vector2(0.5f, 1),
-        new Vector2(0.5f, 1),
-        new Vector2(si == 0 ? -178 : 178, -14), new Vector2(340, 76),
-        new Color(0.03f, 0.42f, 0.22f, 0.96f));
-      var dirOl = dirSign.AddComponent<Outline>();
-      dirOl.effectColor = new Color(1f, 1f, 1f, 0.9f);
-      dirOl.effectDistance = new Vector2(2f, -2f);
-      var dt = MakeText(dirSign.transform, "—",
-        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-        new Vector2(328, 58), TextAnchor.MiddleCenter, 25, Color.white);
-      dt.resizeTextForBestFit = true;
-      dt.resizeTextMinSize = 15; dt.resizeTextMaxSize = 25;
-      if (si == 0) dirSignText2 = dt; else dirSignText = dt;
-      dirSign.SetActive(false); // next27 Sites: dest plate, no DF signs
-    }
-    // cash top-right like the video (plate keeps the full HUD)
-    cashTopText = MakeText(hudRoot.transform, "$" + cash,
-      new Vector2(1, 1), new Vector2(1, 1), new Vector2(-330, -120),
-      new Vector2(200, 52), TextAnchor.MiddleRight, 44, Color.white);
-    cashTopText.gameObject.SetActive(false); // next27 Sites cash in plate
-    // left icon column: menu / camera / reset (video)
-    string[] icons = { "☰", "📷", "⟲" };
-    for (int i = 0; i < 3; i++) {
-      int idx = i;
-      var iconBtn = MakeClickButton(hudRoot.transform, icons[i], new Vector2(0, 1),
-        new Vector2(0, 1), new Vector2(16, -150 - i * 92),
-        new Vector2(64, 64), 30, new Color(0f, 0f, 0f, 0.25f),
-        () => { if (idx == 0) morePanel.SetActive(!morePanel.activeSelf);
-                else if (idx == 1) HudButton(5);
-                else MoreButton(2); });
-      iconBtn.SetActive(false); // next27 Sites buttons instead
-    }
-    // round speedometer dial, bottom-right above the pedals
-    var dialRing = Circle(hudRoot.transform, new Vector2(1, 0), new Vector2(1, 0),
-           new Vector2(-18, 246), 154f, new Color(1f,1f,1f,0.9f));
-    dialRing.SetActive(false); // next27 Sites speed circle in plate
-    var dial = Circle(hudRoot.transform, new Vector2(1, 0),
-      new Vector2(1, 0), new Vector2(-21, 249), 148f,
-      new Color(0.02f, 0.04f, 0.08f, 0.94f));
-    for (int i = 0; i <= 10; i++) {
-      float a = Mathf.Lerp(120f, -120f, i / 10f) * Mathf.Deg2Rad;
-      var tick = MakeText(dial.transform, "" + (i * 10),
-        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-        new Vector2(-Mathf.Sin(a) * 56f, Mathf.Cos(a) * 56f),
-        new Vector2(34, 20), TextAnchor.MiddleCenter, 13,
-        new Color(0.95f, 0.45f, 0.75f, 1f));
-      tick.raycastTarget = false;
-    }
-    var needle = MakePanel(dial.transform, new Vector2(0.5f, 0.5f),
-      new Vector2(0.5f, 0f), Vector2.zero, new Vector2(5, 58),
-      new Color(0.95f, 0.30f, 0.65f, 1f));
-    dialNeedle = needle.GetComponent<RectTransform>();
-    dialNeedle.localRotation = Quaternion.Euler(0f, 0f, 120f);
-    dial.SetActive(false); // next27 Sites speed circle in plate
-    dialText = MakeText(dial.transform, "0 MPH",
-      new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-      new Vector2(0, -34), new Vector2(110, 28),
-      TextAnchor.MiddleCenter, 21, Color.white);
     // hud buttons (Sites #hud-buttons): LOG GARAGE PHOTO RADIO / MAP CAM SOUND | |
     string[] hb = { "LOG", "GARAGE", "PHOTO", "RADIO", "MAP", "CAM", "SOUND ON", "| |" };
     for (int i = 0; i < hb.Length; i++) {
@@ -4466,17 +4290,6 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                             else StartCargo(); });
     }
 
-    // next27 Sites: LOG/GARAGE/PHOTO/RADIO/MAP/CAM/SOUND/pause + MORE+ visible
-    // big white city name top-left (video), no plate
-    var cityBig = MakeText(hudRoot.transform, "New York City",
-      new Vector2(0, 1), new Vector2(0, 1), new Vector2(36, -18),
-      new Vector2(520, 64), TextAnchor.UpperLeft, 54, Color.white);
-    cityBig.fontStyle = FontStyle.BoldAndItalic;
-    var cityOl = cityBig.gameObject.AddComponent<Outline>();
-    cityOl.effectColor = new Color(0f, 0f, 0f, 0.45f);
-    cityOl.effectDistance = new Vector2(2f, -2f);
-    cityBigText = cityBig;
-    cityBig.gameObject.SetActive(false); // next27 Sites city in plate
     // --- MORE+ panel (Sites .panel-card) ---
     // next29: MORE+ = entire Sites systems menu, centered panel
     morePanel = Plate(hudRoot.transform, new Vector2(0.5f, 0.5f),
@@ -4549,18 +4362,26 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                            Vector2.zero, new Vector2(1280, 720),
                            new Color(0.055f, 0.165f, 0.278f, 1f)); // Sites #bigmap #0e2a47
     var big = Plate(mapOverlay.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2(0, 36), new Vector2(980, 520));
+                    new Vector2(0, 30), new Vector2(1140, 620));
     bigMapPlate = big;
-    DrawMapLand(big.transform, 460f, 225f);
+    DrawMapLand(big.transform, 560f, 295f);
     MakeText(big.transform, "SCALED AMERICA",
              new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -12),
              new Vector2(700, 32), TextAnchor.MiddleCenter, 24, GoldText);
     foreach (var c in CityData.Cities) {
-      var d = MakeDot(big.transform, new Color(0.62f, 0.72f, 0.82f, 0.9f), 7f);
-      d.anchoredPosition = MapXY(CityData.Proj(c.lat, c.lon), 460f, 225f);
+      var d = MakeDot(big.transform, Color.white, 7f);
+      d.anchoredPosition = MapXY(CityData.Proj(c.lat, c.lon), 560f, 295f);
+      if (c.pop >= 0.35f) {
+        var lab = MakeText(big.transform, c.n, new Vector2(0.5f,0.5f),
+          new Vector2(0.5f,0.5f),
+          d.anchoredPosition + new Vector2(0, 13), new Vector2(150, 16),
+          TextAnchor.MiddleCenter, c.pop >= 2f ? 13 : 11,
+          new Color(1f,1f,1f,0.92f));
+        lab.raycastTarget = false;
+      }
     }
     bigMapTarget = MakeDot(big.transform, GoldCol, 17f);
-    bigMapDot = MakeDot(big.transform, Color.white, 15f);
+    bigMapDot = MakeDot(big.transform, GoldCol, 15f); // Sites player arrow gold
     MakeText(mapOverlay.transform,
              "Gold dot = your destination • White arrow = you • Numbers = real interstates",
              new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-400, 38),
@@ -4569,47 +4390,6 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     MakeClickButton(mapOverlay.transform, "CLOSE MAP", new Vector2(1, 1), new Vector2(1, 1),
                     new Vector2(-24, -18), new Vector2(250, 64), 24,
                     new Color(0f, 0f, 0f, 0.45f), () => mapOverlay.SetActive(false));
-    // Drive Forever-style map controls: search, zoom, recentre
-    var searchGo = new GameObject("MapSearch");
-    searchGo.transform.SetParent(mapOverlay.transform, false);
-    var searchImg = searchGo.AddComponent<Image>();
-    searchImg.color = new Color(0.05f, 0.03f, 0.10f, 0.96f);
-    var searchRt = searchGo.GetComponent<RectTransform>();
-    searchRt.anchorMin = searchRt.anchorMax = new Vector2(0.5f, 1f);
-    searchRt.pivot = new Vector2(0.5f, 1f);
-    searchRt.anchoredPosition = new Vector2(-170, -18);
-    searchRt.sizeDelta = new Vector2(520, 56); searchGo.SetActive(false); // Sites map: no search
-    mapSearch = searchGo.AddComponent<UnityEngine.UI.InputField>();
-    var searchText = MakeText(searchGo.transform, "",
-      new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0),
-      new Vector2(488, 44), TextAnchor.MiddleLeft, 24,
-      Color.white);
-    var searchPh = MakeText(searchGo.transform, "Search city…",
-      new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0),
-      new Vector2(488, 44), TextAnchor.MiddleLeft, 24,
-      new Color(0.45f, 0.48f, 0.52f));
-    mapSearch.textComponent = searchText;
-    mapSearch.placeholder = searchPh;
-    MakeClickButton(mapOverlay.transform, "GO", new Vector2(0.5f, 1),
-      new Vector2(0.5f, 1), new Vector2(160, -18), new Vector2(110, 56),
-      24, new Color(0.03f, 0.38f, 0.20f, 0.95f), SearchMapCity);
-    MakeClickButton(mapOverlay.transform, "+", new Vector2(1, 0.5f),
-      new Vector2(1, 0.5f), new Vector2(-24, 60), new Vector2(72, 72),
-      36, PlateCol, () => SetMapZoom(mapZoom * 1.45f));
-    MakeClickButton(mapOverlay.transform, "−", new Vector2(1, 0.5f),
-      new Vector2(1, 0.5f), new Vector2(-24, -30), new Vector2(72, 72),
-      36, PlateCol, () => SetMapZoom(mapZoom / 1.45f));
-    MakeClickButton(mapOverlay.transform, "RECENTRE",
-      new Vector2(0.5f, 0), new Vector2(0.5f, 0),
-      new Vector2(40, 22), new Vector2(280, 64), 22,
-      new Color(1f, 1f, 1f, 0.12f), () => RecentreMap());
-    // Sites full map: legend + CLOSE MAP only (no search/zoom UI)
-    foreach (Transform ch in mapOverlay.transform)
-      if (ch.name.StartsWith("Btn:GO") || ch.name.StartsWith("Btn:+") ||
-          ch.name.StartsWith("Btn:−") || ch.name.StartsWith("Btn:RECENTRE"))
-        ch.gameObject.SetActive(false);
-    mapSearchDot = MakeDot(big.transform, new Color(0.92f,0.18f,0.14f), 19f);
-    mapSearchDot.gameObject.SetActive(false);
     mapOverlay.SetActive(false);
 
     // --- fare offer card (Sites #offer, bottom center) ---
@@ -4879,26 +4659,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     startRoot.SetActive(false);
     hudRoot.SetActive(true);
     taxi.canDrive = true;
-    if (mode == 1) { // free roam: no fares, no beacon, just drive
-      offerPending = false;
-      if (offerPanel) offerPanel.SetActive(false);
-      if (beacon) beacon.SetActive(false);
-      if (passenger) passenger.SetActive(false);
-      ShowToast("Free roam — all of America is yours!",
-                "Follow the interstates anywhere");
-    } else if (mode == 2) { // coast to coast: NYC -> Los Angeles
-      fareFrom = 0;
-      fareTo = CityIndex("Los Angeles");
-      fareMiles = CityData.MilesBetween(cityGroupPos[fareFrom],
-                                        cityGroupPos[fareTo]);
-      farePay = Mathf.RoundToInt(25f + fareMiles * 2.2f);
-      farePar = fareMiles / 55f * 60f + 20f;
-      fareTimer = 0f; hasPassenger = true; offerPending = false;
-      if (offerPanel) offerPanel.SetActive(false);
-      UpdateBeacon();
-      ShowToast("Coast to coast: New York → Los Angeles!",
-                Mathf.RoundToInt(fareMiles) + " mi — beat the clock");
-    } else {
+    {
       if (offerPending && offerPanel) offerPanel.SetActive(true);
       ShowToast("WELCOME TO AMERICA", "Your first fare is waiting — accept it below"); // Sites exact
     }
@@ -4988,7 +4749,6 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
 
   // ---------------- fare loop ----------------
   void NewFare() {
-    if (gameMode == 1) { offerPending = false; return; }
     fareFrom = NearestCity(taxi.transform.position);
     // prefer a destination a real drive away (90-780 miles), not
     // always coast-to-coast
@@ -5084,7 +4844,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   }
 
   // Scale the fixed 1280x720 map overlay to fit the actual canvas
-  // in portrait AND landscape (RECENTRE was clipped on phones).
+  // in portrait AND landscape.
   void FitMapOverlay() {
     if (!mapOverlay || !hudRoot) return;
     var rt = mapOverlay.GetComponent<RectTransform>();
@@ -5098,17 +4858,12 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
   void ToggleMap() {
     if (!mapOverlay) return;
     mapOverlay.SetActive(!mapOverlay.activeSelf);
-    if (mapOverlay.activeSelf) {
-      FitMapOverlay();
-      mapFocus = MapXY(taxi ? taxi.transform.position
-                             : Vector3.zero, 460f, 225f);
-      ApplyMapTransform();
-    }
+    if (mapOverlay.activeSelf) FitMapOverlay();
   }
   void Update() {
     if (!taxi) return;
     if (mapOverlay && mapOverlay.activeSelf) {
-      FitMapOverlay(); UpdateMapGestures();
+      FitMapOverlay();
     }
     // HUD/start visibility safety: exactly one must always show
     if (!started && startRoot && !startRoot.activeSelf)
@@ -5390,7 +5145,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
     // fare state machine: pickup -> dropoff -> pay (+speed tip) -> next fare
     fareTimer += Time.deltaTime;
     float dist = Vector3.Distance(taxi.transform.position, beaconPos);
-    if (gameMode != 1 && !offerPending && dist < 26f && taxi.Mph < (hasPassenger ? 14f : 26f)) {
+    if (!offerPending && dist < 26f && taxi.Mph < (hasPassenger ? 14f : 26f)) {
       if (!hasPassenger) {
         hasPassenger = true;
         fareTimer = 0f;
@@ -5408,7 +5163,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
         PlayerPrefs.Save();
         PlaySfx(softClip, 0.9f, 1.25f);
         ShowToast("Delivered! +$" + farePay, tip > 0 ? "+ $" + tip + " speed tip 🎉" : "");
-        if (gameMode == 2 && coastStartT > 0f) {
+        if (coastStartT > 0f && fareTo == CityIndex("Los Angeles")) {
           float elapsed = Time.time - coastStartT;
           if (ghostBest <= 0f || elapsed < ghostBest) {
             ghostBest = elapsed; SaveSites();
@@ -5436,7 +5191,7 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
       hudT = 0.2f; // next18: fewer HUD string rebuilds
       int nearIdx = NearestCity(taxi.transform.position);
       var nearCity = CityData.Cities[nearIdx];
-      if (cityText) { cityText.text = nearCity.n.ToUpper(); if (cityBigText) cityBigText.text = nearCity.n; }
+      if (cityText) cityText.text = nearCity.n.ToUpper();
       if (cashText) cashText.text = "$" + cash;
       if (speedText) speedText.text = "" + Mathf.RoundToInt(taxi.Mph);
       if (gearText) gearText.text = (taxi.Mph < 1f ? "PARKED" :
@@ -5455,42 +5210,14 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                                         out streetArrow);
       if (streetText) streetText.text = onNamed && streetDist < 14f
         ? streetName : nearCity.n + ", " + nearCity.s;
-      if (cashTopText) cashTopText.text = "$" + cash.ToString("N0");
-      if (dirSignText2)
-        dirSignText2.text = onNamed
-          ? "← " + streetName : "← " + nearCity.n;
-      if (dirSignText) {
-        if (!string.IsNullOrEmpty(guidanceText) && dist > 420f) {
-          dirSignText.text = guidanceText;
-        } else if (onNamed) {
-          int feet = Mathf.Max(0, Mathf.RoundToInt(
-            streetDist * 33.8f / 50f) * 50);
-          dirSignText.text = streetName + "  " +
-            (feet < 1000 ? feet + " ft" :
-             (feet / 5280f).ToString("0.0") + " mi") +
-            "  " + streetArrow;
-        } else {
-          dirSignText.text = nearCity.n + ", " + nearCity.s +
-            "  ↑";
-        }
-      }
-      if (dialNeedle)
-        dialNeedle.localRotation = Quaternion.Euler(0f, 0f,
-          Mathf.Lerp(120f, -120f,
-                     Mathf.Clamp01(taxi.Mph / 100f)));
-      if (dialText)
-        dialText.text = Mathf.RoundToInt(taxi.Mph) + " MPH";
       RefreshLocalMinimap(); // every HUD tick: smooth
       if (hud) hud.text = "🚕 " + trips + " trips • " + CareerRank();
       Vector3 to = beaconPos - taxi.transform.position;
       int target = hasPassenger ? fareTo : fareFrom;
       float milesLeft = dist / CityData.UnitsPerMile;
-      if (destKind) destKind.text = gameMode == 1 ? "FREE ROAM" :
-        offerPending ? "NEW FARE — ACCEPT BELOW" :
+      if (destKind) destKind.text = offerPending ? "NEW FARE — ACCEPT BELOW" :
         (hasPassenger ? "DROP OFF" : "PICK UP");
-      if (destName) destName.text = gameMode == 1
-        ? nearCity.n + ", " + nearCity.s + " · drive anywhere"
-        : CityData.Cities[target].n + ", " +
+      if (destName) destName.text = CityData.Cities[target].n + ", " +
           CityData.Cities[target].s + " · " + Mathf.RoundToInt(milesLeft) + " mi" +
           (hasPassenger ? " · $" + farePay : "");
       if (destTimer) {
@@ -5679,8 +5406,8 @@ public partial class GameBootstrap : MonoBehaviour { // next29 Sites import part
                    : new Color(0.55f, 0.88f, 0.62f);
       if (bigMapDot) {
         bigMapDot.anchoredPosition =
-          MapXY(taxi.transform.position, 460f, 225f);
-        bigMapTarget.anchoredPosition = MapXY(beaconPos, 460f, 225f);
+          MapXY(taxi.transform.position, 560f, 295f);
+        bigMapTarget.anchoredPosition = MapXY(beaconPos, 560f, 295f);
       }
     }
   }  // ---------------- REAL recorded sound ----------------

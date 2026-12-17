@@ -409,7 +409,7 @@ def main():
                            "GameBootstrap.cs")).read()
     for token in ("WaterBlocked", "bridgeDecks", "BuildCityBridges",
                   "George Washington Bridge", "Brooklyn Bridge",
-                  "Lincoln Tunnel", "FitMapOverlay", "RECENTRE",
+                  "Lincoln Tunnel", "FitMapOverlay",
                   "QueueProp", "pendingCityLife"):
         if token not in gb:
             fails.append(f"GameBootstrap missing {token}")
@@ -419,29 +419,6 @@ def main():
               if os.path.exists(mp) else f"model {model}: MISSING")
         if not os.path.exists(mp):
             fails.append(f"missing model {model}")
-    # RECENTRE rect inside 1280x720 overlay + fit scales
-    m = re.search(r'"RECENTRE",\s*new Vector2\(0.5f, 0\), '
-                  r'new Vector2\(0.5f, 0\),\s*'
-                  r'new Vector2\(([\d.-]+), ([\d.-]+)\), '
-                  r'new Vector2\(([\d.]+), ([\d.]+)\)', gb)
-    if m:
-        rx, ry, rw, rh = map(float, m.groups())
-        inside = (abs(rx)+rw/2 <= 640 and ry >= 0 and ry+rh <= 720)
-        print(f"RECENTRE rect center=({rx},{ry}) size={rw}x{rh} "
-              f"inside_overlay={inside}")
-        if not inside:
-            fails.append("RECENTRE outside overlay")
-        for label, cw, ch in (("portrait", 980, 1740),
-                              ("landscape", 1920, 1080),
-                              ("small-land", 1280, 720)):
-            sc = min(1.0, cw/1340, ch/780)
-            print(f"map fit {label}: scale={sc:.2f} "
-                  f"overlay={1280*sc:.0f}x{720*sc:.0f} "
-                  f"canvas={cw}x{ch}")
-            if 1280*sc > cw or 720*sc > ch:
-                fails.append(f"map overlay clipped {label}")
-    else:
-        fails.append("RECENTRE button not found")
     # elevation: real DEM ordering at real places
     import json as _json
     dem = _json.load(open(os.path.join(ROOT, "Tools",
@@ -564,7 +541,6 @@ def main():
                   "barrierExempt", "TRUE circle",
                   "post solids only",
                   "PoolLocalLine", "routeAimPos", "mapNorth",
-                  "UpdateMapGestures", "RecentreMap",
                   "tap minimap", "West 42nd St",
                   "saturated natural biomes"):
         if token not in gb:
@@ -871,6 +847,17 @@ def main():
     if "TAXI FARES" in gb:
         fails.append("next30 DF mode buttons still present")
     print("next30: exact Sites start/HUD/pack bars/fare/sky/map")
+    # --- next31: remove everything non-Sites + exact Sites map ---
+    for token in ("next31 REMOVE EVERYTHING", "SitesMapData.Outline",
+                  "SitesMapData.StatePolys", "SitesMapData.Route66",
+                  "EMPIRE ROCK 101.1"):
+        if token not in gb:
+            fails.append(f"next31 missing {token}")
+    for bad in ("dirSignText", "cashTopText", "dialNeedle", "cityBigText",
+                "RECENTRE", "FREE ROAM", "SearchMapCity", "UpdateMapGestures"):
+        if bad in gb:
+            fails.append(f"next31 non-Sites still present {bad}")
+    print("next31: non-Sites stripped, exact Sites map/world bigger")
     print(f"next24: deferred far build, mesh compression on "
           f"{len(_metas)} models, unused models out of Resources")
     print(f"models total {total_mb:.1f}MB, largest: " +
