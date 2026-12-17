@@ -66,6 +66,8 @@ public class GameBootstrap : MonoBehaviour {
   // highway polylines (curved, bypassing city centres) + cull groups
   readonly List<List<Vector3>> roadLines = new List<List<Vector3>>();
   readonly List<string> roadNames = new List<string>();
+  readonly List<int> roadFrom = new List<int>();
+  readonly List<int> roadTo = new List<int>();
   readonly List<GameObject> cullGroups = new List<GameObject>();
   readonly List<Vector3> cullCenters = new List<Vector3>();
   readonly List<float> cullRadii = new List<float>();
@@ -75,7 +77,7 @@ public class GameBootstrap : MonoBehaviour {
   readonly List<Transform> rotors = new List<Transform>();
   readonly List<TrafficCar> trafficPool = new List<TrafficCar>();
   GameObject skyDome, sunDisc;
-  float trafficT;
+  float trafficT; float driftT; int stylePoints;
   static Material windowMat;
   AudioSource engineSrc, sfxSrc;
   AudioClip pickupClip, dropoffClip, clickClip;
@@ -166,8 +168,8 @@ public class GameBootstrap : MonoBehaviour {
     RenderSettings.ambientLight = new Color(0.58f, 0.63f, 0.74f);
     RenderSettings.fog = true;
     RenderSettings.fogMode = FogMode.Linear;
-    RenderSettings.fogStartDistance = 950f;
-    RenderSettings.fogEndDistance = 6400f;
+    RenderSettings.fogStartDistance = 800f;
+    RenderSettings.fogEndDistance = 5800f;
     var cam = MakeFreshCamera();
 
     muted = PlayerPrefs.GetInt("sart_muted", 0) == 1;
@@ -183,7 +185,7 @@ public class GameBootstrap : MonoBehaviour {
     // Spawn ON the east-west city street, facing the fare beacon.
     var taxiGo = BuildCar(new Color(1f, 0.78f, 0.05f), true);
     Vector3 nyc = cityPos["New York City"];
-    taxiGo.transform.position = nyc + new Vector3(-34f, 0.18f, 0f);
+    taxiGo.transform.position = nyc + new Vector3(-34f, 0.34f, 0f);
     taxiGo.transform.rotation = Quaternion.Euler(0f, 90f, 0f); // facing east
     taxi = taxiGo.AddComponent<TaxiController>();
     taxi.headlight = taxiGo.GetComponentInChildren<Light>();
@@ -514,7 +516,7 @@ public class GameBootstrap : MonoBehaviour {
       city.transform.SetParent(world);
       city.transform.position = p;
       cityGroups.Add(city); cityGroupPos.Add(p);
-      float gs = Mathf.Clamp(0.82f + c.pop * 0.04f, 0.85f, 1.38f);
+      float gs = 1f; // uniform grid: street tops/taxi height align everywhere
       SpawnModel(city.transform, "city_grid", p, Vector3.one * gs,
                  0f, Color.white, false);
       bool big = c.pop >= 2.2f, mid = c.pop >= 0.9f;
@@ -533,16 +535,16 @@ public class GameBootstrap : MonoBehaviour {
         else if ((big || mid) && roll < 0.64f) { model = "building_glass"; modelH = 50f; }
         else if (roll < 0.86f) { model = "building_brick"; modelH = 25f; }
         else { model = "building_house"; modelH = 9.5f; h = Mathf.Min(h, 17f); }
-        SpawnModel(city.transform, model, p + new Vector3(bx, 0.3f, bz),
+        SpawnModel(city.transform, model, p + new Vector3(bx, 0.26f, bz),
                    new Vector3(fp / 10f, h / modelH, fp / 10f),
                    Random.Range(0, 4) * 90f, wall);
       }
       if (!big) {
         SpawnModel(city.transform, "building_gas",
-                   p + new Vector3(-88f * gs, 0.3f, 86f * gs),
+                   p + new Vector3(-88f * gs, 0.26f, 86f * gs),
                    Vector3.one * 1.6f, 180f, Color.white);
         SpawnModel(city.transform, "building_diner",
-                   p + new Vector3(86f * gs, 0.3f, -88f * gs),
+                   p + new Vector3(86f * gs, 0.26f, -88f * gs),
                    Vector3.one * 1.7f, -90f, Color.white);
         SpawnModel(city.transform, "water_tower",
                    p + new Vector3(-96f * gs, 0f, -92f * gs),
@@ -554,7 +556,7 @@ public class GameBootstrap : MonoBehaviour {
         float ts = Random.Range(1.0f, 1.7f);
         string tree = c.lat > 42f ? "pine" :
           (c.s == "FL" || c.s == "CA") && Random.value < 0.5f ? "palm" : "tree";
-        SpawnModel(city.transform, tree, p + new Vector3(tx, 0.25f, tz),
+        SpawnModel(city.transform, tree, p + new Vector3(tx, 0.26f, tz),
                    new Vector3(ts, ts, ts), Random.Range(0f, 360f),
                    Color.white, false);
       }
@@ -562,7 +564,7 @@ public class GameBootstrap : MonoBehaviour {
         float lx = (i % 2 == 0 ? -72f : 72f) * gs;
         float lz = (-90f + (i / 2) * 60f) * gs;
         SpawnModel(city.transform, "streetlight",
-                   p + new Vector3(lx, 0.3f, lz), Vector3.one * 1.15f,
+                   p + new Vector3(lx, 0.41f, lz), Vector3.one * 1.15f,
                    lx < 0 ? 90f : -90f, Color.white, false);
       }
       // welcome sign + flag: small-town America at every city edge
@@ -570,20 +572,25 @@ public class GameBootstrap : MonoBehaviour {
         p + new Vector3(128f * gs, 0f, 16f), Vector3.one * 1.5f, -90f,
         Color.white, false);
       if (welcome) {
-        SignText(welcome.transform, "WELCOME TO", new Vector3(0, 6.55f, 0.22f),
-                 0.30f, Color.white);
-        SignText(welcome.transform, c.n.ToUpper(), new Vector3(0, 5.15f, 0.22f),
-                 c.n.Length > 13 ? 0.34f : 0.46f, Color.white);
-        SignText(welcome.transform, c.s, new Vector3(0, 4.15f, 0.22f),
-                 0.30f, new Color(1f, 0.85f, 0.4f));
+        SignText(welcome.transform, "WELCOME TO", new Vector3(0, 6.55f, 0.24f),
+                 0.30f, Color.white, 180f);
+        SignText(welcome.transform, c.n.ToUpper(), new Vector3(0, 5.15f, 0.24f),
+                 c.n.Length > 13 ? 0.34f : 0.46f, Color.white, 180f);
+        SignText(welcome.transform, c.s, new Vector3(0, 4.15f, 0.24f),
+                 0.30f, new Color(1f, 0.85f, 0.4f), 180f);
       }
       if (big || mid)
-        SpawnModel(city.transform, "flag", p + new Vector3(24f, 0.3f, 24f),
+        SpawnModel(city.transform, "flag", p + new Vector3(24f, 0.26f, 24f),
                    Vector3.one * 1.5f, 30f, Color.white, false);
       Label(city.transform, c.n, p + Vector3.up * (104f + c.pop * 2.4f), 1.5f, Color.white);
     }
   }
 
+  int CityIndex(string name) {
+    for (int i = 0; i < CityData.Cities.Length; i++)
+      if (CityData.Cities[i].n == name) return i;
+    return -1;
+  }
   void BuildRoads(Transform world) {
     // Divided interstate network: curved polylines bypassing city
     // centres, built from highway_1000 model chunks with signs,
@@ -603,17 +610,26 @@ public class GameBootstrap : MonoBehaviour {
       float len = Vector3.Distance(a, b);
       // bypass offset + gentle curve so highways feel driven, not ruled
       Vector3 a2 = a + perp * 165f, b2 = b + perp * 165f;
-      float curve = Mathf.Min(420f, len * 0.05f) *
-        (Mathf.Sin(a.x * 0.001f + b.z * 0.001f) > 0 ? 1f : -1f);
-      int chunks = Mathf.Max(1, Mathf.RoundToInt(len / 1000f));
+      // real TURNS: sweeping S-curves through the terrain, not
+      // straight lines. Two sine bends under a sin(pi t) envelope
+      // so the route still lands on both city bypass points.
+      float seed = a.x * 0.0013f + b.z * 0.0017f;
+      float bend1 = Mathf.Min(430f, len * 0.055f) *
+        (Mathf.Sin(seed) > 0 ? 1f : -1f);
+      float bend2 = Mathf.Min(300f, len * 0.038f) *
+        (Mathf.Cos(seed * 1.7f) > 0 ? 1f : -1f);
+      float phase = seed * 3.1f;
+      int chunks = Mathf.Max(2, Mathf.RoundToInt(len / 430f));
       var line = new List<Vector3>();
       for (int i = 0; i <= chunks; i++) {
         float t = (float)i / chunks;
-        Vector3 pt = Vector3.Lerp(a2, b2, t) +
-          perp * (Mathf.Sin(t * Mathf.PI) * curve);
+        float env = Mathf.Sin(t * Mathf.PI);
+        Vector3 pt = Vector3.Lerp(a2, b2, t) + perp *
+          (env * bend1 + env * Mathf.Sin(t * Mathf.PI * 2f + phase) * bend2);
         line.Add(pt);
       }
       roadLines.Add(line); roadNames.Add(r.hw);
+      roadFrom.Add(CityIndex(r.a)); roadTo.Add(CityIndex(r.b));
       for (int i = 0; i < chunks; i++) {
         Vector3 p0 = line[i], p1 = line[i+1];
         Vector3 mid = (p0 + p1) / 2f;
@@ -623,8 +639,8 @@ public class GameBootstrap : MonoBehaviour {
         chunk.transform.SetParent(roads);
         chunk.transform.position = mid;
         SpawnModel(chunk.transform, "highway_1000", mid,
-                   new Vector3(1f, 1f, segLen / 1000f), ang,
-                   Color.white, false);
+                   new Vector3(1f, 1f, segLen / 1000f * 1.10f), ang,
+                   Color.white, false); // 10% overlap: no gaps in bends
         Vector3 side = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), 0f,
                                    -Mathf.Sin(ang * Mathf.Deg2Rad));
         // interstate shield + route number every few chunks
@@ -635,20 +651,20 @@ public class GameBootstrap : MonoBehaviour {
               Vector3.one * 1.5f, ang + (sgn > 0 ? 180f : 0f),
               Color.white, false);
             if (shield) SignText(shield.transform,
-              r.hw.Split('·')[0], new Vector3(0, 5.05f, 0.16f), 0.52f,
-              Color.white);
+              r.hw.Split('·')[0], new Vector3(0, 5.05f, 0.18f), 0.52f,
+              Color.white, 180f);
           }
         }
-        if (i % 7 == 3) {  // billboard
+        if (i % 9 == 4) {  // billboard
           Vector3 bp = mid + side * 34f;
           var bb = SpawnModel(chunk.transform, "billboard", bp,
             Vector3.one * 1.25f, ang + 180f,
             billCols[Random.Range(0, billCols.Length)], false);
           if (bb) SignText(bb.transform,
             billTexts[Random.Range(0, billTexts.Length)],
-            new Vector3(0, 15.5f, 0.34f), 1.05f, Color.white);
+            new Vector3(0, 15.5f, 0.36f), 1.05f, Color.white, 180f);
         }
-        if (i % 11 == 5) {  // rest stop + flag + gas
+        if (i % 15 == 7) {  // rest stop + flag + gas
           Vector3 rp = mid - side * 46f;
           SpawnModel(chunk.transform, "rest_stop", rp, Vector3.one * 1.5f,
                      ang, Color.white);
@@ -657,13 +673,13 @@ public class GameBootstrap : MonoBehaviour {
           SpawnModel(chunk.transform, "building_gas", rp + side * 20f,
                      Vector3.one * 1.5f, ang + 180f, Color.white);
         }
-        if (i < 2 || i >= chunks - 2) {  // streetlights near cities
+        if (i < 3 || i >= chunks - 3) {  // streetlights near cities
           foreach (int sgn in new[] { 1, -1 })
             SpawnModel(chunk.transform, "streetlight",
               mid + side * sgn * 19f, Vector3.one * 1.3f,
               ang + (sgn > 0 ? -90f : 90f), Color.white, false);
         }
-        RegisterCull(chunk, mid, 4600f);
+        RegisterCull(chunk, mid, 5800f);
       }
       // ramps at both city ends + interchange at big cities
       foreach (var end in new[] { (a, a2, dir), (b, b2, -dir) }) {
@@ -682,7 +698,7 @@ public class GameBootstrap : MonoBehaviour {
       var inter = SpawnModel(roads, "interchange",
         p + new Vector3(210f, 0f, 210f), Vector3.one * 1.1f,
         Random.Range(0f, 360f), Color.white, false);
-      if (inter) RegisterCull(inter, p + new Vector3(210f, 0f, 210f), 4600f);
+      if (inter) RegisterCull(inter, p + new Vector3(210f, 0f, 210f), 5800f);
     }
     // bridges at famous crossings (model placed across the water)
     float[,] bridges = { {40.85f,-73.95f},{38.62f,-90.18f},{35.15f,-90.08f},
@@ -694,7 +710,7 @@ public class GameBootstrap : MonoBehaviour {
         new Vector3(165f, -6.4f, 165f);
       var br = SpawnModel(roads, "bridge", p, Vector3.one,
                           i * 37f % 180f, Color.white, false);
-      if (br) RegisterCull(br, p, 4600f);
+      if (br) RegisterCull(br, p, 5800f);
     }
   }
 
@@ -732,7 +748,7 @@ public class GameBootstrap : MonoBehaviour {
                      new Color(0.2f,0.8f,0.3f), new Color(0.9f,0.5f,0.1f),
                      new Color(0.6f,0.3f,0.8f), new Color(0.3f,0.8f,0.85f),
                      new Color(0.85f,0.85f,0.88f), new Color(0.45f,0.2f,0.15f) };
-    for (int i = 0; i < 36; i++) {
+    for (int i = 0; i < 40; i++) {
       var car = BuildCar(cols[i % cols.Length], false, i % 4);
       car.transform.SetParent(world);
       var tc = car.AddComponent<TrafficCar>();
@@ -740,32 +756,53 @@ public class GameBootstrap : MonoBehaviour {
       trafficPool.Add(tc);
       PlaceTraffic(tc, true);
     }
+    // city traffic: cars looping the NYC street grid so the spawn
+    // streets are alive from the first second
+    Vector3 nyc = cityPos["New York City"];
+    var loop = new List<Vector3> {
+      nyc + new Vector3(-60f, 0f, -60f), nyc + new Vector3(60f, 0f, -60f),
+      nyc + new Vector3(60f, 0f, 60f), nyc + new Vector3(-60f, 0f, 60f),
+      nyc + new Vector3(-60f, 0f, -60f) };
+    for (int i = 0; i < 8; i++) {
+      var car = BuildCar(cols[(i * 3) % cols.Length], false, i % 4);
+      car.transform.SetParent(world);
+      var tc = car.AddComponent<TrafficCar>();
+      tc.cruise = CityData.MphToUps(Random.Range(18f, 26f));
+      tc.loop = true; tc.cityY = 0.34f;
+      tc.SetRoute(loop, i * 58f, 1f, 4.2f);
+      trafficPool.Add(tc);
+    }
   }
   void PlaceTraffic(TrafficCar tc, bool anywhere = false) {
+    if (tc.loop) return;
     Vector3 tp = taxi ? taxi.transform.position : Vector3.zero;
-    int bestLine = 0; float bestD = 1e9f;
+    // nearest point on any highway polyline to the player, then
+    // place the car a few hundred units along that route (either
+    // direction/lane) so traffic is actually where you drive.
+    int bestLine = 0; float bestD = 1e18f, bestDist = 0f;
     for (int i = 0; i < roadLines.Count; i++) {
-      var line = roadLines[i];
-      float d = Vector3.Distance(tp, line[line.Count / 2]);
-      if (d < bestD) { bestD = d; bestLine = i; }
+      var line = roadLines[i]; float acc = 0f;
+      for (int j = 0; j + 1 < line.Count; j++) {
+        Vector3 a = line[j], ab = line[j+1] - a;
+        float seg = ab.magnitude;
+        float t = seg > 0f ? Mathf.Clamp01(Vector3.Dot(tp - a, ab) / (seg * seg)) : 0f;
+        float d = Vector3.Distance(tp, a + ab * t);
+        if (d < bestD) { bestD = d; bestLine = i; bestDist = acc + seg * t; }
+        acc += seg;
+      }
     }
-    int li = Random.value < 0.72f ? bestLine : Random.Range(0, roadLines.Count);
+    int li = Random.value < 0.82f ? bestLine : Random.Range(0, roadLines.Count);
     var pts = roadLines[li];
     float total = 0f;
     for (int i = 0; i + 1 < pts.Count; i++) total += Vector3.Distance(pts[i], pts[i+1]);
-    // spawn 500-2800u from the player along the route when possible
-    float dist = Random.Range(0f, total);
-    for (int tries = 0; tries < 14; tries++) {
-      float cand = Random.Range(0f, total);
-      Vector3 pos = TrafficCar.PointAt(pts, cand);
-      float d = Vector3.Distance(tp, pos);
-      if (anywhere || (d > 520f && d < 2900f)) { dist = cand; break; }
-      dist = cand;
-    }
+    float anchor = li == bestLine ? bestDist : Random.Range(0f, total);
+    float offset = Random.Range(320f, 2300f) * (Random.value < 0.5f ? 1f : -1f);
+    float dist = anchor + offset;
+    if (dist < 80f || dist > total - 80f) dist = anchor - offset;
+    dist = Mathf.Clamp(dist, 80f, Mathf.Max(81f, total - 80f));
     tc.SetRoute(pts, dist, Random.value < 0.5f ? 1 : -1,
                 Random.value < 0.55f ? 6.7f : 10.5f);
   }
-
   void BuildBeacon(Transform world) {
     beacon = new GameObject("FareBeacon");
     beacon.transform.SetParent(world);
@@ -789,20 +826,24 @@ public class GameBootstrap : MonoBehaviour {
     SpawnModel(car.transform, model, Vector3.zero,
                Vector3.one * carScale, 0f, body);
     string[] wNames = { "WheelFL", "WheelFR", "WheelRL", "WheelRR" };
-    float wx = 1.06f * carScale, wz = 1.52f * carScale;
-    Vector3[] wPos = { new Vector3(-wx, 0.44f, wz), new Vector3(wx, 0.44f, wz),
-                       new Vector3(-wx, 0.44f, -wz), new Vector3(wx, 0.44f, -wz) };
+    // wheel model: diameter 0.95, width 0.49; center height = radius
+    float wx = 1.02f * carScale, wz = 1.48f * carScale;
+    float wy = 0.475f * carScale;
+    Vector3[] wPos = { new Vector3(-wx, wy, wz), new Vector3(wx, wy, wz),
+                       new Vector3(-wx, wy, -wz), new Vector3(wx, wy, -wz) };
     for (int i = 0; i < 4; i++) {
       var wheel = SpawnModel(car.transform, "wheel", wPos[i],
-                             Vector3.one * 1.14f, 0f, Color.white);
+                             Vector3.one * carScale, 0f, Color.white);
       if (wheel) wheel.name = wNames[i];
     }
     if (isTaxi) {
       // TAXI sign text front + back, mounted on the roof sign model
-      SignText(car.transform, "TAXI", new Vector3(0, 2.12f, -0.02f),
-               0.30f, Color.black);
-      SignText(car.transform, "TAXI", new Vector3(0, 2.12f, -0.44f),
-               0.30f, Color.black, 180f);
+      // sign model center y2.04 z-0.20 (x1.14): faces z +0.10/-0.56.
+      // TextMesh reads from its -Z side: back text rot 0, front 180.
+      SignText(car.transform, "TAXI", new Vector3(0, 2.33f, -0.57f),
+               0.17f, Color.black);
+      SignText(car.transform, "TAXI", new Vector3(0, 2.33f, 0.11f),
+               0.17f, Color.black, 180f);
       var hl = new GameObject("HeadlightBeam");
       hl.transform.SetParent(car.transform);
       hl.transform.localPosition = new Vector3(0f, 1.15f, 2.5f);
@@ -1468,7 +1509,7 @@ public class GameBootstrap : MonoBehaviour {
   void ResetTaxi() {
     int near = NearestCity(taxi.transform.position);
     Vector3 p = cityGroupPos[near];
-    taxi.ResetTo(p + new Vector3(-34f, 0.18f, 0f), 90f);
+    taxi.ResetTo(p + new Vector3(-34f, 0.34f, 0f), 90f);
     chase.SnapBehind();
     ShowToast("Back in " + CityData.Cities[near].n);
   }
@@ -1511,7 +1552,7 @@ public class GameBootstrap : MonoBehaviour {
   }
 
   Vector3 BeaconPoint(int cityIdx) {
-    return cityGroupPos[cityIdx] + new Vector3(84f, 0f, 0f); // on the east street, clear of buildings
+    return cityGroupPos[cityIdx] + new Vector3(60f, 0.34f, 0f); // on the east street, clear of buildings
   }
 
   void UpdateBeacon() {
@@ -1587,7 +1628,7 @@ public class GameBootstrap : MonoBehaviour {
       cullT = 0.6f;
       Vector3 tp = taxi.transform.position;
       for (int i = 0; i < cityGroups.Count; i++) {
-        bool show = (tp - cityGroupPos[i]).sqrMagnitude < 2700f * 2700f;
+        bool show = (tp - cityGroupPos[i]).sqrMagnitude < 3600f * 3600f;
         if (cityGroups[i].activeSelf != show) cityGroups[i].SetActive(show);
       }
       for (int i = 0; i < cullGroups.Count; i++) {
@@ -1634,8 +1675,15 @@ public class GameBootstrap : MonoBehaviour {
       foreach (var tc in trafficPool) {
         if (tc.NeedsRespawn(taxi.transform.position)) PlaceTraffic(tc);
         // far traffic costs draw calls; only render the near field
+        if (tc.nearMissFlag) {
+          tc.nearMissFlag = false;
+          if (started && taxi.Mph > 35f) {
+            stylePoints += 100; cash += 25;
+            ShowToast("NEAR MISS +$25", "Style points: " + stylePoints);
+          }
+        }
         bool near = Vector3.Distance(tc.transform.position,
-                      taxi.transform.position) < 2700f;
+                      taxi.transform.position) < 3600f;
         if (tc.gameObject.activeSelf != near) tc.gameObject.SetActive(near);
       }
     }
@@ -1652,6 +1700,17 @@ public class GameBootstrap : MonoBehaviour {
     taxi.boostOn = wantTurbo && boost > 0f && fuel > 0f;
     boost = Mathf.Clamp(boost + (taxi.boostOn ? -16f : 7f) * Time.deltaTime, 0f, 100f);
     if (taxi.bumpedFlag) { taxi.bumpedFlag = false; damage = Mathf.Min(100f, damage + 6f); }
+    // style bonuses (driveforever-inspired): long drifts pay out
+    bool drifting = started && (Input.GetKey(KeyCode.Space) || taxi.driftHeld) &&
+      taxi.Mph > 30f && (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.D) ||
+      taxi.leftHeld || taxi.rightHeld);
+    if (drifting) {
+      driftT += Time.deltaTime;
+      if (driftT > 2f) {
+        driftT = 0f; stylePoints += 150; cash += 40;
+        ShowToast("LONG DRIFT +$40", "Style points: " + stylePoints);
+      }
+    } else driftT = 0f;
     bool inCity = Vector3.Distance(taxi.transform.position,
                     cityGroupPos[NearestCity(taxi.transform.position)]) < 132f;
     if (inCity && taxi.Mph < 3f && (fuel < 100f || damage > 0f)) {
@@ -1672,7 +1731,7 @@ public class GameBootstrap : MonoBehaviour {
     float pulse = 1f + Mathf.Sin(Time.time * 3.2f) * 0.12f;
     beacon.transform.localScale = new Vector3(pulse, 1f, pulse);
     if (passenger.activeSelf)
-      passenger.transform.position = beaconPos + new Vector3(6f, 0.18f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.35f, 0f);
+      passenger.transform.position = beaconPos + new Vector3(6f, 0f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.35f, 0f);
 
     // fare state machine: pickup -> dropoff -> pay (+speed tip) -> next fare
     fareTimer += Time.deltaTime;
@@ -1682,7 +1741,8 @@ public class GameBootstrap : MonoBehaviour {
         hasPassenger = true;
         fareTimer = 0f;
         PlaySfx(pickupClip);
-        ShowToast("Passenger in! → " + CityData.Cities[fareTo].n + ", " + CityData.Cities[fareTo].s);
+        ShowToast("Passenger in! → " + CityData.Cities[fareTo].n + ", " + CityData.Cities[fareTo].s,
+        "Beat the clock for a speed tip!");
         UpdateBeacon();
       } else {
         int tip = fareTimer < farePar
@@ -1744,7 +1804,32 @@ public class GameBootstrap : MonoBehaviour {
           ? new Color(1f, 0.42f, 0.34f, 1f) : GoldText;
       }
       if (destArrow) {
-        float ang = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+        Vector3 aim = to;
+        if (hasPassenger && dist > 500f) {
+          // follow the highway curves: aim at a point along the
+          // route toward the destination city, not through terrain
+          for (int i = 0; i < roadLines.Count; i++) {
+            if (roadFrom[i] != fareTo && roadTo[i] != fareTo) continue;
+            var line = roadLines[i];
+            float acc = 0f, bestAcc = 0f, bestD = 1e18f, total = 0f;
+            for (int j = 0; j + 1 < line.Count; j++) {
+              Vector3 a = line[j], ab = line[j+1] - a;
+              float seg = ab.magnitude;
+              float t = seg > 0f ? Mathf.Clamp01(
+                Vector3.Dot(taxi.transform.position - a, ab) / (seg * seg)) : 0f;
+              float d = Vector3.Distance(taxi.transform.position, a + ab * t);
+              if (d < bestD) { bestD = d; bestAcc = acc + seg * t; }
+              acc += seg; total = acc;
+            }
+            if (bestD < 900f) {
+              float toward = roadTo[i] == fareTo ? 1f : -1f;
+              float aimDist = Mathf.Clamp(bestAcc + toward * 700f, 0f, total);
+              aim = TrafficCar.PointAt(line, aimDist) - taxi.transform.position;
+            }
+            break;
+          }
+        }
+        float ang = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
         float rel = Mathf.DeltaAngle(taxi.transform.eulerAngles.y, ang);
         destArrow.localRotation = Quaternion.Euler(0f, 0f, -rel);
       }

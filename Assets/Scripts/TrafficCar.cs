@@ -7,8 +7,11 @@ using UnityEngine;
 // so highways always feel alive where you drive.
 public class TrafficCar : MonoBehaviour {
   public float cruise = 34f; // world units/sec (~60 MPH)
+  public bool loop;           // city street loop (wraps, never respawns)
+  public float cityY = 0.46f; // deck height: city street 0.34, highway 0.46
   public static Transform player;
   static TaxiController playerTaxi;
+  public bool nearMissFlag; float nearMissCooldown;
   List<Vector3> pts;
   float[] cum;
   float total, dist, dir = 1f, lane = 6.7f, speedNow, wheelSpin;
@@ -27,6 +30,7 @@ public class TrafficCar : MonoBehaviour {
   }
 
   public bool NeedsRespawn(Vector3 playerPos) {
+    if (loop) return false;
     if (pts == null) return true;
     if (dist < 60f || dist > total - 60f) return true;
     return Vector3.Distance(transform.position, playerPos) > 3400f;
@@ -61,7 +65,7 @@ public class TrafficCar : MonoBehaviour {
     Vector3 pos = Vector3.Lerp(pts[i-1], pts[i], t);
     fwd = (pts[i] - pts[i-1]).normalized * dir;
     Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
-    return pos + right * lane + Vector3.up * 0.18f;
+    return pos + right * lane + Vector3.up * cityY;
   }
 
   void Place(float dt) {
@@ -85,6 +89,11 @@ public class TrafficCar : MonoBehaviour {
     if (player) {
       Vector3 toPlayer = player.position - myPos; toPlayer.y = 0f;
       float d = toPlayer.magnitude;
+      nearMissCooldown -= Time.deltaTime;
+      if (d > 5.2f && d < 11f && playerTaxi && playerTaxi.Mph > 35f &&
+          nearMissCooldown <= 0f) {
+        nearMissFlag = true; nearMissCooldown = 4f;
+      }
       if (d < 150f) {
         float ahead = Vector3.Dot(toPlayer.normalized, fwd);
         float lateral = Mathf.Abs(Vector3.Dot(toPlayer, right));
@@ -96,6 +105,7 @@ public class TrafficCar : MonoBehaviour {
     speedNow = Mathf.MoveTowards(speedNow, want,
       CityData.MphToUps(want < speedNow ? 36f : 10f) * Time.deltaTime);
     dist += dir * speedNow * Time.deltaTime;
+    if (loop && dist > total) dist -= total;
     Place(Time.deltaTime);
     if (wheels != null) {
       wheelSpin += speedNow * Time.deltaTime * 150f;

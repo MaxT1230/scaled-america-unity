@@ -229,10 +229,16 @@ class Model:
             obj.append(f"o {p.name}_{p.mat}")
             obj.append(f"usemtl {p.mat}")
             for a,b,c in p.tris:
+                # Unity's OBJ importer negates X (right-handed OBJ ->
+                # left-handed Unity), which mirrored the whole world
+                # (terrain shipped with west/east swapped, burying the
+                # roads under misaligned terrain). Pre-mirror X and
+                # reverse winding here so Unity restores the authored
+                # coordinates exactly.
                 n=vnorm(vcross(vsub(b,a),vsub(c,a)))
-                for vtx in (a,b,c):
-                    obj.append(f"v {vtx[0]:.4f} {vtx[1]:.4f} {vtx[2]:.4f}")
-                    obj.append(f"vn {n[0]:.4f} {n[1]:.4f} {n[2]:.4f}")
+                for vtx in (a,c,b):
+                    obj.append(f"v {-vtx[0]:.4f} {vtx[1]:.4f} {vtx[2]:.4f}")
+                    obj.append(f"vn {-n[0]:.4f} {n[1]:.4f} {n[2]:.4f}")
                     obj.append("vt 0 0")
                 obj.append(f"f {vi}/{vi}/{vi} {vi+1}/{vi+1}/{vi+1} {vi+2}/{vi+2}/{vi+2}")
                 vi+=3
@@ -361,7 +367,7 @@ def add_wheel_arches(m, zf, zr, hw):
     arch=m.part("arches","black")
     for sx in (-1,1):
         for z in (zf,zr):
-            arch.cylinder(sx*(hw-0.02),0.38,z,0.46,0.46,0.10,seg=16,axis="x")
+            arch.cylinder(sx*(hw-0.02),0.48,z,0.56,0.56,0.12,seg=18,axis="x")
 
 def add_car_details(m, hw, zf, zr, front_y=0.72, taxi=False):
     bump=m.part("bumpers","chrome")
@@ -386,11 +392,11 @@ def add_car_details(m, hw, zf, zr, front_y=0.72, taxi=False):
         for sx in (-1,1):
             for i in range(10):
                 z=-1.85+i*0.41
-                (chk if i%2==0 else wht).box(sx*(hw+0.008),0.66,z,0.025,0.26,0.40)
+                (chk if i%2==0 else wht).box(sx*(hw+0.035),0.68,z,0.07,0.34,0.40)
         sign=m.part("roofsign","sign")
-        sign.bevel_box(0,1.86,-0.20,1.15,0.42,0.55,0.08)
+        sign.bevel_box(0,2.04,-0.20,1.20,0.46,0.58,0.08)
         base=m.part("signbase","black")
-        base.box(0,1.62,-0.20,0.70,0.10,0.40)
+        base.box(0,1.80,-0.20,0.70,0.10,0.40)
 
 def make_taxi():
     m=Model("taxi_body")
@@ -403,15 +409,15 @@ def make_taxi():
                car_section( 2.05,0.90,0.28,0.86),
                car_section( 2.28,0.80,0.34,0.78)])
     cab=m.part("cabin","glass")
-    cab.loft([car_section(-1.28,0.72,0.98,1.28,0.62),
-              car_section(-0.95,0.82,0.98,1.56,0.72),
-              car_section( 0.35,0.84,0.98,1.60,0.74),
-              car_section( 0.85,0.78,0.98,1.34,0.66),
-              car_section( 1.05,0.66,0.98,1.12,0.58)])
+    cab.loft([car_section(-1.28,0.72,0.98,1.42,0.62),
+              car_section(-0.95,0.82,0.98,1.74,0.72),
+              car_section( 0.35,0.84,0.98,1.78,0.74),
+              car_section( 0.85,0.78,0.98,1.48,0.66),
+              car_section( 1.05,0.66,0.98,1.20,0.58)])
     roof=m.part("roof","paint")
-    roof.loft([car_section(-0.98,0.76,1.52,1.64,0.80),
-               car_section( 0.38,0.78,1.54,1.66,0.80),
-               car_section( 0.72,0.70,1.42,1.52,0.78)])
+    roof.loft([car_section(-0.98,0.76,1.70,1.82,0.80),
+               car_section( 0.38,0.78,1.72,1.84,0.80),
+               car_section( 0.72,0.70,1.58,1.68,0.78)])
     add_wheel_arches(m,1.45,-1.45,0.97)
     add_car_details(m,0.97,1.45,-1.45,taxi=True)
     return m
@@ -419,21 +425,21 @@ def make_taxi():
 def make_wheel():
     m=Model("wheel")
     tire=m.part("tire","tire")
-    tire.lathe_x([(-0.13,0.20),(-0.15,0.30),(-0.13,0.365),(-0.06,0.39),
-                  (0.06,0.39),(0.13,0.365),(0.15,0.30),(0.13,0.20)],seg=20)
+    tire.lathe_x([(-0.16,0.24),(-0.19,0.36),(-0.16,0.44),(-0.07,0.475),
+                  (0.07,0.475),(0.16,0.44),(0.19,0.36),(0.16,0.24)],seg=24)
     hub=m.part("hub","hub")
-    hub.lathe_x([(-0.16,0.02),(-0.16,0.20),(-0.10,0.23),(0.10,0.23),
-                 (0.16,0.20),(0.16,0.02)],seg=16)
+    hub.lathe_x([(-0.20,0.03),(-0.20,0.24),(-0.12,0.28),(0.12,0.28),
+                 (0.20,0.24),(0.20,0.03)],seg=20)
     for sx in (-1,1):
         for i in range(5):
             a=2*math.pi*i/5
-            hub.box(sx*0.155,0.11*math.cos(a),0.11*math.sin(a),
-                    0.03,0.20,0.07)
+            hub.tube((sx*0.20,0,0),
+                     (sx*0.20,0.24*math.cos(a),0.24*math.sin(a)),0.045,seg=8)
     wall=m.part("whitewall","whitewall")
-    wall.lathe_x([(-0.165,0.24),(-0.165,0.315),(-0.145,0.34),
-                  (0.145,0.34),(0.165,0.315),(0.165,0.24)],seg=20)
+    wall.lathe_x([(-0.205,0.30),(-0.205,0.375),(-0.19,0.40),
+                  (0.19,0.40),(0.205,0.375),(0.205,0.30)],seg=24)
     cap=m.part("cap","chrome")
-    cap.cylinder(0,0,0,0.07,0.07,0.34,seg=10,axis="x")
+    cap.cylinder(0,0,0,0.08,0.08,0.44,seg=12,axis="x")
     return m
 
 def make_sedan():
@@ -934,13 +940,13 @@ def write_indexed(name, verts, faces_by_mat):
     obj = [f"# Scaled America model: {name} (Tools/make_models.py)",
            f"mtllib {name}.mtl", f"o {name}"]
     for x, y, z in verts:
-        obj.append(f"v {x:.2f} {y:.2f} {z:.2f}")
+        obj.append(f"v {-x:.2f} {y:.2f} {z:.2f}")  # pre-mirror X (see Model.write)
     tris = 0
     for mat, faces in faces_by_mat.items():
         if not faces: continue
         obj.append(f"usemtl {mat}")
         for a, b, c in faces:
-            obj.append(f"f {a+1} {b+1} {c+1}"); tris += 1
+            obj.append(f"f {a+1} {c+1} {b+1}"); tris += 1  # reversed winding
     mats = sorted(m for m, f in faces_by_mat.items() if f)
     mtl = [f"# materials for {name}"]
     for m in mats:
@@ -1024,7 +1030,7 @@ def make_terrain():
     for pts in RIVERS.values():
         pp = [proj(lat, lon) for lat, lon in pts]
         river_segs += list(zip(pp, pp[1:]))
-    lon0, lon1, lat0, lat1, step = -126.0, -64.8, 16.8, 55.2, 0.4
+    lon0, lon1, lat0, lat1, step = -126.0, -64.8, 16.8, 55.2, 0.25
     nx = int((lon1-lon0)/step)+1; nz = int((lat1-lat0)/step)+1
     verts = []; heights = []
     for j in range(nz):
@@ -1042,7 +1048,7 @@ def make_terrain():
             if not land:
                 y = -4.5 if not lake else -2.2
             else:
-                roll = 1.6 + 1.5*math.sin(lon*1.7+lat*0.6)*math.cos(lat*1.3-lon*0.4)
+                roll = 1.1 + 1.0*math.sin(lon*1.7+lat*0.6)*math.cos(lat*1.3-lon*0.4)
                 mtn = 0.0
                 for pts, amp, wid in RANGES:
                     d = min(_dist_seg(lon, lat, pts[k][0], pts[k][1],
@@ -1053,11 +1059,13 @@ def make_terrain():
                 d_road = min(_dist_seg(x, z, a[0], a[1], b[0], b[1])
                              for a, b in segs)
                 d_city = min(math.hypot(x-cx, z-cz) for cx, cz in city_pts)
-                damp = _smooth(220, 1500, min(d_road, d_city*1.4))
-                y = 0.22 + (roll + mtn) * damp
+                # highways curve up to ~450u off the straight city-city
+                # line, so flatten wide: terrain must never bury roads
+                damp = _smooth(750, 2600, min(d_road, d_city*1.25))
+                y = -0.08 + (roll + mtn) * damp
                 d_riv = min(_dist_seg(x, z, a[0], a[1], b[0], b[1])
                             for a, b in river_segs)
-                if d_riv < 500: y = min(y, 0.22 + y*_smooth(120, 500, d_riv))
+                if d_riv < 500: y = min(y, -0.08 + y*_smooth(120, 500, d_riv))
             verts.append((x, y, z)); heights.append(y)
     faces = {}
     def biome(lon, lat, y):
@@ -1121,22 +1129,22 @@ def make_highway():
     L = 1000.0
     for sx in (-1, 1):
         cx = sx*8.6
-        asp.box(cx, 0.17, 0, 12.4, 0.34, L)                 # carriageway
-        asp2.box(sx*15.6, 0.10, 0, 2.4, 0.20, L)           # outer shoulder
-        lane.box(cx-sx*5.55, 0.36, 0, 0.34, 0.05, L)       # inner edge line
-        lane.box(cx+sx*5.55, 0.36, 0, 0.34, 0.05, L)       # outer edge line
-        yell.box(sx*3.1, 0.36, 0, 0.30, 0.05, L)           # median-side yellow
+        asp.box(cx, 0.23, 0, 12.4, 0.46, L)                 # carriageway
+        asp2.box(sx*15.6, 0.16, 0, 2.4, 0.32, L)           # outer shoulder
+        lane.box(cx-sx*5.55, 0.49, 0, 0.34, 0.05, L)       # inner edge line
+        lane.box(cx+sx*5.55, 0.49, 0, 0.34, 0.05, L)       # outer edge line
+        yell.box(sx*3.1, 0.49, 0, 0.30, 0.05, L)           # median-side yellow
         for z in range(-480, 500, 72):                     # lane dashes
-            lane.box(cx, 0.36, z, 0.36, 0.05, 30)
+            lane.box(cx, 0.49, z, 0.36, 0.05, 30)
         rail.box(sx*16.9, 0.78, 0, 0.14, 0.42, L)          # guardrail beam
         rail.box(sx*16.9, 0.52, 0, 0.10, 0.20, L)
         for z in range(-490, 500, 56):
             post.box(sx*17.05, 0.42, z, 0.22, 0.84, 0.22)
         for z in range(-450, 500, 180):
             refl.box(sx*16.78, 0.86, z, 0.10, 0.16, 0.5)
-    med.box(0, 0.20, 0, 5.6, 0.40, L)                      # grass median
-    conc.box(0, 0.62, 0, 0.85, 0.85, L)                    # concrete barrier
-    conc.box(0, 1.10, 0, 1.15, 0.14, L)
+    med.box(0, 0.26, 0, 5.6, 0.52, L)                      # grass median
+    conc.box(0, 0.75, 0, 0.85, 0.85, L)                    # concrete barrier
+    conc.box(0, 1.23, 0, 1.15, 0.14, L)
     return m
 
 def make_ramp():
@@ -1236,32 +1244,32 @@ def make_city_grid():
     pad = m.part("pad", "concrete"); asp = m.part("streets", "asphalt2")
     walk = m.part("sidewalks", "sidewalk"); lane = m.part("dashes", "lane")
     yell = m.part("center", "lance"); grass = m.part("lawns", "median")
-    pad.box(0, 0.06, 0, 240, 0.12, 240)
+    pad.box(0, 0.09, 0, 240, 0.18, 240)
     for bx in (-90, -30, 30, 90):
         for bz in (-90, -30, 30, 90):
-            grass.box(bx, 0.16, bz, 44, 0.10, 44)
+            grass.box(bx, 0.21, bz, 44, 0.10, 44)
     for s in (-60, 0, 60):
-        asp.box(s, 0.20, 0, 17, 0.16, 240)
-        asp.box(0, 0.21, s, 240, 0.16, 17)
-        walk.box(s-10.2, 0.24, 0, 3.2, 0.22, 240)
-        walk.box(s+10.2, 0.24, 0, 3.2, 0.22, 240)
-        walk.box(0, 0.25, s-10.2, 240, 0.22, 3.2)
-        walk.box(0, 0.25, s+10.2, 240, 0.22, 3.2)
-        yell.box(s, 0.30, 0, 0.4, 0.05, 240)
-        yell.box(0, 0.31, s, 240, 0.05, 0.4)
+        asp.box(s, 0.26, 0, 17, 0.16, 240)
+        asp.box(0, 0.27, s, 240, 0.16, 17)
+        walk.box(s-10.2, 0.30, 0, 3.2, 0.22, 240)
+        walk.box(s+10.2, 0.30, 0, 3.2, 0.22, 240)
+        walk.box(0, 0.31, s-10.2, 240, 0.22, 3.2)
+        walk.box(0, 0.31, s+10.2, 240, 0.22, 3.2)
+        yell.box(s, 0.37, 0, 0.4, 0.05, 240)
+        yell.box(0, 0.38, s, 240, 0.05, 0.4)
         for t in range(-112, 116, 28):
             if abs(t) < 14 or abs(abs(t)-60) < 14: continue
-            lane.box(s-4.2, 0.30, t, 0.32, 0.05, 12)
-            lane.box(s+4.2, 0.30, t, 0.32, 0.05, 12)
-            lane.box(t, 0.31, s-4.2, 12, 0.05, 0.32)
-            lane.box(t, 0.31, s+4.2, 12, 0.05, 0.32)
+            lane.box(s-4.2, 0.37, t, 0.32, 0.05, 12)
+            lane.box(s+4.2, 0.37, t, 0.32, 0.05, 12)
+            lane.box(t, 0.38, s-4.2, 12, 0.05, 0.32)
+            lane.box(t, 0.38, s+4.2, 12, 0.05, 0.32)
     for ix in (-60, 0, 60):                     # crosswalks
         for iz in (-60, 0, 60):
             for k in range(-2, 3):
-                lane.box(ix+k*3.0, 0.32, iz-11.5, 1.7, 0.05, 4.6)
-                lane.box(ix+k*3.0, 0.32, iz+11.5, 1.7, 0.05, 4.6)
-                lane.box(ix-11.5, 0.33, iz+k*3.0, 4.6, 0.05, 1.7)
-                lane.box(ix+11.5, 0.33, iz+k*3.0, 4.6, 0.05, 1.7)
+                lane.box(ix+k*3.0, 0.39, iz-11.5, 1.7, 0.05, 4.6)
+                lane.box(ix+k*3.0, 0.39, iz+11.5, 1.7, 0.05, 4.6)
+                lane.box(ix-11.5, 0.40, iz+k*3.0, 4.6, 0.05, 1.7)
+                lane.box(ix+11.5, 0.40, iz+k*3.0, 4.6, 0.05, 1.7)
     return m
 
 def make_shield():
